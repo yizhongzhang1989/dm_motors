@@ -97,7 +97,8 @@ class BilateralAutoTestIntegration(PhysicalMotorScene):
     def observe_request(self, name, message):
         capture = self.capture()
         if capture is not None:
-            capture["requests"].append({"axis": name, "kind": message.kind, "operation": message.operation})
+            capture["requests"].append({"host_time": time.monotonic(), "axis": name,
+                                        "kind": message.kind, "operation": message.operation})
 
     def on_follow(self, message):
         super().on_follow(message)
@@ -340,60 +341,60 @@ class BilateralAutoTestIntegration(PhysicalMotorScene):
         self.wait_fresh_disabled()
         self.assert_no_coordinate_writes("no-motion")
 
-    def test_parent_sigkill_during_homing_leaves_guard_to_stop_both(self):
+    def test_parent_sigkill_during_homing_withdraws_without_disabling(self):
         initial = {name: state.position for name, state in self.physics.items()}
         process = self.cli("parent-killed")
         self.wait(lambda: any(state.phase == MotorState.ENABLED and state.task_active
                               for state in self.states.values()), timeout=20)
         self.wait(lambda: any(abs(self.physics[name].position - position) > 0.001
                               for name, position in initial.items()), timeout=2)
+        killed = time.monotonic()
         process.kill()
         self.wait(lambda: process.poll() is not None, timeout=1)
-        self.wait(lambda: all(not state.enabled and state.status == 0 for state in self.physics.values()), timeout=2)
-        self.wait_fresh_disabled()
+        self.wait(lambda: all(not state.task_active and not state.target_active
+                              for state in self.states.values()), timeout=2)
+        self.assertTrue(any(state.enabled for state in self.physics.values()))
         monitor_file = Path(self.directory.name) / "parent-killed" / "monitor.json"
         self.wait(monitor_file.is_file, timeout=3)
         monitor = json.loads(monitor_file.read_text())
         self.assertTrue(monitor["failed"], monitor)
-        self.assertTrue(monitor["stop_confirmed"], monitor)
+        self.assertFalse(monitor["stop_confirmed"], monitor)
+        self.assertTrue(monitor["neutral_confirmed"], monitor)
+        self.assertEqual(monitor["output_operation"], MotorRequest.NEUTRAL)
         self.assertIn("parent", monitor["reason"])
         self.assertNotEqual(process.returncode, 0)
         self.assert_no_coordinate_writes("parent-killed")
+        self.assertFalse(any(row["host_time"] > killed and row["kind"] == MotorRequest.OPERATION
+                             and row["operation"] == MotorRequest.DISABLE
+                             for row in self.captures["parent-killed"]["requests"]))
+        self.guarded_stop()
 
-    def test_feedback_loss_stops_physically_without_claiming_unobserved_confirmation(self):
+    def test_feedback_loss_withdraws_without_claiming_unobserved_confirmation(self):
         self.cli("feedback-loss")
         self.wait(lambda: self.follow.phase == BilateralState.ACTIVE and self.follow.disturbance_id > 0
                   and not self.follow.disturbance_active, timeout=25)
         self.service(self.simulation["motor_1"], SimulationControl.Request(
             operation=SimulationControl.Request.PAUSE_FEEDBACK, data=True))
         try:
-            self.wait(lambda: all(not state.enabled and state.status == 0 for state in self.physics.values()),
-                      timeout=2)
+            self.wait(lambda: all(state.output_inhibited and not state.target_active
+                                  for state in self.states.values()), timeout=2)
+            self.assertTrue(all(state.enabled and state.status == 1 for state in self.physics.values()))
             code, report = self.finish_cli("feedback-loss", timeout=10)
             self.assertNotEqual(code, 0)
             self.assertNotEqual(report["result"], "passed")
             self.assertFalse(report["stop_confirmed"], report)
+            self.assertFalse(report["neutral_confirmed"], report)
             self.assertFalse(self.states["motor_1"].feedback_fresh)
         finally:
             self.service(self.simulation["motor_1"], SimulationControl.Request(
                 operation=SimulationControl.Request.PAUSE_FEEDBACK, data=False))
-        self.wait(lambda: all(state.feedback_fresh and state.status == 0 for state in self.states.values()))
+        self.wait(lambda: all(state.feedback_fresh and state.status == 1 and state.output_inhibited
+                             and not state.target_active for state in self.states.values()))
         self.assert_no_coordinate_writes("feedback-loss")
-        # Do not clear the expected absolute-position ambiguity after a long gap.
-        # The production guard must remain conservative; only fixture teardown may
-        # dispose of this independently identified, virtual-only child.
-        self.assertTrue(all(state.virtual_bus_confirmed and not state.enabled and state.status == 0
+        self.assertTrue(all(state.virtual_bus_confirmed and state.enabled and state.status == 1
                             for state in self.physics.values()))
-        guard = report["guard_retained_pid"]
-        self.assertIsNotNone(guard, report)
-        os.kill(guard, 0)
-        config = Path(self.directory.name) / "feedback-loss" / "guard.json"
-        document = json.loads(config.read_text())
-        self.assertEqual(document["environment"], "simulation")
-        self.assertEqual(document["controller"], self.namespace + "/bilateral_control")
-        self.retained_guards.append({"pid": guard, "config": str(config),
-            "fresh_stop_reported": report["stop_confirmed"], "physical_virtual_axes_disabled": True,
-            "absolute_position_valid": {name: state.absolute_position_valid for name, state in self.states.items()}})
+        self.assertIsNone(report["guard_retained_pid"], report)
+        self.guarded_stop()
 
     def renew(self):
         super().renew()

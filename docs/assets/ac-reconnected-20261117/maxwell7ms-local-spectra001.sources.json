@@ -1,0 +1,64 @@
+{
+  "script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/root_plot_maxwell7ms_local.py",
+    "sha256": "919ce92cf9913ea6a029298cab3a187531c5b01c779dc6318e30ff9730f25b90"
+  },
+  "results": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-local-candidate-results001/RESULTS.json",
+    "sha256": "9fc867c6f11f016fb6848673bd32826d0851e636aac76fae91703641eda24b0e"
+  },
+  "mode_files": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/controller-local-sensitivity-results001/fixed_gap_Con_baseline_MODES.json",
+      "sha256": "fc55c206d066251e7de3d0c0bc64d107b93c616bffb61e780de7e179e2f8a21b",
+      "size": 721548
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-local-candidate-results001/fixed_gap_Con_Tm007_MODES.json",
+      "sha256": "6cf6448f9d39ee5745ac4ae44fac165a5629d5a56a3f30dcfa1306d7868f9519",
+      "size": 721601
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/controller-local-sensitivity-results001/fixed_engaged_Con_baseline_MODES.json",
+      "sha256": "af47218e1b66167344277539ba5e1a11098ac4aa008143b1adb5710321314c23",
+      "size": 722455
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-local-candidate-results001/fixed_engaged_Con_Tm007_MODES.json",
+      "sha256": "333e8aebfad3e74da632b495be38e7197efc6e2a2242b4316d9f3ab9de151366",
+      "size": 721962
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/controller-local-sensitivity-results001/mobile_engaged_Coff_baseline_MODES.json",
+      "sha256": "54b4d5f94b005df0c10af4e3bb41ebde17f97504d0567bf20c3e7feda76970c1",
+      "size": 742847
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-local-candidate-results001/mobile_engaged_Coff_Tm007_MODES.json",
+      "sha256": "b56ef6f19655bce13065e4ac138bbb78693ccf3b68bf4098e48c3eb87c3998aa",
+      "size": 742547
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/controller-local-sensitivity-results001/mobile_engaged_Con_baseline_MODES.json",
+      "sha256": "216326f6015b8025f4c691ffb79cbdc5b028326ded71ba5aa17d1c5bd3a9973d",
+      "size": 961081
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-local-candidate-results001/mobile_engaged_Con_Tm007_MODES.json",
+      "sha256": "98ad841265ae989e0c87eba3044a91cc7c4c47513a979c48ed75dd6fd6ca615d",
+      "size": 962601
+    }
+  ],
+  "outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/ac-reconnected-20261117/maxwell7ms-local-spectra001.svg",
+      "sha256": "ca9aabd5c00aebe59331d440fbcf233edf550a6258e70e79bf39548da2c72c0d"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/ac-reconnected-20261117/maxwell7ms-local-spectra001.png",
+      "sha256": "e99f2fe4637be3ce92e1eb4fa7074664f8ec053832276da6e7312a66e0313673"
+    }
+  ],
+  "new_numerical_eigensolutions": false,
+  "hardware_action": false
+}

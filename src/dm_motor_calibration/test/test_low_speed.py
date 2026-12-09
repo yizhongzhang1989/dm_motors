@@ -79,8 +79,7 @@ def test_control_requires_first_feedback_and_retains_failure():
     assert not engine.done
 
 
-@pytest.mark.parametrize("bad", [sample(.002, v=1.0), sample(.002, q=.7), sample(.002, torque=.501),
-                                 sample(.002, q=math.nan), sample(.05)])
+@pytest.mark.parametrize("bad", [sample(.002, q=math.nan), sample(.05)])
 def test_raw_guard_applies_even_without_a_command(bad):
     engine = sweep(repetitions=1)
     engine.start(0.0)
@@ -89,6 +88,16 @@ def test_raw_guard_applies_even_without_a_command(bad):
         engine.ingest(bad, None)
     assert len(engine.records) == 2
     assert engine.records[-1]["analysis_valid"] == 0
+
+
+@pytest.mark.parametrize("outside_plan", [sample(.002, v=1.0), sample(.002, q=.7), sample(.002, torque=.501)])
+def test_finite_out_of_plan_motion_is_retained_and_annotated(outside_plan):
+    engine = sweep(repetitions=1)
+    engine.start(0.0)
+    engine.ingest(sample(0.0))
+    engine.ingest(outside_plan, None)
+    assert len(engine.records) == 2 and engine.phase != "failed"
+    assert engine.cell["quality_issues"]
 
 
 def test_home_target_is_absolute_short_step_with_native_d_priority():
@@ -150,8 +159,8 @@ def test_duplicate_time_does_not_advance_observer_but_is_guarded():
     engine.ingest(sample(0.0, q=.01))
     assert engine.coalesced_samples == 1 and len(engine.history) == 1
     assert engine.latest.position == 0
-    with pytest.raises(CalibrationError, match="protection"):
-        engine.ingest(sample(0.0, q=.8))
+    engine.ingest(sample(0.0, q=.8))
+    assert engine.coalesced_samples == 2 and engine.cell["quality_issues"]
 
 
 def test_shared_pi_matches_original_formula_and_preserves_antiwindup():
@@ -381,8 +390,8 @@ def test_position_reference_projection_respects_original_travel_boundary(directi
     drive = engine._speed_drive(direction * .05, .005)
     assert abs(drive.position) < .7 and engine.reference_limited
     assert drive.position == math.nextafter(direction * .7, 0.0)
-    with pytest.raises(CalibrationError, match="protection"):
-        engine.ingest(sample(.004, q=direction * .7))
+    engine.ingest(sample(.004, q=direction * .7))
+    assert engine.phase != "failed" and engine.cell["quality_issues"]
 
 
 def test_position_projection_does_not_replace_decoded_damping_budget():

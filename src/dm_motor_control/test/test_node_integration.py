@@ -52,6 +52,7 @@ class SharedBusIntegration(unittest.TestCase):
                     ("control_lease", ControlLease), ("operation", MotorOperation),
                     ("registers", RegisterAccess), ("get_operation", GetOperation),
                     ("get_capabilities", GetCapabilities),
+                    ("thermal_limits", MotorOperation),
                     ("set_target", SetTarget),
                 )
             }
@@ -251,8 +252,9 @@ class SharedBusIntegration(unittest.TestCase):
         self.assertEqual(self.states["left"].active_target.kp, 1.0)
         self.call("left", "set_target", request, success=False)
         self.assertEqual(self.states["left"].phase, MotorState.ENABLED)
-        self.wait(lambda: self.states["left"].status == 0 and
-                  self.states["left"].phase in (MotorState.DISABLED, MotorState.FAULT), timeout=2)
+        self.wait(lambda: self.states["left"].output_inhibited and
+                  not self.states["left"].target_active, timeout=2)
+        self.assertEqual((self.states["left"].phase, self.states["left"].status), (MotorState.ENABLED, 1))
         self.assertFalse(self.states["left"].target_active)
 
     def test_sessions_are_nonexclusive_and_streams_need_no_token(self):
@@ -321,22 +323,53 @@ class SharedBusIntegration(unittest.TestCase):
             self.assertGreater(self.states["left"].feedback_count, before + 10)
             self.assertAlmostEqual(self.states["right"].velocity, -self.states["right"].native_velocity)
 
-    def test_short_setpoint_validity_stops_before_command_timeout(self):
+    def test_short_setpoint_validity_withdraws_output_without_disabling(self):
         self.enable("left")
         self.publish("left", MotorTarget(mode=1), valid_for=0.05)
         start = time.monotonic()
-        self.wait(lambda: self.states["left"].phase == MotorState.FAULT)
+        self.wait(lambda: self.states["left"].output_inhibited)
         self.assertLess(time.monotonic() - start, 0.2)
         self.assertIn("validity", self.states["left"].error)
+        self.assertEqual(self.states["left"].phase, MotorState.ENABLED)
+        self.assertEqual(self.states["left"].status, 1)
+        self.assertFalse(self.states["left"].target_active)
 
-    def test_independent_measured_torque_protection_still_stops(self):
+    def test_legacy_measured_torque_threshold_does_not_disable(self):
         self.enable("right")
         target = MotorTarget(
             mode=1, position=self.states["right"].position + 0.1, kp=20.0, kd=1.0)
-        self.wait(lambda: self.states["right"].phase == MotorState.FAULT,
+        start = time.monotonic()
+        self.wait(lambda: time.monotonic() - start > .25,
                   action=lambda: self.publish("right", target))
-        self.assertIn("measured feedback protection", self.states["right"].error)
-        self.wait(lambda: self.states["right"].status == 0)
+        self.assertEqual(self.states["right"].phase, MotorState.ENABLED)
+        self.assertEqual(self.states["right"].status, 1)
+
+    def test_thermal_thresholds_are_atomic_live_and_disable_on_each_sensor(self):
+        for field in ("mos_temperature_stop", "rotor_temperature_stop"):
+            limits = dict(mos_temperature_stop=55.0, rotor_temperature_stop=55.0)
+            try:
+                self.enable("left")
+                self.call("left", "thermal_limits", MotorRequest(**limits))
+                self.call("left", "thermal_limits", MotorRequest(
+                    mos_temperature_stop=30.0, rotor_temperature_stop=0.0), success=False)
+                self.assertEqual(self.states["left"].mos_temperature_stop, 55)
+                temperature = getattr(self.states["left"], field.replace("_stop", ""))
+                limits[field] = max(1.0, float(temperature) - 1.0)
+                self.call("left", "thermal_limits", MotorRequest(**limits))
+                self.wait(lambda: self.states["left"].status == 0)
+                sensor = "MOS" if field == "mos_temperature_stop" else "rotor"
+                self.assertIn(sensor + " temperature", self.states["left"].error)
+                self.assertIn(f">= {limits[field]:.6f} C", self.states["left"].error)
+            finally:
+                self.call("left", "thermal_limits", MotorRequest(
+                    mos_temperature_stop=55.0, rotor_temperature_stop=55.0))
+                fence = time.monotonic()
+                self.operate("left", "", MotorRequest.DISABLE)
+                self.wait(lambda: self.states["left"].status == 0 and
+                    self.states["left"].feedback_receive_time > fence and
+                    self.states["left"].phase in (MotorState.FAULT, MotorState.DISABLED))
+                if self.states["left"].phase == MotorState.FAULT:
+                    self.operate("left", "", MotorRequest.RESET_HOST_FAULT)
 
     def test_device_fault_reports_and_api_clear_does_not_require_host_reset(self):
         injection = self.node.create_client(SetBool, "can/main/inject_fault_left")
@@ -383,10 +416,13 @@ class SharedBusIntegration(unittest.TestCase):
         self.assertTrue(result.result().result.success, result.result().result.message)
         self.wait(lambda: self.states["left"].phase == MotorState.DISABLED)
         self.enable("left")
-        unsafe = MotorTarget(mode=1, position=self.states["left"].position + 0.03, kp=30.0, kd=1.0)
-        self.publish("left", unsafe)
-        self.wait(lambda: self.states["left"].phase == MotorState.FAULT)
-        self.assertIn("estimated combined MIT torque", self.states["left"].error)
+        step = MotorTarget(mode=1, position=self.states["left"].position + 0.03, kp=30.0, kd=1.0)
+        self.wait(lambda: self.states["left"].target_active and
+                  self.states["left"].active_target.position == step.position,
+                  action=lambda: self.publish("left", step))
+        self.assertEqual(self.states["left"].phase, MotorState.ENABLED)
+        self.assertFalse(self.states["left"].output_inhibited)
+        self.assertFalse(self.states["left"].error)
 
     def test_async_write_readback_save_and_unknown_address(self):
         raw = struct.unpack("<I", struct.pack("<f", 2.0))[0]
@@ -437,7 +473,7 @@ class SharedBusIntegration(unittest.TestCase):
         self.assertFalse(result.result().result.success)
         self.wait(lambda: self.states["left"].phase == MotorState.DISABLED)
 
-    def test_client_lease_expiry_stops_internal_task(self):
+    def test_finite_task_finishes_its_schedule_after_client_lease_expiry(self):
         self.call("left", "control_lease", ControlLease.Request(
             operation=ControlLease.Request.RENEW, token=self.tokens["left"], duration=0.3))
         self.enable("left")
@@ -451,9 +487,13 @@ class SharedBusIntegration(unittest.TestCase):
         handle = future.result()
         self.assertTrue(handle.accepted)
         result = handle.get_result_async()
+        started = time.monotonic()
+        self.wait(lambda: time.monotonic() - started > .4)
+        self.assertTrue(self.states["left"].task_active)
+        self.assertEqual(self.states["left"].phase, MotorState.ENABLED)
+        self.assertFalse(result.done())
         self.wait(result.done)
-        self.assertFalse(result.result().result.success)
-        self.assertIn("lease expired", result.result().result.message)
+        self.assertTrue(result.result().result.success, result.result().result.message)
         self.wait(lambda: self.states["left"].phase == MotorState.DISABLED and
                   not self.states["left"].control_owner)
         self.call("left", "control_lease", ControlLease.Request(
@@ -688,7 +728,7 @@ class SharedBusIntegration(unittest.TestCase):
             for subscription in subscriptions:
                 self.node.destroy_subscription(subscription)
 
-    def test_single_motor_launch_exposes_independent_safety_parameters(self):
+    def test_single_motor_launch_ignores_legacy_motion_limits_and_keeps_thermal_limits(self):
         namespace = f"{self.namespace}_single"
         states = []
         subscription = self.node.create_subscription(
@@ -720,13 +760,16 @@ class SharedBusIntegration(unittest.TestCase):
             future = client.call_async(GetCapabilities.Request())
             self.wait(future.done)
             config = future.result().configuration
-            self.assertEqual([getattr(config, name) for name in names],
-                             [0.3, 0.5, 0.5, 60.0, 60.0, -0.2, 0.2, 4, "launch_test", 10.0])
+            self.assertEqual([getattr(config, name) for name in names[:5]], [0., 0., 0., 60., 60.])
+            self.assertLess(config.position_min, -1e30)
+            self.assertGreater(config.position_max, 1e30)
+            self.assertEqual((config.fault_group, config.max_task_duration), ("launch_test", 10.))
             self.assertFalse(any(name.startswith(namespace + "/motor_controller/")
                                  for name, _ in self.node.get_service_names_and_types()))
             self.assertEqual(states[-1].mode, MotorTarget.POSITION_VELOCITY)
             self.assertGreater(states[-1].position_limit, 1e30)
-            self.assertEqual((states[-1].position_min, states[-1].position_max), (-0.2, 0.2))
+            self.assertEqual((states[-1].position_min, states[-1].position_max),
+                             (config.position_min, config.position_max))
         finally:
             if process.poll() is None:
                 process.send_signal(signal.SIGINT)

@@ -1,0 +1,34 @@
+{
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/native-fast-C-feedback-ablation-preparation/plot_saved_once.py",
+    "sha256": "c825360a0882f56d1282d588221dc184a3342266d6e64fcac7b74add5ea52d4c"
+  },
+  "inputs": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/native-fast-HF75-model-preparation/run001/RESULTS.json",
+      "sha256": "bea80f9946dc420c9ff7f7f0e070bbb6d5279bec96aef0f0d31cf0cb41583541"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/native-fast-C-feedback-ablation-preparation/run001/RESULTS.json",
+      "sha256": "98c1dd374e5fc517a4fd17509db39ed52b5113f7b813e3fe0cf8bbcdf6951d4c"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/native-fast-C-feedback-ablation-preparation/saved-sync-comparison-preparation/analysis001/RESULT.json",
+      "sha256": "6552ab6d99387af0a1a56046a3036d1c528454f59d9757318479fb9f5c56a1a3"
+    }
+  ],
+  "plot_only": true,
+  "statistics_recomputed": false,
+  "original_scores_unchanged": true,
+  "hardware": false,
+  "outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/native-p150-c-feedback-sensitivity.png",
+      "sha256": "cab07e76431c7a2bf3dbaafde4551ed3f8960e6647223712f089b3acdc48ab1d"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/native-p150-c-feedback-sensitivity.svg",
+      "sha256": "d49bc209d404fc1573dd0606ce2bd6676d9e2e263528eac7bc53a780d2a29d60"
+    }
+  ]
+}

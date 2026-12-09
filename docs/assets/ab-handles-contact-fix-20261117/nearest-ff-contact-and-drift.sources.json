@@ -1,0 +1,47 @@
+{
+  "figure": "/home/robot/Documents/dm_motors/docs/assets/ab-handles-contact-fix-20261117/nearest-ff-contact-and-drift.png",
+  "sha256": "15e984210d29d529fdc24f7193c16ae3c01bb72580e4aebb9fa42c219cc8d17a",
+  "sources": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/baseline001/J1-wall1-F3/trace.csv",
+      "sha256": "f51e6ea1b2495a76ffbd4fa43be16283f683f9ac049831eef7ee5f4099f2fe25"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/nearest-ff-contact001/shelf_maxwell-J1-wall1-F3/trace.csv",
+      "sha256": "42e27e6f542ccfdf5b4a15c7a6c01ad5593231445a289fd488c10331b2d82731"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/baseline001/J1-wall2-F3/trace.csv",
+      "sha256": "30d4aa98b3eeb76a0a308450c518439f552410b14c33ced68b6e59f9639aceb1"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/nearest-ff-contact001/shelf_maxwell-J1-wall2-F3/trace.csv",
+      "sha256": "112500bbd5a60127bec28815e7f3ddc43c997ccafe96d67df6ce4295935a4a61"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/nearest-ff-sensitivities001/shelf_maxwell-J1-wall2-F3-64k/trace.csv",
+      "sha256": "3c2d6f2adc817c933ef9a806c5b2c071add6c9b42051ac27ccc6fa064672770a"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/bilateral-probe-model003/J1-zero-shelf_maxwell/trace.csv",
+      "sha256": "6f01149568ea6df13c9e0408a14ab7b70966d4ad5b9ba95af5c45df8ff416308"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/nearest-ff-probe001/J1-zero-shelf_maxwell/trace.csv",
+      "sha256": "3b75c2651567bf7d38645621fe505e65383f150c0d91511b9bd2da866d3ea209"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/bilateral-probe-model003/J4-zero-shelf_maxwell/trace.csv",
+      "sha256": "f3873804d13932221be130845515bf4d202cefa09ed28786ef71c8a62682b2c3"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/nearest-ff-probe001/J4-zero-shelf_maxwell/trace.csv",
+      "sha256": "ef695191f9725f6818f2b1d36a643d982b7dc928bcaaa92b9709fe7869ac46d0"
+    }
+  ],
+  "script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/root/plot_nearest_contact_and_drift.py",
+    "sha256": "94e83d0802994e8d5f8d0c964d1d5f434c7d0cc4bca3f67b53cf73d4e0627690"
+  },
+  "scope": "Saved trajectories only. No baseline rescaling/time fitting. 64k contact half-baseline gate remains failed."
+}

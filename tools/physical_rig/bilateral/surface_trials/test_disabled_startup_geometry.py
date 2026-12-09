@@ -1,0 +1,78 @@
+import copy
+import unittest
+
+from disabled_startup_geometry import check, BIN
+
+
+class StartupGeometryTest(unittest.TestCase):
+    def setUp(self):
+        self.snapshot = {}
+        self.positions = {1: 2.516, 2: -334.68054, 3: 11.65}
+        for axis, port in ((1, '8081'), (2, '8082'), (3, '8088')):
+            q = self.positions[axis]
+            self.snapshot[port] = {'state': dict(position=q,
+                native_position=(q+12.5) % 25-12.5,
+                absolute_position_valid=True, direction=1, software_offset=0)}
+
+    def row(self, axis, q=None):
+        q = self.positions[axis] if q is None else q
+        p = round((((q+12.5) % 25)/25)*65535)
+        b = bytes([axis, p >> 8, p & 255, 0x7f, 0xf7, 0xff, 25, 25])
+        return dict(kind='RX', id=0, length=8, channel=0, fd=False,
+                    brs=False, extended=False, rtr=False, error=False,
+                    data=b.hex(), ns=1000000000)
+
+    def test_all_axes_and_preserved_multiturn(self):
+        for axis in self.positions:
+            r = check(axis, self.positions[axis], 1001000000,
+                      [self.row(axis)], self.snapshot)
+            self.assertEqual(r['absolute80'], self.positions[axis])
+
+    def test_wrong_absolute_turn_rejected(self):
+        with self.assertRaises(ValueError):
+            check(2, self.positions[2]+25, 1001000000,
+                  [self.row(2)], self.snapshot)
+
+    def test_estimate_bias_does_not_become_precision_requirement(self):
+        s = copy.deepcopy(self.snapshot)
+        s['8081']['state']['position'] += 1.3*BIN
+        check(1, self.positions[1], 1001000000, [self.row(1)], s)
+
+    def test_existing_channel_offset_is_preserved(self):
+        self.snapshot['8082']['state']['native_position'] += .005
+        check(2, self.positions[2], 1001000000,
+              [self.row(2, self.positions[2]+.005)], self.snapshot)
+
+    def test_inconsistent_native_rejected_within_travel_envelope(self):
+        with self.assertRaises(ValueError):
+            check(1, self.positions[1]+.02, 1001000000,
+                  [self.row(1)], self.snapshot)
+
+    def test_stale_native_rejected(self):
+        with self.assertRaises(ValueError):
+            check(1, self.positions[1], 1020000000,
+                  [self.row(1)], self.snapshot)
+
+    def test_active_or_wrong_axis_rejected(self):
+        bad = self.row(1); bad['data'] = '11'+bad['data'][2:]
+        for row in (bad, self.row(2)):
+            with self.assertRaises(ValueError):
+                check(1, self.positions[1], 1001000000, [row], self.snapshot)
+
+    def test_native_travel_rejected(self):
+        with self.assertRaises(ValueError):
+            check(1, self.positions[1]+.06, 1001000000,
+                  [self.row(1, self.positions[1]+.06)], self.snapshot)
+
+    def test_nonfinite_or_modified_coordinate_rejected(self):
+        for q in (float('nan'), float('inf')):
+            with self.assertRaises(ValueError):
+                check(1, q, 1001000000, [self.row(1)], self.snapshot)
+        self.snapshot['8081']['state']['software_offset'] = .1
+        with self.assertRaises(ValueError):
+            check(1, self.positions[1], 1001000000,
+                  [self.row(1)], self.snapshot)
+
+
+if __name__ == '__main__':
+    unittest.main()

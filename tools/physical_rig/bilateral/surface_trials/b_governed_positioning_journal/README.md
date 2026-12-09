@@ -1,0 +1,1 @@
+Frozen B governor with a preallocated16016-record command journal. ARM/GO capture stores POD records; formatting and disk output follow source NEUTRAL. Governor and receipt supervisor unchanged. Abrupt process kill can lose the entire in-memory journal; independent supervisor targets/raw and root wire remain authoritative. New binary requires exact admission.

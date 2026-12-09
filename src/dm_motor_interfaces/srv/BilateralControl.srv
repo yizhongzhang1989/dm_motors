@@ -1,6 +1,8 @@
 uint8 START=1
 uint8 STOP=2
 uint8 HEARTBEAT=3
+# End the control run and withdraw output while retaining motor enable.
+uint8 NEUTRAL=4
 std_msgs/Header header
 float64 valid_for
 uint8 operation

@@ -1,0 +1,821 @@
+schema_version: 1
+date: '2026-11-09'
+status: measured_effective_preloaded_response
+scope: A/C native velocity-loop dynamics with unchanged 1.2 Nm preload, requested
+  native Kd=0.8 on both axes, B disabled.
+basis:
+  path: ac_motor_dynamics_20261109.yaml
+  sha256: ba00a7f376bbdad48386b2d10423da7db718a3a43922a95dc308c6712a031b1d
+simulation_overrides:
+  motors:
+    motor_1:
+      inertia: 0.00321590732034782
+      torque_time_constant: 0.0021096443438962955
+      velocity_time_constant: 0.0
+      velocity_delay: 0.00202197605782063
+      feedback_velocity_source: physical
+      feedback_velocity_time_constant: 0.0017926698208485348
+      feedback_velocity_delay: 0.0008393766969621499
+    motor_3:
+      inertia: 0.0029449522510387725
+      torque_time_constant: 0.0024039328376061855
+      velocity_time_constant: 0.0
+      velocity_delay: 0.0033787506877225606
+      feedback_velocity_source: physical
+      feedback_velocity_time_constant: 0.004173080867046775
+      feedback_velocity_delay: 0.000663184336661815
+  couplings:
+    ac:
+      stiffness: 467.67647379149156
+      damping: 0.8239557108551756
+      half_gap: 0.0
+model_selection:
+  selected: delay_only
+  reason: Two-parameter pure-delay form has lower average independent production position-response
+    error than the four-parameter filter-plus-delay candidate. Both candidate results
+    are retained.
+  candidate_fit:
+    parameters:
+      delay_a: 0.0007436806401155794
+      delay_c: 1.6128355175849745e-18
+      tau_a: 0.0012569433958111809
+      tau_c: 0.004079441304280426
+    proposed_internal_delay:
+      a: 0.0007927306121427805
+      c: 7.503050694738363e-05
+    train_relative_torque_balance_rms: 0.1484268050797495
+    validation_relative_torque_balance_rms: 0.12572035777557145
+report_velocity_fit:
+  '1':
+    gain: 0.9960613619100723
+    time_constant: 0.0017926698208485348
+    delay: 0.0008393766969621499
+    train_complex_rms: 0.02818099913751802
+    validation_complex_rms: 0.03430375341537926
+  '3':
+    gain: 0.9909839645638776
+    time_constant: 0.004173080867046775
+    delay: 0.000663184336661815
+    train_complex_rms: 0.02013936594108991
+    validation_complex_rms: 0.039474395195216394
+limitations:
+- Conditional on identified effective inertia, actuation, friction, local preloaded
+  shaft model and nominal MIT torque scale. No external force sensor.
+- Pure internal delay is an effective approximation; individual inferred frequency
+  responses retain load/friction-dependent amplitude residuals.
+- Effective internal delay includes an assumed half share of the preceding raw-CAN
+  wire-to-observation delay.
+- Unity reporting gain, zero extra internal filter and zero gap in the engaged local
+  shaft model are model-form assumptions.
+- Validated native Kd is 0.8 only. Higher Kd and the full bilateral loop require separate
+  evidence.
+- Unloaded/reversal/contact shaft response remains outside this local linearization;
+  no B physical hard contact tested.
+raw_runs:
+- name: AC-native-damping-axis1
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/AC-native-damping-axis1
+  role: training
+  design:
+    preload_each_axis_Nm: 1.2
+    driven_axis: 1
+    frequencies:
+    - 6
+    - 11
+    - 19
+    - 29
+    - 43
+    amplitudes:
+    - 0.75
+    - 0.5249999999999999
+    - 0.44999999999999996
+    - 0.375
+    - 0.30000000000000004
+    phases:
+    - 0.2
+    - 1.3
+    - 2.1
+    - 0.7
+    - 1.9
+    fit_window:
+    - 3.0
+    - 9.0
+    duration: 12.0
+    purpose: Independent A/C internal native damping response at unchanged 1.2 Nm
+      preload; B disabled. Full finite plan and explicit planned STOP.
+    native_kd_both_axes: 0.8
+  stop_confirmed: true
+  recording_qualified: true
+  recording_issues: []
+  files:
+    result.json: 2bb4a8130be5f583ef48b785e68e9916099253841345f04b8de583d6964c3a89
+    feedback.jsonl: 030b084b67c61f833c492a76819661bfee0aaefb08526eb60c4493a7cd3b01c6
+    wire.jsonl: 4abf16dd0e093036d7e7fb2fb061f9e5d2458f5aa073c35897c9252a747a0dc0
+    plan.csv: 345efa91c9fcd288ff07e1df367c7c65b04efb1ac9a4e6484cea83a87cf7e0ad
+- name: AC-native-damping-axis3
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/AC-native-damping-axis3
+  role: training
+  design:
+    preload_each_axis_Nm: 1.2
+    driven_axis: 3
+    frequencies:
+    - 6
+    - 11
+    - 19
+    - 29
+    - 43
+    amplitudes:
+    - 0.75
+    - 0.5249999999999999
+    - 0.44999999999999996
+    - 0.375
+    - 0.30000000000000004
+    phases:
+    - 0.2
+    - 1.3
+    - 2.1
+    - 0.7
+    - 1.9
+    fit_window:
+    - 3.0
+    - 9.0
+    duration: 12.0
+    purpose: Independent A/C internal native damping response at unchanged 1.2 Nm
+      preload; B disabled. Full finite plan and explicit planned STOP.
+    native_kd_both_axes: 0.8
+  stop_confirmed: true
+  recording_qualified: true
+  recording_issues: []
+  files:
+    result.json: cb5ae811d39587f65187a8d9eece2e22b0c1b1673c4adc1a765d366cbc962df8
+    feedback.jsonl: 0d832b30f5563fb1aa58845721aede63b6d6147e365cdebb51f7870dc9913546
+    wire.jsonl: 82f3215d3fa8df0d9a5456efbd5082ba9bc271133f9919b69836e828f16b3315
+    plan.csv: 1768d8a66610348b23947f698d35059abb5fa2477667fbe7e421ea7db28ab0e0
+- name: AC-native-damping-axis1-validation
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/AC-native-damping-axis1-validation
+  role: independent_validation
+  design:
+    preload_each_axis_Nm: 1.2
+    driven_axis: 1
+    frequencies:
+    - 8
+    - 14
+    - 23
+    - 35
+    - 47
+    amplitudes:
+    - 0.675
+    - 0.44999999999999996
+    - 0.375
+    - 0.375
+    - 0.30000000000000004
+    phases:
+    - 1.6
+    - 0.2
+    - 2.4
+    - 0.8
+    - 2.0
+    fit_window:
+    - 3.0
+    - 9.0
+    duration: 12.0
+    purpose: Independent A/C internal native damping response at unchanged 1.2 Nm
+      preload; B disabled. Full finite plan and explicit planned STOP.
+    native_kd_both_axes: 0.8
+  stop_confirmed: true
+  recording_qualified: true
+  recording_issues: []
+  files:
+    result.json: 44589353774a2a600acea312a0d279ff10895e57e03c77862d9600c7a5c38330
+    feedback.jsonl: af0e2795909c102d010c2bf29c3107cbaecd763d22556f3ac4b8e398f6a8a25e
+    wire.jsonl: cafe280dca76c419a0cea1f85db50a59b7e698563ca333295945c48c84e1614b
+    plan.csv: 88351789407d3c64712259f3eec6224e95afd6902b516333c93941f67d91ddec
+- name: AC-native-damping-axis3-validation
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/AC-native-damping-axis3-validation
+  role: independent_validation
+  design:
+    preload_each_axis_Nm: 1.2
+    driven_axis: 3
+    frequencies:
+    - 8
+    - 14
+    - 23
+    - 35
+    - 47
+    amplitudes:
+    - 0.675
+    - 0.44999999999999996
+    - 0.375
+    - 0.375
+    - 0.30000000000000004
+    phases:
+    - 1.6
+    - 0.2
+    - 2.4
+    - 0.8
+    - 2.0
+    fit_window:
+    - 3.0
+    - 9.0
+    duration: 12.0
+    purpose: Independent A/C internal native damping response at unchanged 1.2 Nm
+      preload; B disabled. Full finite plan and explicit planned STOP.
+    native_kd_both_axes: 0.8
+  stop_confirmed: true
+  recording_qualified: true
+  recording_issues: []
+  files:
+    result.json: 22d9262e8446f34da62644b4f32ba43db4a02ffe1422551e3c07980f18ea2731
+    feedback.jsonl: e490baa5bfb2fd219632acc6730ee9838f7c03d3c4804f74f5395d0996cee772
+    wire.jsonl: d583382d2029be1d8af69e0ff1e7242abae29c380f8e6d69c4407ba66b33db8f
+    plan.csv: d4943fc5090c5c98fe6b7d5efbc760863fdc1ffd529382f9f06b6d5d788d3e5e
+production_replay:
+  scope: Production JointPhysics, FeedbackDynamics and passive Coupling, actual decoded
+    CAN feedforward and native Kd. Local preloaded shaft model, conditional inertia/actuation
+    and assumed delay split. Excited-frequency complex position response error, not
+    full trajectory RMSE.
+  binary_sha256: 00dedd96578be6809ed5f6fe323c92eab5ff3b15f26a347e5dcd461ea51694e3
+  sources:
+    /home/robot/.ros/dm_motor_optimization/20261109-resume/ac_native_replay.cpp: b5945adbe17d5e6f20429d89f54fb04231b37fe8b662360c3dde747f3f1a5443
+    /home/robot/Documents/dm_motors/src/dm_motor_control/src/simulation/physics.cpp: 6ec2a1fb94f1109491a8ce6ed4f1dff02479bfc0fd2cdbfbdc910d8e215d359e
+    /home/robot/Documents/dm_motors/src/dm_motor_control/include/dm_motor_control/simulation/physics.hpp: 3f4ff8a336957f7caca2e964eee48582a831cd71d911421284c78c61d9653ecb
+    /home/robot/Documents/dm_motors/src/dm_motor_control/include/dm_motor_control/simulation/feedback.hpp: c3e5e207a0e21ff6fc0299cee535bdbb0b1bea34540fc22c437575ffc924e4a0
+    /home/robot/Documents/dm_motors/src/dm_motor_bilateral_control/test/three_motor_rig/coupling.hpp: ac062117f726ca1e5127f73e0fd7987f8311c489ddd0a08efa5e6cbdda4dfcf3
+    /home/robot/.ros/dm_motor_optimization/20261109-resume/replay_ac_native.py: 5c3766b7ba72ea0e76dbc78085a390191f2ddc2375ec2ec969aa052bad35a766
+  runs:
+    AC-native-damping-axis1:
+      preloaded_without_internal_dynamics:
+        '1':
+          complex_position_relative_rms: 0.3015251450965645
+          frequencies:
+          - frequency: 6
+            gain_ratio: 0.9080102756771259
+            phase_error_deg: -5.210558545819393
+            relative_complex_error: 0.1263585682640753
+          - frequency: 11
+            gain_ratio: 0.8787019463043001
+            phase_error_deg: -6.622789074803891
+            relative_complex_error: 0.1626051174913473
+          - frequency: 19
+            gain_ratio: 0.7844611131976547
+            phase_error_deg: -8.412342020580693
+            relative_complex_error: 0.251669015129637
+          - frequency: 29
+            gain_ratio: 0.6621555742908272
+            phase_error_deg: -3.1307651495137185
+            relative_complex_error: 0.340757106283012
+          - frequency: 43
+            gain_ratio: 0.5547001477598076
+            phase_error_deg: 14.3128618719563
+            relative_complex_error: 0.48241834019936064
+        '3':
+          complex_position_relative_rms: 0.3180756445236642
+          frequencies:
+          - frequency: 6
+            gain_ratio: 0.944807284051409
+            phase_error_deg: -4.803676544245084
+            relative_complex_error: 0.09840492957870499
+          - frequency: 11
+            gain_ratio: 0.9394436303670416
+            phase_error_deg: -7.563605488260524
+            relative_complex_error: 0.1414730158474798
+          - frequency: 19
+            gain_ratio: 0.839845399708467
+            phase_error_deg: -13.741892832074587
+            relative_complex_error: 0.2715317347747356
+          - frequency: 29
+            gain_ratio: 0.6889394801825507
+            phase_error_deg: -12.500145897014802
+            relative_complex_error: 0.359750801891114
+          - frequency: 43
+            gain_ratio: 0.47782565225280577
+            phase_error_deg: -1.5424226102839074
+            relative_complex_error: 0.5225058003183065
+      delay_only:
+        '1':
+          complex_position_relative_rms: 0.08602949047118048
+          frequencies:
+          - frequency: 6
+            gain_ratio: 0.9797058896852439
+            phase_error_deg: -1.7523290042553012
+            relative_complex_error: 0.03644410052523835
+          - frequency: 11
+            gain_ratio: 0.9716155951953513
+            phase_error_deg: 0.8469532958103065
+            relative_complex_error: 0.03190579005747739
+          - frequency: 19
+            gain_ratio: 0.9394206580060878
+            phase_error_deg: 3.668265906778412
+            relative_complex_error: 0.08671339541078193
+          - frequency: 29
+            gain_ratio: 0.9797430143543823
+            phase_error_deg: 6.959017824504582
+            relative_complex_error: 0.12184312208121804
+          - frequency: 43
+            gain_ratio: 1.0488213213978586
+            phase_error_deg: 5.571805123007037
+            relative_complex_error: 0.11087946116934343
+        '3':
+          complex_position_relative_rms: 0.08071730729262304
+          frequencies:
+          - frequency: 6
+            gain_ratio: 1.0135177237601678
+            phase_error_deg: -0.977485237212479
+            relative_complex_error: 0.021856604485325594
+          - frequency: 11
+            gain_ratio: 1.01706038594914
+            phase_error_deg: 0.980053388082115
+            relative_complex_error: 0.024261648688493474
+          - frequency: 19
+            gain_ratio: 0.9551940271280194
+            phase_error_deg: 2.228815509208592
+            relative_complex_error: 0.05876065572075609
+          - frequency: 29
+            gain_ratio: 0.9861837307814199
+            phase_error_deg: 6.041458745364998
+            relative_complex_error: 0.10557187104825223
+          - frequency: 43
+            gain_ratio: 1.0002535123984437
+            phase_error_deg: 7.455361170963289
+            relative_complex_error: 0.1300455501306555
+      filter_and_delay:
+        '1':
+          complex_position_relative_rms: 0.06278903581853545
+          frequencies:
+          - frequency: 6
+            gain_ratio: 0.9912953937410364
+            phase_error_deg: -1.135956816957766
+            relative_complex_error: 0.02157344422856295
+          - frequency: 11
+            gain_ratio: 0.9961092013473464
+            phase_error_deg: 1.034661945387654
+            relative_complex_error: 0.018438041169092513
+          - frequency: 19
+            gain_ratio: 0.9921712965910151
+            phase_error_deg: 1.7514635833065544
+            relative_complex_error: 0.03143807836671537
+          - frequency: 29
+            gain_ratio: 0.995138709070586
+            phase_error_deg: 0.19673673808740794
+            relative_complex_error: 0.005946859998561583
+          - frequency: 43
+            gain_ratio: 0.8683480751132158
+            phase_error_deg: -1.4433120292715118
+            relative_complex_error: 0.13372816577608604
+        '3':
+          complex_position_relative_rms: 0.06694589196991191
+          frequencies:
+          - frequency: 6
+            gain_ratio: 1.024228176400553
+            phase_error_deg: -0.27971601009874497
+            relative_complex_error: 0.02472681769207574
+          - frequency: 11
+            gain_ratio: 1.0392047121125527
+            phase_error_deg: 1.5735277103432403
+            relative_complex_error: 0.04817425723160499
+          - frequency: 19
+            gain_ratio: 1.0238560310655103
+            phase_error_deg: 1.4574965688300157
+            relative_complex_error: 0.035094291777051555
+          - frequency: 29
+            gain_ratio: 1.0551184411734635
+            phase_error_deg: -0.20727755576445397
+            relative_complex_error: 0.05524356512335548
+          - frequency: 43
+            gain_ratio: 0.9019001527070091
+            phase_error_deg: -4.503655294474332
+            relative_complex_error: 0.12326040273490241
+    AC-native-damping-axis3:
+      preloaded_without_internal_dynamics:
+        '1':
+          complex_position_relative_rms: 0.31899012185824543
+          frequencies:
+          - frequency: 6
+            gain_ratio: 0.9866003113044935
+            phase_error_deg: -5.45526122050013
+            relative_complex_error: 0.09548141261309256
+          - frequency: 11
+            gain_ratio: 0.9679748309473871
+            phase_error_deg: -8.605989014718254
+            relative_complex_error: 0.15107270548203477
+          - frequency: 19
+            gain_ratio: 0.8598432035533197
+            phase_error_deg: -15.141784041618658
+            relative_complex_error: 0.28168656128516845
+          - frequency: 29
+            gain_ratio: 0.6962031701144117
+            phase_error_deg: -14.813736789128713
+            relative_complex_error: 0.37225415066106815
+          - frequency: 43
+            gain_ratio: 0.49251959794270955
+            phase_error_deg: -3.029897505672847
+            relative_complex_error: 0.5088352928270423
+        '3':
+          complex_position_relative_rms: 0.32885783176984734
+          frequencies:
+          - frequency: 6
+            gain_ratio: 0.955352296812623
+            phase_error_deg: -6.832733828008294
+            relative_complex_error: 0.12475501599866473
+          - frequency: 11
+            gain_ratio: 0.9092554377793819
+            phase_error_deg: -9.719059094058165
+            relative_complex_error: 0.18529704184236706
+          - frequency: 19
+            gain_ratio: 0.7904672197639855
+            phase_error_deg: -12.658627422762303
+            relative_complex_error: 0.2869350093434668
+          - frequency: 29
+            gain_ratio: 0.6399200277863424
+            phase_error_deg: -9.532274949641826
+            relative_complex_error: 0.3838346159893805
+          - frequency: 43
+            gain_ratio: 0.5050889122016999
+            phase_error_deg: 10.2879025901123
+            relative_complex_error: 0.5110556210734958
+      delay_only:
+        '1':
+          complex_position_relative_rms: 0.06349884833661097
+          frequencies:
+          - frequency: 6
+            gain_ratio: 1.0501811760410211
+            phase_error_deg: -1.27058665868374
+            relative_complex_error: 0.05508700745386985
+          - frequency: 11
+            gain_ratio: 1.0426144510382915
+            phase_error_deg: 0.10422835148044671
+            relative_complex_error: 0.04265491394376993
+          - frequency: 19
+            gain_ratio: 0.9861712409607976
+            phase_error_deg: 0.9887661275068192
+            relative_complex_error: 0.022020915427302095
+          - frequency: 29
+            gain_ratio: 0.991741048226148
+            phase_error_deg: 3.6331310223223015
+            relative_complex_error: 0.06367501071785937
+          - frequency: 43
+            gain_ratio: 1.0260716981152092
+            phase_error_deg: 5.683293860282856
+            relative_complex_error: 0.10376449739882411
+        '3':
+          complex_position_relative_rms: 0.08129737261266035
+          frequencies:
+          - frequency: 6
+            gain_ratio: 1.0201481620705117
+            phase_error_deg: -3.0054374883955775
+            relative_complex_error: 0.05667668425239706
+          - frequency: 11
+            gain_ratio: 0.992740958504157
+            phase_error_deg: -1.7643955058253793
+            relative_complex_error: 0.031528359104353594
+          - frequency: 19
+            gain_ratio: 0.9392179098057171
+            phase_error_deg: 0.6100016763138413
+            relative_complex_error: 0.061651607220186914
+          - frequency: 29
+            gain_ratio: 0.9300583706802521
+            phase_error_deg: 3.9316102601471723
+            relative_complex_error: 0.09627785377968635
+          - frequency: 43
+            gain_ratio: 0.9836801320118749
+            phase_error_deg: 7.197704512579003
+            relative_complex_error: 0.12557740322882466
+      filter_and_delay:
+        '1':
+          complex_position_relative_rms: 0.08094765279491507
+          frequencies:
+          - frequency: 6
+            gain_ratio: 1.0693248419638361
+            phase_error_deg: -0.8498994957615178
+            relative_complex_error: 0.07100153003350768
+          - frequency: 11
+            gain_ratio: 1.0667530619950925
+            phase_error_deg: 0.499922317520177
+            relative_complex_error: 0.06735861801382095
+          - frequency: 19
+            gain_ratio: 1.0543638620595408
+            phase_error_deg: 0.26121317176522596
+            relative_complex_error: 0.05456504515850342
+          - frequency: 29
+            gain_ratio: 1.0639734132638095
+            phase_error_deg: -2.306469424515466
+            relative_complex_error: 0.07626623157188613
+          - frequency: 43
+            gain_ratio: 0.9360795412990781
+            phase_error_deg: -6.0142186467692484
+            relative_complex_error: 0.11995969967398884
+        '3':
+          complex_position_relative_rms: 0.0688576751592417
+          frequencies:
+          - frequency: 6
+            gain_ratio: 1.038344322690622
+            phase_error_deg: -2.6155740606365367
+            relative_complex_error: 0.060280812614684876
+          - frequency: 11
+            gain_ratio: 1.0156851778523086
+            phase_error_deg: -1.3662809773771114
+            relative_complex_error: 0.028697615960366324
+          - frequency: 19
+            gain_ratio: 0.9993796568940122
+            phase_error_deg: -0.37378512725454144
+            relative_complex_error: 0.006551182624981979
+          - frequency: 29
+            gain_ratio: 0.9940536910833585
+            phase_error_deg: -2.1047565311480314
+            relative_complex_error: 0.03710308148346222
+          - frequency: 43
+            gain_ratio: 0.8835236755695661
+            phase_error_deg: -3.9808210756395215
+            relative_complex_error: 0.133529064106016
+    AC-native-damping-axis1-validation:
+      preloaded_without_internal_dynamics:
+        '1':
+          complex_position_relative_rms: 0.33794847236196496
+          frequencies:
+          - frequency: 8
+            gain_ratio: 0.8957535656500513
+            phase_error_deg: -7.861520295045799
+            relative_complex_error: 0.16644733150064547
+          - frequency: 14
+            gain_ratio: 0.8340947817100031
+            phase_error_deg: -8.98662517715776
+            relative_complex_error: 0.2190932459270887
+          - frequency: 23
+            gain_ratio: 0.7473709454520323
+            phase_error_deg: -9.228854435662408
+            relative_complex_error: 0.28839199335771776
+          - frequency: 35
+            gain_ratio: 0.5973586126072956
+            phase_error_deg: 1.8400076399395169
+            relative_complex_error: 0.4034056302998942
+          - frequency: 47
+            gain_ratio: 0.5827659573373244
+            phase_error_deg: 20.71486895742606
+            relative_complex_error: 0.49943291931337747
+        '3':
+          complex_position_relative_rms: 0.36166770376710383
+          frequencies:
+          - frequency: 8
+            gain_ratio: 0.9257505785723564
+            phase_error_deg: -8.027228148517423
+            relative_complex_error: 0.15379961021395017
+          - frequency: 14
+            gain_ratio: 0.8870754251406867
+            phase_error_deg: -11.532688992020242
+            relative_complex_error: 0.22038749188831888
+          - frequency: 23
+            gain_ratio: 0.7738585562955209
+            phase_error_deg: -16.28161219668281
+            relative_complex_error: 0.33646791505879553
+          - frequency: 35
+            gain_ratio: 0.5604778045357109
+            phase_error_deg: -9.46418001844816
+            relative_complex_error: 0.45654960702603414
+          - frequency: 47
+            gain_ratio: 0.49372830437433846
+            phase_error_deg: 5.0502590095708575
+            relative_complex_error: 0.5100435976643781
+      delay_only:
+        '1':
+          complex_position_relative_rms: 0.08363185448584014
+          frequencies:
+          - frequency: 8
+            gain_ratio: 1.0203799489989238
+            phase_error_deg: -2.7742404474289177
+            relative_complex_error: 0.05298221911789534
+          - frequency: 14
+            gain_ratio: 0.9818861626415681
+            phase_error_deg: 0.6581629607908417
+            relative_complex_error: 0.021393298082959287
+          - frequency: 23
+            gain_ratio: 0.9852532313329213
+            phase_error_deg: 1.1471503969908248
+            relative_complex_error: 0.024746819758849434
+          - frequency: 35
+            gain_ratio: 0.9613841407465213
+            phase_error_deg: 8.605075338254544
+            relative_complex_error: 0.15210369821620823
+          - frequency: 47
+            gain_ratio: 1.0624411358578225
+            phase_error_deg: 3.5423566135797597
+            relative_complex_error: 0.08921158321068148
+        '3':
+          complex_position_relative_rms: 0.0986589897199212
+          frequencies:
+          - frequency: 8
+            gain_ratio: 1.0433480176431198
+            phase_error_deg: -1.9095993165475982
+            relative_complex_error: 0.0551171780309701
+          - frequency: 14
+            gain_ratio: 1.0108234745625624
+            phase_error_deg: 0.38138883985157757
+            relative_complex_error: 0.012725403114433076
+          - frequency: 23
+            gain_ratio: 0.9801841337757271
+            phase_error_deg: 0.12748568583335976
+            relative_complex_error: 0.019937935510809284
+          - frequency: 35
+            gain_ratio: 0.8999695173021941
+            phase_error_deg: 8.845071373890265
+            relative_complex_error: 0.17723277875374296
+          - frequency: 47
+            gain_ratio: 1.0251494160202108
+            phase_error_deg: 6.462134029118569
+            relative_complex_error: 0.11687242158460101
+      filter_and_delay:
+        '1':
+          complex_position_relative_rms: 0.0947929071606783
+          frequencies:
+          - frequency: 8
+            gain_ratio: 1.0255630862136087
+            phase_error_deg: -2.0598562122228197
+            relative_complex_error: 0.044484410535504594
+          - frequency: 14
+            gain_ratio: 1.0045769022342086
+            phase_error_deg: 0.3430049787809823
+            relative_complex_error: 0.007546584210968401
+          - frequency: 23
+            gain_ratio: 1.0292231239944292
+            phase_error_deg: -1.9832756591783682
+            relative_complex_error: 0.04568434192675569
+          - frequency: 35
+            gain_ratio: 0.9230355227626993
+            phase_error_deg: -0.9049443671164723
+            relative_complex_error: 0.07844606508850183
+          - frequency: 47
+            gain_ratio: 0.8148698088821184
+            phase_error_deg: 1.2350791877940894
+            relative_complex_error: 0.18614998872084343
+        '3':
+          complex_position_relative_rms: 0.08712707454366284
+          frequencies:
+          - frequency: 8
+            gain_ratio: 1.0459433287776572
+            phase_error_deg: -0.9963234719104933
+            relative_complex_error: 0.04926515582321807
+          - frequency: 14
+            gain_ratio: 1.0353670351377302
+            phase_error_deg: 0.6775701675108952
+            relative_complex_error: 0.03735802242185998
+          - frequency: 23
+            gain_ratio: 1.0558516264532365
+            phase_error_deg: -2.0584143975692206
+            relative_complex_error: 0.06694796307413804
+          - frequency: 35
+            gain_ratio: 0.9340957833487751
+            phase_error_deg: -2.2927848283916594
+            relative_complex_error: 0.0764131106474868
+          - frequency: 47
+            gain_ratio: 0.8540441367840775
+            phase_error_deg: -3.1057970668724515
+            relative_complex_error: 0.15431125991490555
+    AC-native-damping-axis3-validation:
+      preloaded_without_internal_dynamics:
+        '1':
+          complex_position_relative_rms: 0.34634342445299354
+          frequencies:
+          - frequency: 8
+            gain_ratio: 0.959799347384521
+            phase_error_deg: -7.048043447634933
+            relative_complex_error: 0.12696977022427033
+          - frequency: 14
+            gain_ratio: 0.9185055881349281
+            phase_error_deg: -11.643070467670102
+            relative_complex_error: 0.2108080050729083
+          - frequency: 23
+            gain_ratio: 0.7807555010823489
+            phase_error_deg: -15.68524714850528
+            relative_complex_error: 0.32590895824860505
+          - frequency: 35
+            gain_ratio: 0.5796208706690874
+            phase_error_deg: -10.337872677471085
+            relative_complex_error: 0.4421956666435033
+          - frequency: 47
+            gain_ratio: 0.5129335701189741
+            phase_error_deg: 1.1869880120213003
+            relative_complex_error: 0.4872923599755343
+        '3':
+          complex_position_relative_rms: 0.36838602355262795
+          frequencies:
+          - frequency: 8
+            gain_ratio: 0.918438115758468
+            phase_error_deg: -8.713639638747257
+            relative_complex_error: 0.16689470230833842
+          - frequency: 14
+            gain_ratio: 0.8444214298794901
+            phase_error_deg: -12.806074106326475
+            relative_complex_error: 0.257319261272592
+          - frequency: 23
+            gain_ratio: 0.7133846670112929
+            phase_error_deg: -13.658892246440043
+            relative_complex_error: 0.3499987253563875
+          - frequency: 35
+            gain_ratio: 0.563897871277496
+            phase_error_deg: -5.263043958368883
+            relative_complex_error: 0.441519845542226
+          - frequency: 47
+            gain_ratio: 0.5052321587328714
+            phase_error_deg: 12.043313211860319
+            relative_complex_error: 0.5167546672313647
+      delay_only:
+        '1':
+          complex_position_relative_rms: 0.08783835895250248
+          frequencies:
+          - frequency: 8
+            gain_ratio: 1.0783559212769447
+            phase_error_deg: -0.8757800971644792
+            relative_complex_error: 0.07994742788527225
+          - frequency: 14
+            gain_ratio: 1.0466991965072494
+            phase_error_deg: 0.3317352902397077
+            relative_complex_error: 0.04707337853116455
+          - frequency: 23
+            gain_ratio: 0.9832547992505585
+            phase_error_deg: 0.5577615569688488
+            relative_complex_error: 0.019328217589491985
+          - frequency: 35
+            gain_ratio: 0.9242707590164185
+            phase_error_deg: 7.536695402143167
+            relative_complex_error: 0.14732397581456042
+          - frequency: 47
+            gain_ratio: 1.059899036521205
+            phase_error_deg: 3.65198077405521
+            relative_complex_error: 0.08883950968200086
+        '3':
+          complex_position_relative_rms: 0.08724291026554193
+          frequencies:
+          - frequency: 8
+            gain_ratio: 1.038157800360425
+            phase_error_deg: -3.560876976105068
+            relative_complex_error: 0.07392302344756349
+          - frequency: 14
+            gain_ratio: 0.9831583012902055
+            phase_error_deg: -2.712968729754152
+            relative_complex_error: 0.0498750046360544
+          - frequency: 23
+            gain_ratio: 0.9203115598612509
+            phase_error_deg: -1.5257521740733155
+            relative_complex_error: 0.08368288213343501
+          - frequency: 35
+            gain_ratio: 0.8960016550607938
+            phase_error_deg: 5.84402227858384
+            relative_complex_error: 0.1418770901856416
+          - frequency: 47
+            gain_ratio: 0.9858499086162065
+            phase_error_deg: 3.0387242552621543
+            relative_complex_error: 0.0545212251625776
+      filter_and_delay:
+        '1':
+          complex_position_relative_rms: 0.09247249726741534
+          frequencies:
+          - frequency: 8
+            gain_ratio: 1.0879655437558118
+            phase_error_deg: -0.08848188225373181
+            relative_complex_error: 0.08798029061408774
+          - frequency: 14
+            gain_ratio: 1.0717563093223774
+            phase_error_deg: 0.4895385243289387
+            relative_complex_error: 0.07229942375513743
+          - frequency: 23
+            gain_ratio: 1.0580524712033228
+            phase_error_deg: -1.1152905856333915
+            relative_complex_error: 0.06140829391163968
+          - frequency: 35
+            gain_ratio: 0.9742022945152077
+            phase_error_deg: -2.903842454942032
+            relative_complex_error: 0.056279189240546854
+          - frequency: 47
+            gain_ratio: 0.8965152910787569
+            phase_error_deg: -6.67129850735191
+            relative_complex_error: 0.1511613371195982
+        '3':
+          complex_position_relative_rms: 0.11568108041302214
+          frequencies:
+          - frequency: 8
+            gain_ratio: 1.0473941506740598
+            phase_error_deg: -2.7825339878081414
+            relative_complex_error: 0.06867312479330129
+          - frequency: 14
+            gain_ratio: 1.0044690965398129
+            phase_error_deg: -2.398558479054575
+            relative_complex_error: 0.04219048512723086
+          - frequency: 23
+            gain_ratio: 0.9857980943106077
+            phase_error_deg: -3.28123120332465
+            relative_complex_error: 0.05859940308197075
+          - frequency: 35
+            gain_ratio: 0.9330151719682093
+            phase_error_deg: -4.30368839637974
+            relative_complex_error: 0.09873501974066085
+          - frequency: 47
+            gain_ratio: 0.81208896593973
+            phase_error_deg: -6.94627288940839
+            relative_complex_error: 0.21732931822172794
+artifacts:
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/ac-native-analysis.json: 8cdc811cb0c266c2dc48d80c57f5675150a010fbf62731b824329a156b6290e3
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/ac-native-cpp-validation.json: 9f6e9c1763d25dd06192e6e917458f18a985244d7b2439bdbceb46a5ecc09606
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/ac-reporting-fit.json: 3a3c036d434d2a3dc61b25bd183aadf97962a95e81f4cf27aec0852ab3104951
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/analyze_ac_native.py: 4861f412b0fc3603b5fbaab298ba57b42d88c4c39d80f18ae2a2e3a08e3f4bbc
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/replay_ac_native.py: 5c3766b7ba72ea0e76dbc78085a390191f2ddc2375ec2ec969aa052bad35a766
+assumed_motor_parameters:
+- velocity_time_constant
+- feedback_velocity_source

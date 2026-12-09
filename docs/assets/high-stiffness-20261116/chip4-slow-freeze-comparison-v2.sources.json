@@ -1,0 +1,49 @@
+{
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/slow-lp-freeze-ablation-preparation/render_comparison_layout_v2.py",
+    "sha256": "43145e4d3bb670cff88449060dc558f7ab4cbde9e77d223ffc3afc77332d1bc7"
+  },
+  "result": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/slow-lp-freeze-ablation-preparation/run001/RESULT.json",
+    "sha256": "5e2787c92bff11caa45ee544d8a0182b602ed789bc25f895a6de8b8e821bcce0"
+  },
+  "raw_inputs": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/model-preparation/model-run001/H0-chip4-current-plus030-AF/trace.csv",
+      "size": 15052093,
+      "sha256": "d2b4ab9405c24e02c3b917756ad71e6158077c41c5cc14fb2ae1ed9c3072fc07"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/model-preparation/model-run001/H0-chip4-current-plus030-AF/trace.csv.probe-audit.csv",
+      "size": 4777128,
+      "sha256": "de3c08e275b52f80585a7f8a0ad7990c1f8d524e09d17fd221ce8ae2d457765b"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/slow-lp-freeze-ablation-preparation/run001/AF/trace.csv",
+      "sha256": "eb17ace30942bd2a13ae26f869036594392bd8d2a536efd87fe5ee79c149fa98",
+      "size": 15044179
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/slow-lp-freeze-ablation-preparation/run001/AF/trace.csv.probe-audit.csv",
+      "sha256": "02e81e101ab2950d78f63c4f6712509037ca8a2879a68673142a680b00e986b6",
+      "size": 4646052
+    }
+  ],
+  "figures": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/chip4-slow-freeze-comparison-v2.png",
+      "sha256": "b3f7a17dd4e6571831af5c14c3f81d835f9567c3004f3bc5a40df5500c23c29e"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/chip4-slow-freeze-comparison-v2.svg",
+      "sha256": "6bec6c1752f45c1d1b3c1fe1d57ea2894aad6d93021bab0448cec3498e582b74"
+    }
+  ],
+  "window_ticks": [
+    529632,
+    689632
+  ],
+  "presentation_only": true,
+  "new_statistics": false,
+  "qualification_granted": false
+}

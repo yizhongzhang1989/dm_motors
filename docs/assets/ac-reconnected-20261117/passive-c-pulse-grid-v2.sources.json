@@ -1,0 +1,37 @@
+{
+  "root_script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/root_plot_passive_c_grid.py",
+    "sha256": "0ff38fd121a9bfc57e4bc8a23393437ced4d97e06574181ed75a5a1a15364f43"
+  },
+  "traces": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/passive-c-ab-pulse-results001/K500-upper-lower_rigid-J1-zero-phase1/trace.csv",
+      "sha256": "19d7013569d6175814d38cd4658725ade3ac00bf0a68758d13700df0da2e0fd8"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/passive-c-ab-pulse-64k-results001/K500-upper-lower_rigid-J1-zero-phase1/trace.csv",
+      "sha256": "f23aded9e049750f41a2cda1154e47a14c721ef397592e8efe110ddab3e5d544"
+    }
+  ],
+  "summaries": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/passive-c-ab-pulse-results001/K500-upper-lower_rigid-J1-zero-phase1/trace.csv.ac-contact-summary.json",
+      "sha256": "d810e2787efbced5924574c4a5a44cf30c0739697cff9fd9ee793d170df18318"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/passive-c-ab-pulse-64k-results001/K500-upper-lower_rigid-J1-zero-phase1/trace.csv.ac-contact-summary.json",
+      "sha256": "7bc9e375a0ac6f5a6300b17038fb7825bc64199d73e6fa737fa5301544f7c186"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/ac-reconnected-20261117/passive-c-pulse-grid-v2.svg",
+      "sha256": "c7fa92fbd9d61d79563c617014d121c57c9234b3831d648d254c64f7fad5ed03"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/ac-reconnected-20261117/passive-c-pulse-grid-v2.png",
+      "sha256": "a69cc205c61d5c4e69eef2c48571ff4008d4b67f970f1139830280a18ed857c2"
+    }
+  ],
+  "scope": "Saved model truth only, not hardware. Fixed source/input, two integration rates. Grey is STOP/disabled tail, orange is requested extra B pulse. Both protocols complete; contact detachment is reported independently and is not required for finite protocol completion."
+}

@@ -1,0 +1,132 @@
+{
+  "scope": "Saved model results only. Same K1000/HF25/tau0.5, fixed common geometry/plant and nominal versus hypothetical B lag1.158ms. No raw re-score or model rerun. Not physical vibration/passivity evidence.",
+  "original_tail_interval_s": [
+    21.1,
+    21.6
+  ],
+  "full_truth_sampling_Hz": 32000,
+  "original_tail_threshold": 0.05,
+  "original_full_peak_limit": 0.8,
+  "series": [
+    {
+      "key": "baseline",
+      "label": "原阻尼 1.305",
+      "summary": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/model-preparation/model-run001/RESULTS.json",
+        "sha256": "e10f72929f51d84f851b8d15533f1ecd363e57a830162ae73452c47a0bcb2117"
+      },
+      "points": [
+        {
+          "scenario": "nominal",
+          "result": {
+            "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/model-preparation/model-run001/nominal-zero-RESULT.json",
+            "sha256": "b98408d93f63d58c4ae078e17678c17f6c8ee0074dc6772739d0d192c7e0b4ed"
+          },
+          "B_original_tail_RMS": 0.014859830554863568,
+          "full32k_truth_speed_peaks": [
+            0.7400951031487115,
+            0.3903225006766011,
+            0.6583751223414843
+          ],
+          "maximum_full32k_truth_speed": 0.7400951031487115,
+          "all_original_risk_gates_passed": true
+        },
+        {
+          "scenario": "lag",
+          "result": {
+            "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/model-preparation/model-run001/lag-zero-RESULT.json",
+            "sha256": "13e712b9a2d194829c6e7237eb27cf1f12e031d0e8b312b6ff79d37944903393"
+          },
+          "B_original_tail_RMS": 0.015422720968741073,
+          "full32k_truth_speed_peaks": [
+            0.7443632583959287,
+            0.3928510508057814,
+            0.6612285563081777
+          ],
+          "maximum_full32k_truth_speed": 0.7443632583959287,
+          "all_original_risk_gates_passed": true
+        }
+      ]
+    },
+    {
+      "key": "native040",
+      "label": "只降原生阻尼至 0.805",
+      "summary": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/dc040-model-preparation/model-run001/RESULTS.json",
+        "sha256": "0bcacb20de459d47443e3641f2e34793f3f667c26826d978ec04e618a77e1f27"
+      },
+      "points": [
+        {
+          "scenario": "nominal",
+          "result": {
+            "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/dc040-model-preparation/model-run001/nominal-zero-RESULT.json",
+            "sha256": "08d7c4c71cedd042fd142f436fb95261cd1a65d1ff7491ede16ddb2de9d3c480"
+          },
+          "B_original_tail_RMS": 0.06741274446364197,
+          "full32k_truth_speed_peaks": [
+            0.6669378992255868,
+            0.35074582164528423,
+            0.693443146090089
+          ],
+          "maximum_full32k_truth_speed": 0.693443146090089,
+          "all_original_risk_gates_passed": false
+        },
+        {
+          "scenario": "lag1158",
+          "result": {
+            "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/dc040-model-preparation/model-run001/lag1158-zero-RESULT.json",
+            "sha256": "a5eb64ce23c32ff55deda32a0b89cc52ca29d18feacc0a7845db4d8cf36c2d70"
+          },
+          "B_original_tail_RMS": 0.05707743059674384,
+          "full32k_truth_speed_peaks": [
+            0.6644293285078441,
+            0.3477774368547031,
+            0.689645221655662
+          ],
+          "maximum_full32k_truth_speed": 0.689645221655662,
+          "all_original_risk_gates_passed": false
+        }
+      ]
+    },
+    {
+      "key": "host025",
+      "label": "原生 0.805＋差速阻尼 0.25",
+      "summary": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/host-damping-model-preparation/model-run001/RESULTS.json",
+        "sha256": "2b110cd2db6c45416f5bb082b05e4485f1e01d86df4995cc003981986caa5a15"
+      },
+      "points": [
+        {
+          "scenario": "nominal",
+          "result": {
+            "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/host-damping-model-preparation/model-run001/nominal-zero-RESULT.json",
+            "sha256": "71a5130261a4ee899e0d5247257836cefadeb49a7826e9cd522702a856aae093"
+          },
+          "B_original_tail_RMS": 0.008161425725036513,
+          "full32k_truth_speed_peaks": [
+            0.6653119203409842,
+            0.3606361438853904,
+            0.7065162038546345
+          ],
+          "maximum_full32k_truth_speed": 0.7065162038546345,
+          "all_original_risk_gates_passed": true
+        },
+        {
+          "scenario": "lag1158",
+          "result": {
+            "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/host-damping-model-preparation/model-run001/lag1158-zero-RESULT.json",
+            "sha256": "01ce72b2fc90dd792db1ce286c9f172ae494a7700e646dc8d727821796e9b914"
+          },
+          "B_original_tail_RMS": 0.008312758959902397,
+          "full32k_truth_speed_peaks": [
+            0.6750125871186207,
+            0.373947137323693,
+            0.7102876719230413
+          ],
+          "maximum_full32k_truth_speed": 0.7102876719230413,
+          "all_original_risk_gates_passed": true
+        }
+      ]
+    }
+  ]
+}

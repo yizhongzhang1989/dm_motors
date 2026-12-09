@@ -1,0 +1,41 @@
+{
+  "sources": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/hardware-preparation/hardware/A004/result.json",
+      "sha256": "1f19e9f1d1bb5137ac329e8399ac026d880527cefcd213a8dbd765df63259ba3"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/hardware-preparation/hardware/A004/feedback.jsonl",
+      "sha256": "2f821f781db87b03a92f1e7e667013c83d0b98182d218a507a74ef0fb86b4eff"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/hardware-preparation/rehearsal003/A1-J1-original/trace.csv",
+      "sha256": "ef960ee9bb137f8b110866b79bc90a4f6e918f08eb2c26b190c4db943a116800"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/hardware-preparation/rehearsal003/A1-J4-original/trace.csv",
+      "sha256": "b4a44f13c67bad97a80dd686d6c2fff0bf314fea92fa9d14303ca6a49226ffba"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/hardware-preparation/hardware/B001/result.json",
+      "sha256": "5f227ae6ca1f240ce8d346604445ff5d73b142d3a74b4c3d3b06095770cbcf83"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/hardware-preparation/hardware/B001/feedback.jsonl",
+      "sha256": "da0559c6b117f4e66c75617c831015a6b802bca80525fa32ebb4c6d58877ea1f"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/hardware-preparation/rehearsal003/A2-J1-original/trace.csv",
+      "sha256": "ccfdd5844b35e727a4e6d35d771b985e22e9ae51024b79dc326e7fd0dc807a39"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/hardware-preparation/rehearsal003/A2-J4-original/trace.csv",
+      "sha256": "8cc1e74bd2179934cf6e472ddd64d77683d5acd9727f4eac6eb8bc24e80266db"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/root/plot_native_compatibility.py",
+      "sha256": "83f99b6b5d34200eee5a8f2bc4039f4ba2edcc6d8b32d1ab52186193189f8809"
+    }
+  ],
+  "scope": "Plots reported signals with fixed original references. No interpolation or alignment fit. Modeled ARM=.5s differs from actual; all axes begin at fixed pre-enable origins."
+}

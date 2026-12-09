@@ -169,6 +169,9 @@ def run_quick_simulation(parameters, output, *, settings=None, options=None, obs
             # Only explicit measurement-chain assumptions enter diagnostics.
             # Physical J/friction/loads never enter identification.
             velocity_tau = parameters.get("feedback_velocity_time_constant", 0.)
+            velocity_delay = parameters.get("feedback_velocity_delay", 0.)
+            if parameters.get("feedback_velocity_source", "internal") == "internal":
+                velocity_delay += parameters.get("velocity_delay", 0.)
             if (parameters.get("feedback_velocity_source", "internal") == "internal" and
                     parameters.get("velocity_time_constant", 0.) > 0):
                 velocity_tau = None  # Two serial filters are not a single known pole.
@@ -178,7 +181,7 @@ def run_quick_simulation(parameters, output, *, settings=None, options=None, obs
                 velocity_lsb_rad_s=2 * observer.vmax / 4095,
                 torque_lsb_nm=2 * observer.tmax / 4095, quantization="lower_edge",
                 velocity_filter_tau_s=velocity_tau,
-                velocity_delay_s=parameters.get("feedback_velocity_delay", 0.),
+                velocity_delay_s=velocity_delay,
                 torque_filter_tau_s=parameters.get("feedback_torque_time_constant", 0.),
                 torque_delay_s=parameters.get("feedback_torque_delay", 0.))
             result, analysis = analyze_quick_calibration(

@@ -1,0 +1,35 @@
+{
+  "script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/root_plot_maxwell7ms_release.py",
+    "sha256": "7607250d1bcbc4acdbf6b32e323dd3525214544db8f6d2ed373f6adfe6a5b657"
+  },
+  "report": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/ROOT-MAXWELL7MS-RELEASE-COMPARISON-002.json",
+    "sha256": "ce83cf7761704f7b463861058b9ffad7de515bff219ee3c07febcbd09f43c0a5"
+  },
+  "traces": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/release-observation-only-results001/observe-release/trace.csv",
+      "sha256": "bfc1eb1dcc731a6bffefa05b671156f5da510a5dbf0cf3089464a2c41e0c50fd"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/release-maxwell7ms-observation-only-results001/observe-release/trace.csv",
+      "sha256": "d5b4bf3de353fc952bafa70982df2469bf568693a94f58d75473cfe4e9ebb073"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/release-maxwell7ms-observation-only-64k-results001/observe-release/trace.csv",
+      "sha256": "314523b4bc0b6fab2d8e8e9390ae309fc9df9c8272d50eedf1afc358ef9e11f7"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/ac-reconnected-20261117/maxwell7ms-release-comparison001.svg",
+      "sha256": "91e423948807f721eb6357280d92abe843d3bf11bc4aa52673b28ce04e0d9acb"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/ac-reconnected-20261117/maxwell7ms-release-comparison001.png",
+      "sha256": "e774b9de5ee7981eb8586085d8cca3ab0e39816e658e1e178ca3aa5f1b6f9a7e"
+    }
+  ],
+  "scope": "Different top-panel y scales are explicit; no new simulation, hardware or convergence certificate."
+}

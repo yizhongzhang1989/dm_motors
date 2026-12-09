@@ -1,0 +1,315 @@
+--- a/dm_motor_control/include/dm_motor_control/native_mit_adaptive.hpp
++++ b/dm_motor_control/include/dm_motor_control/native_mit_adaptive.hpp
+@@ -48,7 +48,10 @@
+       // A brief breakaway attempt followed by four reduced-force source periods.
+       // The cycle mean is preserved on transfer to avoid a needless torque gap.
+       force_=(k%5==0)?amplitude_:.3*amplitude_;
+-      if (c0_-s.cq>=bin) {
++      // Never replace the next full breakaway pulse with its cycle mean.
++      // Acknowledged C motion may arrive at any phase of the source cycle.
++      // Preserve its peak and first reduced interval before handing off.
++      if (c0_-s.cq>=bin && k%5>=2) {
+         phase_=Track; force_=.44*amplitude_;integral_=force_;tracking_at_=now;
+       } else if (age>=1.2) phase_=Failed;
+     }
+@@ -61,24 +64,26 @@
+         integral_=force_-a_ff_start_; // Preserve force at the split.
+       }
+       const double blend=coupled_at_<0?0.:std::clamp((now-coupled_at_)/.04,0.,1.);
+-      const double a_ff=coupled_at_<0?0.:a_ff_start_+blend*(.04-a_ff_start_);
++      const double a_ff=coupled_at_<0?0.:a_ff_start_+blend*(.045-a_ff_start_);
+       // Fade native damping only after acquired A motion. Compensate the
+       // changing D term along the captured-to-reference velocity transition.
+       // This is a bounded scheduled feedforward, not a fast velocity loop.
+-      const double c_speed=coupled_at_<0?0.:c_speed_start_+blend*(.04-c_speed_start_);
++      const double c_speed=coupled_at_<0?0.:c_speed_start_+blend*(.045-c_speed_start_);
+       const double c_correction=491*5/4095.*c_speed_start_
+           -native_damping_code(now)*5/4095.*c_speed;
+-      integral_+=2.*(.04+estimated_c_velocity())*.002;
++      integral_+=2.*(.045+estimated_c_velocity())*.002;
+       force_=std::clamp(integral_+a_ff-c_correction,0.,.65);
+       integral_=force_-a_ff+c_correction; // Bounded-output anti-windup.
+       if (now-tracking_at_>.10 && coupled_at_>=0 && now-coupled_at_>=.04
+           && native_damping_code(now)==164 && moving(now)) {
+-        phase_=Withdraw;withdraw_at_=now;withdraw_force_=force_;moving_witness_=true;
++        phase_=Withdraw;withdraw_at_=now;withdraw_tick_=tick;withdraw_force_=force_;moving_witness_=true;
+       }
+     }
+     if (phase_==Withdraw) {
+-      force_=withdraw_force_*std::max(0.,1-(now-withdraw_at_)/.008);
+-      if (now-withdraw_at_>=.008) phase_=Recover;
++      // Three validated control decisions terminate the finite native ramp.
++      // Wall-clock jitter must not leave an extra force code at its last point.
++      force_=withdraw_force_*std::max(0.,1-(tick-withdraw_tick_)/3.);
++      if (tick-withdraw_tick_>=3) phase_=Recover;
+     }
+     if (phase_==Recover) {
+       force_=0;
+@@ -144,7 +149,7 @@
+  private:
+   double start_,a0_{0},c0_{0},force_{0},amplitude_{0},tracking_at_{0},withdraw_at_{-1},withdraw_force_{0};
+   double integral_{0},coupled_at_{-1},a_ff_start_{0},c_speed_start_{0};
+-  int next_{0}; Phase phase_{Settle}; bool moving_witness_{false};
++  int next_{0},withdraw_tick_{-1}; Phase phase_{Settle}; bool moving_witness_{false};
+   struct AxisSample {double time,q,v;};
+   std::deque<AxisSample> a_history_,c_history_;
+   double last_decision_{-1};
+--- /dev/null
++++ b/dm_motor_control/include/dm_motor_control/native_start_gate.hpp
+@@ -0,0 +1,28 @@
++#pragma once
++#include <array>
++#include <cstdint>
++namespace dm_motor_control {
++// Before arming the 4ms motion guard, establish continuous native feedback
++// while the driver emits its existing neutral C brake. No grace period is
++// added to the armed guard or to the original 20ms handoff deadline.
++class NativeStartGate {
++ public:
++  void begin(uint64_t now) {begin_=now; streams_={};}
++  void observe(unsigned axis,uint64_t acquired) {
++    if(axis>=2 || acquired<=begin_)return;
++    auto &s=streams_[axis];
++    if(s.last && acquired<=s.last)return;
++    if(!s.last || acquired-s.last>=4000000) {s.first=acquired;s.count=0;}
++    s.last=acquired;++s.count;
++  }
++  bool ready(uint64_t now) const {
++    if(!begin_ || now<begin_ || now-begin_>=20000000)return false;
++    for(const auto &s:streams_)
++      if(s.count<4 || s.last-s.first<6000000 || now<s.last || now-s.last>=2000000)return false;
++    return true;
++  }
++ private:
++  struct Stream {uint64_t first{},last{};unsigned count{};};
++  uint64_t begin_{};std::array<Stream,2> streams_{};
++};
++}
+--- a/dm_motor_control/src/motor_node.cpp
++++ b/dm_motor_control/src/motor_node.cpp
+@@ -1,7 +1,9 @@
+ #include "dm_motor_control/finite_mit_sequence.hpp"
+ #include "dm_motor_control/native_mit_adaptive.hpp"
++#include "dm_motor_control/native_start_gate.hpp"
+ #include <can_bus/msg/frame.hpp>
+ #include <std_msgs/msg/float64_multi_array.hpp>
++#include <std_msgs/msg/u_int64_multi_array.hpp>
+ #include <cstdlib>
+ #include <yaml-cpp/yaml.h>
+ #include "dm_motor_control/runtime.hpp"
+@@ -348,6 +350,16 @@
+           if(sample)native_reading(0,*sample,message->received_steady*1e-9);
+         },peer_options);
+       native_trace_=create_publisher<std_msgs::msg::Float64MultiArray>("native_adaptive_trace",rclcpp::QoS(512).reliable());
++      native_recovery_request_=create_publisher<std_msgs::msg::UInt64MultiArray>(bus+"/finite_recovery_request",16);
++      native_recovery_status_=create_subscription<std_msgs::msg::UInt64MultiArray>(bus+"/finite_recovery_status",16,
++        [this](std_msgs::msg::UInt64MultiArray::ConstSharedPtr message) {
++          const auto &d=message->data;const auto ns=uint64_t(steady_seconds()*1e9);
++          if(!message->layout.dim.empty()||message->layout.data_offset||d.size()!=9||d[0]!=1||
++             d[1]!=axes_[0]->transport->bus_epoch()||!d[2]||d[2]>ns||ns-d[2]>=100000000||d[3]>8||d[8]!=1)return;
++          std::lock_guard<std::mutex> guard(native_mutex_);
++          if(d[2]<=native_recovery_state_[2]||d[3]<native_recovery_state_[3])return;
++          std::copy(d.begin(),d.end(),native_recovery_state_.begin());
++        },peer_options);
+     }
+     joint_pub_ = create_publisher<sensor_msgs::msg::JointState>("joint_states", state_qos);
+     diagnostics_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("diagnostics", 1);
+@@ -1487,6 +1499,7 @@
+         goal.target.kp!=0||goal.target.kd!=0||goal.target.torque!=0||goal.target.velocity_limit!=0||
+         goal.target.current_ratio!=0||!goal.times.empty()||!goal.positions.empty())
+         throw std::invalid_argument("Invalid private native adaptive task request");
++      if(native_task_started_)throw std::invalid_argument("Native recovery is one-shot; restart the private fixture");
+       std::lock_guard<std::mutex> guard(native_mutex_);
+       for(const auto &last:native_latest_)
+         if(!last||last->feedback.status!=1||time-last->time<0||time-last->time>.004)
+@@ -1617,29 +1630,123 @@
+     if(!std::isfinite(acquired)||acquired<=0||acquired>steady_seconds()+1e-6||
+       !std::isfinite(feedback.p)||!std::isfinite(feedback.v)||!std::isfinite(feedback.t)||
+       (native_latest_[index]&&acquired<=native_latest_[index]->time)) {
+-      if(native_running_)native_error_="Native feedback time/value invalid";
++      if(native_running_||native_warming_)native_error_="Native feedback time/value invalid";
+       return;
+     }
+     native_latest_[index]=NativeReading{acquired,feedback};
++    if(native_warming_) {
++      if(feedback.status!=1 || std::abs(feedback.p-native_origin_[index])>.015 ||
++         std::abs(feedback.v)>.1 || std::abs(feedback.t)>.8)
++        native_error_="Native motion/status limit during startup";
++      native_start_gate_.observe(index,uint64_t(acquired*1e9));
++    }
+     if(native_running_) {
+       if(native_pending_[index].size()>=256) {native_error_="Native feedback queue overflow";return;}
+       native_pending_[index].push_back(*native_latest_[index]);
+     }
+   }
+   void native_arm(double time) {
++    native_task_started_=true;native_request_operation_=0;native_handoff_at_=time;
++    native_normal_finish_=false;native_remote_owned_=false;native_command_sequence_=0;
++    native_policy_.reset();native_request_error_="Broker arm not acknowledged";
++    std::lock_guard<std::mutex> guard(native_mutex_);native_running_=false;
++    native_warming_=true;native_start_ready_=false;native_error_.clear();
++    native_start_gate_.begin(uint64_t(time*1e9));
++    for(size_t n=0;n<2;++n) {
++      if(!native_latest_[n])native_error_="Native feedback missing during startup";
++      else native_origin_[n]=native_latest_[n]->feedback.p;
++    }
++  }
++  void native_begin_policy(double time) {
+     std::lock_guard<std::mutex> guard(native_mutex_);
+     native_policy_=std::make_unique<native_mit_adaptive::Policy>(time);
+-    native_tick_=0;native_error_.clear();native_running_=true;
++    native_tick_=0;native_error_.clear();native_running_=true;native_warming_=false;
+     for(size_t n=0;n<2;++n) {
+       native_pending_[n].clear();native_pending_[n].push_back(*native_latest_[n]);
+       native_origin_[n]=native_latest_[n]->feedback.p;native_used_[n].reset();
+     }
+   }
+   void native_retire() {
+-    std::lock_guard<std::mutex> guard(native_mutex_);native_running_=false;
++    std::lock_guard<std::mutex> guard(native_mutex_);native_running_=false;native_warming_=false;
+     for(auto &q:native_pending_)q.clear();
+   }
++  void native_submit_codes(Axis &axis,double time,int kd,int ff) {
++    Target target;target.mode=Mode::Mit;target.kd=(kd+.5)*5/4095.;target.torque=(ff+.5)*20/4095.-10;
++    auto &o=target.provenance;o.present=true;o.source_id=axis.active_source;o.publisher_id="driver-native-adaptive";
++    o.lifecycle=axis.task->task_id;o.sequence=++native_command_sequence_;o.source_stamp_ns=now().nanoseconds();
++    o.accepted_steady=static_cast<uint64_t>(time*1e9);o.valid_until_steady=o.accepted_steady+4000000;
++    submit(axis,target,time);
++  }
++  void native_request_recovery(double time,bool normal,const std::string &reason) {
++    native_retire();native_request_operation_=normal?2:1;native_handoff_at_=time;
++    native_normal_finish_=normal;native_request_error_=reason;
++  }
++  bool native_handoff_tick(Axis &axis,double time) {
++    if(!axis.task||axis.task->get_goal()->kind!=9)return false;
++    std::array<uint64_t,9> status;
++    {std::lock_guard<std::mutex> guard(native_mutex_);status=native_recovery_state_;}
++    const auto ns=uint64_t(steady_seconds()*1e9);
++    const bool current=status[1]==axis.transport->bus_epoch() && status[2]>=uint64_t(axis.task_start*1e9) &&
++      status[2]<=ns && ns-status[2]<100000000;
++    if(current && status[3]>=2) {
++      if(!native_remote_owned_) {
++        native_remote_owned_=true;native_retire();
++        if(native_request_operation_<0) {native_handoff_at_=time;native_normal_finish_=false;
++          native_request_error_="Broker independently initiated recovery";}
++      }
++      if(status[3]==7) {
++        // The broker acknowledges the complete joint disabled observation, not
++        // merely C's STOP. A later status cannot revive this one-shot task.
++        bool c_disabled=false;
++        {std::lock_guard<std::mutex> guard(native_mutex_);
++          c_disabled=native_latest_[1]&&native_latest_[1]->feedback.status==0 &&
++            native_latest_[1]->time>status[6]*1e-9 && time-native_latest_[1]->time<.02;}
++        if(c_disabled && status[7]>status[6] && ns-status[7]>=2100000000) {
++          end_task(axis,native_normal_finish_,native_normal_finish_?
++            "Native moving release and broker joint disabled observation complete":native_request_error_+"; broker recovery complete");
++          reset_targets(axis);return true;
++        }
++      }
++      if(status[3]==8) {stop_axis(axis,"Broker hard STOP during native task");return true;}
++    }
++    if(native_remote_owned_) {
++      if(axis.task->is_canceling() || !current || time-native_handoff_at_>8.)
++        stop_axis(axis,"Native broker recovery acknowledgement expired or canceled");
++      return true;
++    }
++    if(native_request_operation_<0)return false;
++    if(axis.task->is_canceling()) {stop_axis(axis,"Native task canceled during handoff");return true;}
++    if(native_request_operation_==0) {
++      std::string startup_error;
++      {std::lock_guard<std::mutex> guard(native_mutex_);
++        startup_error=native_error_;
++        if(!native_start_ready_)native_start_ready_=native_start_gate_.ready(uint64_t(time*1e9));
++      }
++      if(!startup_error.empty()) {stop_axis(axis,startup_error);return true;}
++      if(!native_start_ready_) {
++        if(time-native_handoff_at_>=.02) {
++          stop_axis(axis,"Continuous native startup feedback not established within20ms");return true;
++        }
++        native_submit_codes(axis,time,491,native_mit_adaptive::Policy::baseline_ff(491));
++        return true;
++      }
++    }
++    if(native_request_operation_==0 && current && status[3]==1) {
++      native_request_operation_=-1;native_begin_policy(time);return false;
++    }
++    if(time-native_handoff_at_>=.02) {
++      if(native_request_operation_==2)native_request_recovery(time,false,"Normal handoff lacked continuous broker brake witness");
++      else {stop_axis(axis,native_request_error_+"; broker handoff unconfirmed");return true;}
++    }
++    std_msgs::msg::UInt64MultiArray request;
++    request.data={axis.transport->bus_epoch(),++native_request_sequence_,uint64_t(steady_seconds()*1e9),uint64_t(native_request_operation_)};
++    native_recovery_request_->publish(request);
++    const int kd=native_request_operation_==0?491:164;
++    native_submit_codes(axis,time,kd,native_mit_adaptive::Policy::baseline_ff(kd));
++    return true;
++  }
+   void native_adaptive_tick(Axis & axis,double time) {
++    bool physical_violation=false;
+     try {
+       std::array<std::deque<NativeReading>,2> incoming;
+       {
+@@ -1652,8 +1759,10 @@
+       }
+       for(size_t n=0;n<2;++n)for(const auto &reading:incoming[n]) {
+         const auto &f=reading.feedback;
+-        if(f.status!=1||std::abs(f.p-native_origin_[n])>.015||std::abs(f.v)>.1||std::abs(f.t)>.8)
++        if(f.status!=1||std::abs(f.p-native_origin_[n])>.015||std::abs(f.v)>.1||std::abs(f.t)>.8) {
++          physical_violation=true;
+           throw std::runtime_error(n==0?"A native motion/status limit":"C native motion/status limit");
++        }
+         native_policy_->observe_axis(n==0,reading.time,f.p,f.v+50./4095.);
+         native_used_[n]=reading;
+       }
+@@ -1668,16 +1777,14 @@
+       ++native_tick_;
+       if(decision.phase==native_mit_adaptive::Failed)throw std::runtime_error("Native adaptive finite motion condition failed");
+       if(decision.phase==native_mit_adaptive::Stop) {
+-        native_retire();axis.task_success=true;axis.task_stopping=true;
+-        axis.task_message="Native adaptive moving release complete; disabled feedback confirmed";
+-        axis.bus->disable(axis.config.name,time);reset_targets(axis);return;
+-      }
+-      Target target;target.mode=Mode::Mit;target.kd=(kd+.5)*5/4095.;target.torque=(ff+.5)*20/4095.-10;
+-      auto &o=target.provenance;o.present=true;o.source_id=axis.active_source;o.publisher_id="driver-native-adaptive";
+-      o.lifecycle=axis.task->task_id;o.sequence=native_tick_;o.source_stamp_ns=now().nanoseconds();
+-      o.accepted_steady=static_cast<uint64_t>(time*1e9);o.valid_until_steady=o.accepted_steady+4000000;
+-      submit(axis,target,time);
+-    } catch(const std::exception &error) {stop_axis(axis,error.what());}
++        native_request_recovery(time,true,"Normal native release ready for broker handoff");
++        native_handoff_tick(axis,time);return;
++      }
++      native_submit_codes(axis,time,kd,ff);
++    } catch(const std::exception &error) {
++      if(physical_violation)stop_axis(axis,error.what());
++      else {native_request_recovery(time,false,error.what());native_handoff_tick(axis,time);}
++    }
+   }
+ 
+   void task_tick(Axis & axis, const MotorSnapshot & state, double time)
+@@ -1938,6 +2045,9 @@
+         last_tick_ = time;
+         for (auto & axis : axes_) {
+           try {
++            // A broker-owned recovery remains observable even after it revokes
++            // the ordinary driver route at the end of the disabled observation.
++            if(native_handoff_tick(*axis,time))continue;
+             if (!axis->transport->error().empty()) {
+               axis->bus->transport_failed(axis->transport->error());
+               throw std::runtime_error(axis->transport->error());
+@@ -2260,6 +2370,16 @@
+   }
+ 
+   bool private_native_enabled_{false},native_running_{false};
++  bool native_warming_{false},native_start_ready_{false};
++  dm_motor_control::NativeStartGate native_start_gate_;
++  bool native_task_started_{false},native_remote_owned_{false},native_normal_finish_{false};
++  int native_request_operation_{-1};
++  double native_handoff_at_{};
++  uint64_t native_request_sequence_{},native_command_sequence_{};
++  std::string native_request_error_;
++  std::array<uint64_t,9> native_recovery_state_{};
++  rclcpp::Publisher<std_msgs::msg::UInt64MultiArray>::SharedPtr native_recovery_request_;
++  rclcpp::Subscription<std_msgs::msg::UInt64MultiArray>::SharedPtr native_recovery_status_;
+   mutable std::mutex native_mutex_;
+   std::array<std::optional<NativeReading>,2> native_latest_,native_used_;
+   std::array<std::deque<NativeReading>,2> native_pending_;

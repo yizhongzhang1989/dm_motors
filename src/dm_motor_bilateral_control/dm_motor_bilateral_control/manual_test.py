@@ -68,8 +68,8 @@ class ManualTest(AutomaticTest):
             test_kind='manual', baseline_seconds=5., contact_seconds=5., observe_seconds=5.,
             output_directory=str(self.args.output), environment=self.report['environment'],
             initial_positions=self.report['homing']['origins'], total_timeout=duration + 23.,
-            active_timeout=16.5, max_speed=.8, max_torque=.7, max_temperature=45,
-            feedback_timeout=.05, max_test_travel=.08, home_margin=.08, parent_timeout=.25)
+            active_timeout=16.5, feedback_timeout=.05, parent_timeout=.25, session=self.session,
+            home_sources={a: self.topics[a].client_id for a in self.axes})
         write_json(self.args.output / 'guard.json', config)
         self.guard_log = (self.args.output / 'guard.log').open('w')
         self.guard = subprocess.Popen([sys.executable, '-m', 'dm_motor_bilateral_control.auto_test_guard',

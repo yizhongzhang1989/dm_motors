@@ -1,0 +1,86 @@
+--- a/include/dm_motor_bilateral_control/spring_response.hpp
++++ b/include/dm_motor_bilateral_control/spring_response.hpp
+@@ -37,6 +37,13 @@
+ 
+   // Explicit isolated candidate only. The original constructor and its
+   // whitelist remain unchanged; all update/reference arithmetic is reused.
++  // Explicit research factory; general constructor limits remain unchanged.
++  static SpringResponse selected_shelf50(double stiffness) {
++    if (stiffness!=50. && stiffness!=75. && stiffness!=100. && stiffness!=200. && stiffness!=300. && stiffness!=500. && stiffness!=750. && stiffness!=1000.) throw std::invalid_argument("Unsupported shelf study stiffness");
++    SpringResponse v((stiffness<=300. ? 35. : 50.)/stiffness,.5,0.,.02,false);
++    if (stiffness>500.) v.tau_=.5+(stiffness-500.)/500.;
++    return v;
++  }
+   static SpringResponse selected_maxwell7ms()
+   {
+     SpringResponse selected(.025, .5, 60., .04, true);
+--- a/include/dm_motor_bilateral_control/ordinary_k20_research_profile.hpp
++++ b/include/dm_motor_bilateral_control/ordinary_k20_research_profile.hpp
+@@ -8,22 +8,30 @@
+ inline constexpr const char * profile_name = "ordinary_k20_dc0_dl1_v1";
+ using Shape = t7_research::Shape;
+ 
+-inline bool selected(const std::string & profile) {return profile == profile_name;}
++inline double selected_K(const std::string & p) {
++  if (p==profile_name) return 20.;
++  if (p=="shelf50_K500_v1") return 500.;
++  if (p=="shelf50_K1000_v1") return 1000.;
++  for (int k : {50,75,100,200,300,750}) if (p==(k==200 || k==300 ? "contact_shelf35_K" : "contact_shelf_K")+std::to_string(k)+"_v1") return k;
++  return -1.;
++}
++inline bool selected(const std::string & p) {return selected_K(p)>0.;}
+ 
+ // Match the fixed ordinary selection002 and model helper without enabling
+ // either research core flag or importing a physical model into the node.
+-inline void validate_requested(const Settings & settings, const Shape & shape, double rate)
++inline void validate_requested(const Settings & settings, const Shape & shape, double rate, const std::string & profile)
+ {
+   settings.validate();
++  const double k = selected_K(profile);
+   if (settings.control_mode != ControlMode::DifferentialTorque ||
+     settings.coupling_mode != CouplingMode::Bilateral || settings.direction != 1 ||
+-    settings.stiffness != 20. || settings.coupling_damping != 0. || settings.local_damping != 1. ||
++    settings.stiffness != k || settings.coupling_damping != 0. || settings.local_damping != 1. ||
+     settings.max_torque != 0. || settings.nearest_feedforward ||
+     settings.research_native_dc015 || settings.research_t7_cp82d32_26 ||
+     settings.friction_compensation_enabled || settings.friction_compensation_fraction != 0. ||
+     settings.extra_viscous != std::array<double, 2>{{0., 0.}} ||
+     settings.extra_viscous_velocity_limit != 0. || rate != 500. ||
+-    shape.ratio != 1. || shape.transition_time != .5 || shape.parallel_stiffness != 0. ||
++    shape.ratio != (k==20. ? 1. : (k<=300. ? 35. : 50.)/k) || shape.transition_time != (k<=500. ? .5 : .5+(k-500.)/500.) || shape.parallel_stiffness != 0. ||
+     shape.parallel_transition_time != .02 || shape.common_ratio != 1. ||
+     shape.common_transition_time != .08 || native_gains(settings).kp != 0. || native_gains(settings).kd != 1.)
+   {
+--- a/src/bilateral_control_node.cpp
++++ b/src/bilateral_control_node.cpp
+@@ -156,8 +156,8 @@
+           config.has(prefix + "common_velocity_transition_time") ?
+           config.get<double>(prefix + "common_velocity_transition_time") : .08, fixed)};
+       if (research_ordinary_k20_) {
+-        ordinary_k20_research::validate_requested(settings_, t7_shape_, rate_);
+-        spring_response_.emplace(ordinary_k20_research::spring());
++        ordinary_k20_research::validate_requested(settings_, t7_shape_, rate_, research_profile_);
++        spring_response_.emplace(settings_.stiffness==20. ? ordinary_k20_research::spring() : SpringResponse::selected_shelf50(settings_.stiffness));
+       } else {
+         t7_research::validate_requested(settings_, t7_shape_, rate_);
+         spring_response_.emplace(SpringResponse::selected_t7_cp82d32_26());
+@@ -465,8 +465,8 @@
+       {throw std::invalid_argument("T7 research_profile requires the selected avg2 factory");}
+     }
+     if (research_ordinary_k20_) {
+-      ordinary_k20_research::validate_requested(value, t7_shape_, rate_);
+-      if (!spring_response_ || spring_response_->enabled() ||
++      ordinary_k20_research::validate_requested(value, t7_shape_, rate_, research_profile_);
++      if (!spring_response_ || spring_response_->enabled() != (value.stiffness!=20.) ||
+         spring_response_->parallel_enabled() || spring_response_->two_tap_position() ||
+         !common_velocity_response_ || common_velocity_response_->enabled())
+       {throw std::invalid_argument("Ordinary K20 research_profile requires direct spring without avg2/Maxwell/common-velocity shaping");}
+@@ -1134,7 +1134,7 @@
+     }
+     if (research_ordinary_k20_) {
+       state.message += "; research_profile=" + research_profile_ +
+-        " avg2=0 prepublication_native_limit=0.8; direct_K20=1 native_P=0 native_D=1 requested_velocity=0";
++        (settings_.stiffness == 20. ? " avg2=0 prepublication_native_limit=0.8; direct_K20=1 native_P=0 native_D=1 requested_velocity=0" : settings_.stiffness<=300. ? " avg2=0 prepublication_native_limit=0.8; shelf_HF35 native_P=0 native_D=1 requested_velocity=0" : " avg2=0 prepublication_native_limit=0.8; shelf_HF50 native_P=0 native_D=1 requested_velocity=0");
+     }
+     if (spring_response_ && spring_response_->enabled()) {
+       state.message += "; spring DC gain=1, high-frequency ratio=" + std::to_string(spring_response_->ratio()) +

@@ -55,15 +55,15 @@ packages:
         velocity_limit: 0.0
         torque_limit: 0.0
         kp_limit: 500.0
-        kd_limit: 1.0
+        kd_limit: 5.0
         position_min: -1.7976931348623157e+308
         position_max: 1.7976931348623157e+308
         host_protection_enabled: false
         measured_velocity_limit: 0.0
         measured_torque_limit: 0.0
         estimated_torque_limit: 0.0
-        mos_temperature_stop: 0.0
-        rotor_temperature_stop: 0.0
+        mos_temperature_stop: 55.0
+        rotor_temperature_stop: 55.0
         protection_samples: 3
         fault_group: ''
       dashboard:
@@ -76,6 +76,8 @@ packages:
         shaft_stiffness: 1.0
         shaft_damping: 0.05
       sim_motor_node:
+        # Shared plant model; this replaces the former illustrative J=.01/Fc=.03 defaults.
+        # Explicit flat node or per-device parameters override the selected model.
         motor_name: motor_1
         motor_id: 1
         master_id: 0
@@ -83,52 +85,8 @@ packages:
         can_bus_namespace: /can/virtual
         physics_rate: 1000.0
         state_rate: 50.0
-        integration_step: 0.0005
-        mapping_position: 12.5
-        mapping_velocity: 50.0
-        mapping_torque: 10.0
-        # Illustrative output-shaft/load parameters, not factory calibration.
-        inertia: 0.01
-        viscous_friction: 0.02
-        coulomb_friction: 0.03
-        static_friction: 0.05
-        friction_model: coulomb_viscous
-        stribeck_velocity: 0.15
-        friction_negative_scale: 1.0
-        gravity_torque: 0.0
-        gravity_offset: 0.0
-        joint_stiffness: 0.0
-        load_torque: 0.0
-        max_torque: 10.0
-        no_load_speed: 50.0
-        constant_torque_speed: 0.0
-        torque_time_constant: 0.002
-        # Optional velocity-estimator lag for robustness tests, not identified hardware data.
-        velocity_time_constant: 0.0
-        # Reporting channels are separate from physical torque and the internal velocity estimate.
-        feedback_velocity_source: internal
-        feedback_velocity_time_constant: 0.0
-        feedback_velocity_delay: 0.0
-        feedback_torque_time_constant: 0.0
-        feedback_torque_delay: 0.0
-        lower_limit: -1000000.0
-        upper_limit: 1000000.0
-        contact_stiffness: 200.0
-        contact_damping: 2.0
-        ambient_temperature: 25.0
-        heat_capacity: 100.0
-        thermal_resistance: 1.0
-        winding_resistance: 0.8
-        torque_constant: 1.0
-        initial_position: 0.0
-        initial_velocity: 0.0
-        bus_voltage: 48.0
-        velocity_kp: 1.0
-        velocity_ki: 0.0
-        position_kp: 8.0
-        position_ki: 0.0
-        anchor_stiffness: 0.5
-        persistence_file: ''
+        model_file: measured_motor_models.yaml
+        model_key: ''
     launches:
       motor.launch.py:
         parameters:
@@ -156,8 +114,8 @@ packages:
                   measured_velocity_limit: 0.0
                   measured_torque_limit: 0.0
                   estimated_torque_limit: 0.0
-                  mos_temperature_stop: 0.0
-                  rotor_temperature_stop: 0.0
+                  mos_temperature_stop: 55.0
+                  rotor_temperature_stop: 55.0
       dashboard.launch.py:
         parameters:
           namespace: ''
@@ -240,8 +198,8 @@ packages:
                   measured_velocity_limit: 0.0
                   measured_torque_limit: 0.0
                   estimated_torque_limit: 0.0
-                  mos_temperature_stop: 0.0
-                  rotor_temperature_stop: 0.0
+                  mos_temperature_stop: 55.0
+                  rotor_temperature_stop: 55.0
   dm_motor_lead_follow:
     nodes:
       lead_follow_node:
@@ -326,8 +284,8 @@ packages:
                   measured_velocity_limit: 0.0
                   measured_torque_limit: 0.0
                   estimated_torque_limit: 0.0
-                  mos_temperature_stop: 0.0
-                  rotor_temperature_stop: 0.0
+                  mos_temperature_stop: 55.0
+                  rotor_temperature_stop: 55.0
       lead_follow.launch.py:
         parameters:
           namespace: ''
@@ -380,8 +338,8 @@ packages:
                   measured_velocity_limit: 0.0
                   measured_torque_limit: 0.0
                   estimated_torque_limit: 0.0
-                  mos_temperature_stop: 0.0
-                  rotor_temperature_stop: 0.0
+                  mos_temperature_stop: 55.0
+                  rotor_temperature_stop: 55.0
               dm_motor_lead_follow:
                 lead_follow_node:
                   kp: 4.0
@@ -435,8 +393,8 @@ packages:
                   measured_velocity_limit: 0.0
                   measured_torque_limit: 0.0
                   estimated_torque_limit: 0.0
-                  mos_temperature_stop: 0.0
-                  rotor_temperature_stop: 0.0
+                  mos_temperature_stop: 55.0
+                  rotor_temperature_stop: 55.0
               dm_motor_bilateral_control:
                 bilateral_control_node:
                   max_torque: 0.0

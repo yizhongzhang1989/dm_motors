@@ -1,0 +1,508 @@
+--- a/can_bus/include/can_bus/finite_native_recovery.hpp
++++ b/can_bus/include/can_bus/finite_native_recovery.hpp
+@@ -0,0 +1,179 @@
++#pragma once
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <string>
++
++namespace can_bus {
++// One broker-owned recovery. Times are monotonic host nanoseconds. A send-return
++// receipt starts each hold; only later native status can confirm device disable.
++// No reset/re-enable API exists. Explicit hard STOP always preempts this sequence.
++class FiniteNativeRecovery {
++ public:
++  enum class Phase {Idle, Armed, Braking, CStop, AHold, AStop, Observe, Done, HardStop};
++  enum Action : unsigned {None=0, ABrake=1, CBrake=2, StopC=4, StopA=8, Poll=16, StopAll=32};
++  struct Sample {uint64_t acquired{}; double position{}, velocity{}, torque{}; unsigned status{};};
++  static constexpr uint64_t period=2000000, freshness=4000000;
++  static constexpr uint64_t brake_duration=300000000, a_hold_duration=5000000000;
++  static constexpr uint64_t observation_duration=2100000000, maximum_activity=6000000000;
++  static constexpr uint64_t send_deadline=8000000, recovery_feedback_timeout=100000000;
++
++  bool observe(unsigned axis, const Sample & sample, uint64_t now) {
++    if (axis<1 || axis>3) return false;
++    auto & old=samples_[axis-1];
++    if (!sample.acquired || sample.acquired>now || (old.acquired && sample.acquired<=old.acquired) ||
++        !std::isfinite(sample.position) || !std::isfinite(sample.velocity) || !std::isfinite(sample.torque)) {
++      if (phase_!=Phase::Idle && !terminal()) hard_stop("invalid native feedback");
++      return false;
++    }
++    old=sample;
++    if (phase_!=Phase::Idle && !terminal()) {
++      if ((axis==2 && sample.status!=0) || (axis!=2 && sample.status>1)) {
++        hard_stop("unexpected native status");
++      } else if (sample.status==0 && ((axis==1 && !a_stop_at_) || (axis==3 && !c_stop_at_))) {
++        hard_stop("axis disabled before planned stop");
++      } else if (axis!=2 && (std::abs(sample.position-origins_[axis==1?0:1])>.015 ||
++                 std::abs(sample.velocity)>.1 || std::abs(sample.torque)>.8)) {
++        hard_stop("native motion limit");
++      }
++    }
++    return true;
++  }
++
++  bool arm(uint64_t now) {
++    if (phase_!=Phase::Idle || !now) return false;
++    for (unsigned i=0;i<3;++i) {
++      const auto & s=samples_[i];
++      if (!fresh(s,now,i==1?20000000:freshness) || s.status!=(i==1?0u:1u) ||
++          (i!=1 && (std::abs(s.velocity)>.1 || std::abs(s.torque)>.8))) return false;
++    }
++    origins_={samples_[0].position,samples_[2].position};
++    phase_=Phase::Armed; armed_at_=last_now_=now;
++    return true;
++  }
++
++  bool request(uint64_t now, const std::string & reason) {
++    if (phase_!=Phase::Armed || !clock(now)) return false;
++    phase_=Phase::Braking; requested_at_=now; next_output_=now; reason_=reason;
++    return true;
++  }
++
++  // Only the broker's local successful-send boundary may supply this witness.
++  // A different C command or a gap cannot count towards a continuous brake.
++  void normal_c_completed(bool exact_brake, uint64_t now) {
++    if (phase_!=Phase::Armed || !clock(now)) return;
++    if (!exact_brake) {normal_begin_=normal_last_=0; return;}
++    if (!normal_last_ || now-normal_last_>=freshness) normal_begin_=now;
++    normal_last_=now;
++  }
++
++  bool normal_finish(uint64_t now) {
++    if (phase_!=Phase::Armed || !clock(now) || now-armed_at_>=maximum_activity ||
++        !normal_begin_ || !normal_last_ || now-normal_last_>=freshness ||
++        normal_last_-normal_begin_<brake_duration) return false;
++    for (unsigned i=0;i<3;++i)
++      if (!fresh(samples_[i],now,i==1?20000000:freshness) || samples_[i].status!=(i==1?0u:1u)) return false;
++    // Reuse the witnessed brake, with no second 300ms phase or ordinary output.
++    c_brake_at_=normal_begin_;requested_at_=next_output_=now;phase_=Phase::CStop;
++    reason_="normal release handed off after witnessed C brake";
++    return true;
++  }
++
++  unsigned actions(uint64_t now) {
++    if (phase_==Phase::Idle || phase_==Phase::Done) return None;
++    if (!clock(now) || phase_==Phase::HardStop) return StopAll;
++    if (pending_ && now-pending_at_>=send_deadline) {
++      hard_stop("recovery send not completed within8ms"); return StopAll;
++    }
++    if (phase_==Phase::Armed) {
++      bool stale=false;
++      for (unsigned i=0;i<3;++i) stale |= !fresh(samples_[i],now,i==1?20000000:freshness);
++      if (samples_[0].status!=1 || samples_[2].status!=1) {
++        hard_stop("axis disabled before recovery"); return StopAll;
++      }
++      if (stale || now-armed_at_>=maximum_activity)
++        request(now,stale?"native feedback freshness expired":"finite activity duration expired");
++      else return None;
++    }
++    if (pending_) return None;
++    for (const auto & s:samples_) {
++      if (!fresh(s,now,recovery_feedback_timeout)) {
++        hard_stop("native feedback missing during recovery"); return StopAll;
++      }
++    }
++    if (phase_==Phase::Braking && c_brake_at_ && now-c_brake_at_>=brake_duration) {
++      phase_=Phase::CStop; next_output_=now;
++    }
++    if (phase_==Phase::AHold && now-c_stop_at_>=a_hold_duration) {
++      phase_=Phase::AStop; next_output_=now;
++    }
++    if (phase_==Phase::Observe) {
++      const bool all_disabled=disabled_after(0,a_stop_at_,now) && disabled_after(1,a_stop_at_,now) &&
++                              disabled_after(2,c_stop_at_,now);
++      if (all_disabled) {if(!disabled_since_) disabled_since_=now;}
++      else disabled_since_=0;
++      if (disabled_since_ && now-disabled_since_>=observation_duration) {
++        phase_=Phase::Done; return None;
++      }
++      if ((!disabled_since_ && now-a_stop_at_>=20000000) ||
++          now-a_stop_at_>=observation_duration+20000000) {
++        hard_stop("continuous disabled observation not established"); return StopAll;
++      }
++    }
++    if (now<next_output_) return None;
++    next_output_=now+period; // no catch-up bursts and no extension of hold deadlines
++    unsigned result=Poll;
++    if (phase_==Phase::Braking) result|=ABrake|CBrake;
++    if (phase_==Phase::CStop) result|=ABrake|StopC;
++    if (phase_==Phase::AHold) result|=ABrake;
++    if (phase_==Phase::AStop) result|=StopA|StopC;
++    pending_=result; pending_at_=now;
++    return result;
++  }
++
++  bool completed(unsigned action, uint64_t now) {
++    if (!action || (action&(action-1)) || !(pending_&action) || !clock(now) ||
++        now-pending_at_>=send_deadline || terminal()) {
++      hard_stop("invalid recovery completion"); return false;
++    }
++    if (action==CBrake && !c_brake_at_) c_brake_at_=now;
++    if (action==StopC && phase_==Phase::CStop) {c_stop_at_=now; phase_=Phase::AHold;}
++    if (action==StopA && phase_==Phase::AStop) {a_stop_at_=now; phase_=Phase::Observe;}
++    pending_ &= ~action;
++    return true;
++  }
++
++  void hard_stop(const std::string & reason) {
++    if (phase_!=Phase::HardStop) reason_=reason;
++    phase_=Phase::HardStop; pending_=None;
++  }
++  Phase phase() const {return phase_;}
++  bool terminal() const {return phase_==Phase::Done || phase_==Phase::HardStop;}
++  bool recovering() const {return phase_!=Phase::Idle && phase_!=Phase::Armed && !terminal();}
++  const std::string & reason() const {return reason_;}
++  uint64_t requested_at() const {return requested_at_;}
++  uint64_t c_brake_at() const {return c_brake_at_;}
++  uint64_t c_stop_at() const {return c_stop_at_;}
++  uint64_t a_stop_at() const {return a_stop_at_;}
++ private:
++  Phase phase_{Phase::Idle};
++  std::array<Sample,3> samples_{};
++  std::array<double,2> origins_{};
++  uint64_t armed_at_{},last_now_{},requested_at_{},c_brake_at_{},c_stop_at_{},a_stop_at_{};
++  uint64_t next_output_{},pending_at_{},disabled_since_{};
++  uint64_t normal_begin_{},normal_last_{};
++  unsigned pending_{};
++  std::string reason_;
++  bool clock(uint64_t now) {
++    if (!now || now<last_now_) {hard_stop("monotonic clock regressed"); return false;}
++    last_now_=now; return true;
++  }
++  static bool fresh(const Sample & s,uint64_t now,uint64_t limit) {
++    return s.acquired && s.acquired<=now && now-s.acquired<limit;
++  }
++  bool disabled_after(unsigned index,uint64_t stopped,uint64_t now) const {
++    const auto & s=samples_[index];
++    return s.acquired>stopped && s.status==0 && fresh(s,now,20000000);
++  }
++};
++} // namespace can_bus
+--- a/can_bus/include/can_bus/router.hpp
++++ b/can_bus/include/can_bus/router.hpp
+@@ -45,7 +45,7 @@
+   uint64_t epoch{0}, sequence{0}, stop_sequence{0}, sent_steady{0}, removed_steady{0};
+   Frame frame;
+ };
+-enum class DispatchOrigin : uint8_t {Submitted=0, Withdrawal=1, Shutdown=2};
++enum class DispatchOrigin : uint8_t {Submitted=0, Withdrawal=1, Shutdown=2, Recovery=3};
+ // Selection is not transmission. This record survives coalescing/priority
+ // selection and preserves the exact request identity until host send returns.
+ struct Dispatch
+@@ -78,6 +78,9 @@
+   // exact mode4 STOP fallback. Neither implies successful physical delivery.
+   void withdraw();
+   void shutdown();
++  void latch_recovery();
++  bool recovery_latched() const {return recovery_latched_;}
++  Dispatch recovery_dispatch(const std::string &, const Frame &, uint64_t now);
+   size_t queue_depth() const;
+   uint64_t epoch, rejected{0};
+   bool allow_fd;
+@@ -91,6 +94,7 @@
+   uint64_t next_token_{0};
+   std::deque<Dispatch> emergency_;
+   uint64_t next_dispatch_{0};
++  bool recovery_latched_{false}, recovery_terminated_{false};
+   Dispatch submitted(const Client &, const Client::Pending &) const;
+   Dispatch generated(const Client &, const Frame &, DispatchOrigin) const;
+ };
+--- a/can_bus/include/can_bus/send_completion.hpp
++++ b/can_bus/include/can_bus/send_completion.hpp
+@@ -32,7 +32,7 @@
+        d.token.empty() || d.client_name.empty() || d.priority>3 ||
+        (d.origin==DispatchOrigin::Submitted ? d.sequence==0 : d.sequence!=0) ||
+        (d.origin!=DispatchOrigin::Submitted && d.origin!=DispatchOrigin::Withdrawal &&
+-        d.origin!=DispatchOrigin::Shutdown))
++        d.origin!=DispatchOrigin::Shutdown && d.origin!=DispatchOrigin::Recovery))
+       throw std::invalid_argument("Invalid or repeated internal dispatch");
+     const uint64_t start=clock();
+     if(start<d.selected_steady || start<last_clock_)
+--- a/can_bus/src/bus_node.cpp
++++ b/can_bus/src/bus_node.cpp
+@@ -3,6 +3,7 @@
+ #include "can_bus/msg/tx_completion.hpp"
+ #include "can_bus/router.hpp"
+ #include "can_bus/finite_supervision.hpp"
++#include "can_bus/finite_native_recovery.hpp"
+ #include <std_msgs/msg/u_int64_multi_array.hpp>
+ #include "common/config.hpp"
+ #include "common/process_lock.hpp"
+@@ -73,6 +74,12 @@
+   can_bus::Router router_;
+   can_bus::FfSendBoundary completion_boundary_;
+   can_bus::FiniteSupervision supervision_;
++  can_bus::FiniteNativeRecovery recovery_;
++  bool recovery_enabled_{false},recovery_finalized_{false};
++  uint64_t recovery_sequence_{0},recovery_sent_{0},last_send_completed_{0};
++  std::array<std::string,3> recovery_tokens_{};
++  rclcpp::Subscription<std_msgs::msg::UInt64MultiArray>::SharedPtr recovery_requests_;
++  rclcpp::Publisher<std_msgs::msg::UInt64MultiArray>::SharedPtr recovery_status_;
+   std::unique_ptr<can_bus::Transport> transport_;
+   std::string backend_, error_;
+   std::string port_;
+@@ -200,12 +207,22 @@
+     }
+     status_->publish(s);
+     publish_supervision();
++    publish_recovery();
+   }
+   void dispatch(can_bus::Frame f)
+   {
+     can_bus::validate_frame(f, router_.allow_fd);
+     if (backend_ == "sim" || !f.received_steady) {
+       f.received_steady = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
++    }
++    if(recovery_enabled_ && f.id==0 && f.length==8 && !f.channel &&
++       !f.fd && !f.extended && !f.rtr && !f.error) {
++      const auto & b=f.data;const unsigned axis=b[0]&15;
++      if(axis>=1 && axis<=3 && !(b[0]==axis && b[1]==0 && (b[2]==0x33||b[2]==0x55||b[2]==0xaa))) {
++        const unsigned p=(unsigned(b[1])<<8)|b[2],v=(unsigned(b[3])<<4)|(b[4]>>4),t=((unsigned(b[4])&15)<<8)|b[5];
++        recovery_.observe(axis,{f.received_steady,-12.5+p*25./65535.,-50.+v*100./4095.,-10.+t*20./4095.,unsigned(b[0]>>4)},
++          static_cast<uint64_t>(can_bus::steady_seconds()*1e9));
++      }
+     }
+     auto m = encode(f); m.header.stamp = now(); ++rx_;
+     for (const auto & item : router_.clients) {
+@@ -234,6 +251,15 @@
+       }
+     },[]{return static_cast<uint64_t>(can_bus::steady_seconds()*1e9);});
+     const auto& completion=outcome.completion;
++    last_send_completed_=completion.completed_steady;
++    if(recovery_enabled_ && recovery_.phase()==can_bus::FiniteNativeRecovery::Phase::Armed &&
++       observed.can_id==3 && !observed.channel && selected.token==recovery_tokens_[2]) {
++      const std::vector<uint8_t> neutral{0x7f,0xff,0x7f,0xf0,0,0x0a,0x48,0};
++      recovery_.normal_c_completed(selected.origin==can_bus::DispatchOrigin::Submitted &&
++        observed.length==8 && !observed.extended && !observed.rtr && !observed.fd &&
++        !observed.error && observed.data.size()==neutral.size() &&
++        std::equal(observed.data.begin(),observed.data.end(),neutral.begin()),completion.completed_steady);
++    }
+     ++tx_;
+     observe(tx_observed_,observed);
+     // This witness is asynchronous and may drop. The local completion above is
+@@ -268,7 +294,7 @@
+   }
+   void drain_transmit()
+   {
+-    if (check_supervision()) {return;}
++    if (check_recovery() || check_supervision()) {return;}
+     for (auto & item : router_.clients) {
+       item.second.receive_ready = item.second.rx.empty() ||
+         client_rx_.at(item.first)->get_subscription_count() > 0;
+@@ -300,6 +326,8 @@
+   {
+     // This callback runs in the same mutually exclusive group as TX ingress.
+     // Revoke before draining, so queued targets and restarted clients cannot rearm.
++    if(recovery_enabled_ && !recovery_.terminal())recovery_.hard_stop(reason);
++    recovery_finalized_=true;
+     ready_ = false; ff_fault_receive_ = true;
+     error_ = "Emergency STOP latched: " + reason + "; broker restart required";
+     router_.shutdown();
+@@ -323,9 +351,75 @@
+   {
+     if (!supervision_.expired(static_cast<uint64_t>(can_bus::steady_seconds() * 1e9))) {return false;}
+     std::string message;
+-    emergency_stop(message, supervision_.reason());
++    if(recovery_enabled_ && recovery_.phase()==can_bus::FiniteNativeRecovery::Phase::Armed) {
++      recovery_.request(static_cast<uint64_t>(can_bus::steady_seconds()*1e9),supervision_.reason());
++      check_recovery();
++    } else if(!recovery_.recovering())emergency_stop(message, supervision_.reason());
+     return true;
+   }
++
++  void publish_recovery()
++  {
++    if(!recovery_status_)return;
++    std_msgs::msg::UInt64MultiArray s;
++    s.data={1,router_.epoch,static_cast<uint64_t>(can_bus::steady_seconds()*1e9),
++      static_cast<uint64_t>(recovery_.phase()),recovery_.requested_at(),recovery_.c_brake_at(),
++      recovery_.c_stop_at(),recovery_.a_stop_at(),recovery_enabled_};
++    observe(recovery_status_,s);
++  }
++  bool bind_recovery_routes()
++  {
++    if(router_.clients.size()!=3)return false;
++    std::array<std::string,3> tokens{};
++    for(const auto & item:router_.clients) {
++      const auto & c=item.second;if(c.revoked || c.fault)return false;
++      for(unsigned axis=1;axis<=3;++axis) {
++        const bool match=std::any_of(c.stops.begin(),c.stops.end(),[&](const auto & f){
++          return f.id==axis && f.length==8 && !f.channel &&
++                 std::all_of(f.data.begin(),f.data.begin()+7,[](auto v){return v==255;})&&f.data[7]==253;
++        });
++        if(match){if(!tokens[axis-1].empty())return false;tokens[axis-1]=item.first;}
++      }
++    }
++    if(std::any_of(tokens.begin(),tokens.end(),[](const auto & s){return s.empty();}))return false;
++    recovery_tokens_=tokens;return true;
++  }
++  void recovery_send(unsigned axis,const std::array<uint8_t,8> & bytes,bool query=false)
++  {
++    can_bus::Frame f;f.id=query?2047:axis;f.length=8;
++    std::copy(bytes.begin(),bytes.end(),f.data.begin());
++    transmit(router_.recovery_dispatch(recovery_tokens_.at(axis-1),f,
++      static_cast<uint64_t>(can_bus::steady_seconds()*1e9)));
++  }
++  bool check_recovery()
++  {
++    using R=can_bus::FiniteNativeRecovery;
++    if(!recovery_enabled_)return false;
++    const auto previous=recovery_.phase();
++    const auto mask=recovery_.actions(static_cast<uint64_t>(can_bus::steady_seconds()*1e9));
++    if(recovery_.phase()==R::Phase::Idle || recovery_.phase()==R::Phase::Armed)return false;
++    if(recovery_.terminal()) {
++      if(!recovery_finalized_) {std::string reply;emergency_stop(reply,recovery_.phase()==R::Phase::Done?
++        "finite recovery completed with native disabled observation: "+recovery_.reason():recovery_.reason());}
++      return true;
++    }
++    try {
++      router_.latch_recovery();
++      const std::array<uint8_t,8> stop{255,255,255,255,255,255,255,253};
++      for(unsigned action:{R::StopC,R::StopA,R::CBrake,R::ABrake,R::Poll}) {
++        if(!(mask&action))continue;
++        if(action==R::StopC)recovery_send(3,stop);
++        else if(action==R::StopA)recovery_send(1,stop);
++        else if(action==R::CBrake)recovery_send(3,{0x7f,0xff,0x7f,0xf0,0,0x0a,0x48,0});
++        else if(action==R::ABrake)recovery_send(1,{0x7f,0xff,0x7f,0xf0,0,0x33,0x38,2});
++        else for(unsigned axis=1;axis<=3;++axis)recovery_send(axis,{uint8_t(axis),0,0xcc,0,0,0,0,0},true);
++        if(!recovery_.completed(action,last_send_completed_))throw std::runtime_error(recovery_.reason());
++      }
++      if(previous!=recovery_.phase())publish_recovery();
++    }catch(const std::exception & error) {std::string reply;emergency_stop(reply,error.what());}
++    return true;
++  }
++
+   bool guarded_command(const can_bus::msg::TxFrame & message, const can_bus::Frame & frame) const
+   {
+     // Router still authenticates priority-one as an exact registered STOP.
+@@ -419,6 +513,7 @@
+     tx_sub_ = create_subscription<can_bus::msg::TxFrame>("tx", qos,
+       [this](can_bus::msg::TxFrame::ConstSharedPtr m) {
+         if (!ready_) {++router_.rejected; return;}
++        if(recovery_enabled_ && recovery_.recovering() && m->priority!=1) {++router_.rejected;return;}
+         bool accepted = false;
+         std::vector<can_bus::OptionalReadRemoved> removed;
+         try {
+@@ -427,6 +522,17 @@
+           if ((m->frame.header.stamp.sec == 0 && m->frame.header.stamp.nanosec == 0) ||
+             age < -.01 || age >= ttl) {throw std::invalid_argument("stale or unstamped TX");}
+           const auto f = decode(m->frame);
++          if(recovery_enabled_ && recovery_.recovering() && m->priority==1) {
++            const auto client=router_.clients.find(m->token);
++            if(m->active || m->epoch!=router_.epoch || client==router_.clients.end() ||
++               m->sequence<=client->second.tx_sequence || f.length!=8 || f.fd || f.brs ||
++               f.extended || f.rtr || f.error || !std::any_of(client->second.stops.begin(),client->second.stops.end(),
++                 [&](const auto & stop){return stop.id==f.id && stop.channel==f.channel && stop.length==f.length &&
++                   std::equal(f.data.begin(),f.data.begin()+8,stop.data.begin());}))
++              throw std::invalid_argument("Invalid registered recovery STOP");
++            client->second.tx_sequence=m->sequence;
++            std::string reply;emergency_stop(reply,"explicit registered STOP during recovery");return;
++          }
+           if (m->active && (!m->sent_steady ||
+             can_bus::steady_seconds() - m->sent_steady * 1e-9 > ttl ||
+             m->sent_steady * 1e-9 > can_bus::steady_seconds() + .01)) {
+@@ -453,6 +559,9 @@
+           if (m->active && m->epoch == router_.epoch && client != router_.clients.end()) {
+             client_errors_[m->token] = e.what();
+           }
++        }
++        if (accepted && recovery_enabled_ && recovery_.recovering() && m->priority==1) {
++          std::string reply;emergency_stop(reply,"explicit registered STOP during recovery");return;
+         }
+         if (accepted) {
+           // STOP is dispatched first. Publication uses the existing bounded
+@@ -506,6 +615,31 @@
+           });
+       }
+     }
++
++    recovery_enabled_=declare_parameter<bool>("private_finite_native_recovery",false,rcl_interfaces::msg::ParameterDescriptor{}.set__read_only(true));
++    if(recovery_enabled_) {
++      const auto domain=std::getenv("ROS_DOMAIN_ID");
++      if(!domain || std::string(domain)!="209" || backend_!="sim" || !supervision_.enabled() ||
++         std::string(get_namespace()).rfind("/dwell_relative_private418_",0)!=0)
++        throw std::invalid_argument("Finite native recovery requires isolated domain209 simulation and supervision");
++      recovery_status_=create_publisher<std_msgs::msg::UInt64MultiArray>("finite_recovery_status",rclcpp::QoS(16).reliable());
++      recovery_requests_=create_subscription<std_msgs::msg::UInt64MultiArray>("finite_recovery_request",rclcpp::QoS(16).reliable(),
++        [this](std_msgs::msg::UInt64MultiArray::ConstSharedPtr request) {
++          const auto now_ns=static_cast<uint64_t>(can_bus::steady_seconds()*1e9);
++          const auto & d=request->data;
++          if(!ready_ || !request->layout.dim.empty() || request->layout.data_offset || d.size()!=4 || d[0]!=router_.epoch || !d[1] || d[1]<=recovery_sequence_ ||
++             !d[2] || d[2]<=recovery_sent_ || d[2]>now_ns || now_ns-d[2]>=4000000 || d[3]>2) {
++            ++router_.rejected;return;
++          }
++          bool accepted=false;
++          if(d[3]==0 && recovery_.phase()==can_bus::FiniteNativeRecovery::Phase::Idle && supervision_.ready(now_ns) && bind_recovery_routes())accepted=recovery_.arm(now_ns);
++          if(d[3]==1)accepted=recovery_.request(now_ns,"controller requested finite recovery");
++          if(d[3]==2)accepted=recovery_.normal_finish(now_ns);
++          if(accepted){recovery_sequence_=d[1];recovery_sent_=d[2];check_recovery();publish_recovery();}
++          else ++router_.rejected;
++        });
++    }
++
+     emergency_stop_ = create_service<std_srvs::srv::Trigger>("emergency_stop",
+       [this](const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+       std::shared_ptr<std_srvs::srv::Trigger::Response> response) {
+--- a/can_bus/src/router.cpp
++++ b/can_bus/src/router.cpp
+@@ -111,6 +111,7 @@
+ }
+ std::string Router::add(Client c, double now)
+ {
++  if(recovery_latched_)throw std::invalid_argument("Finite recovery cannot register new clients");
+   const auto previous = std::find_if(clients.begin(), clients.end(),
+     [&](const auto & item) {return item.second.name == c.name && item.second.revoked;});
+   if ((clients.size() >= 128 && previous == clients.end()) ||
+@@ -238,6 +239,7 @@
+   double ttl, uint8_t priority, const Frame & f, double now, bool active, uint64_t sent_steady,
+   const MitTxContext & context)
+ {
++  if(recovery_latched_ && priority!=1)throw std::invalid_argument("Finite recovery rejects ordinary ingress");
+   auto & c = authenticate(token, e);
+   if (expired(c, now)) {revoke(c); throw std::invalid_argument("lease expired");}
+   validate_frame(f, allow_fd);
+@@ -422,7 +424,41 @@
+   return result;
+ }
+ void Router::withdraw() {for (auto & item : clients) {revoke(item.second);}}
+-void Router::shutdown() {for (auto & item : clients) {revoke(item.second, true);}}
++void Router::shutdown() {recovery_terminated_=true; for (auto & item : clients) {revoke(item.second, true);}}
++void Router::latch_recovery()
++{
++  if(recovery_terminated_)throw std::invalid_argument("Recovery cannot resume after shutdown");
++  if(recovery_latched_)return;
++  // A pending operator STOP must not turn into a longer brake/hold sequence.
++  for(const auto & d:emergency_)if(dm_disable(d.frame))
++    throw std::runtime_error("Explicit STOP already pending");
++  for(const auto & item:clients)for(const auto & p:item.second.pending)
++    if(p.priority==1)throw std::runtime_error("Explicit STOP already pending");
++  emergency_.clear();maintenance_owner.clear();
++  for(auto & item:clients)item.second.pending.clear();
++  recovery_latched_=true;
++}
++Dispatch Router::recovery_dispatch(const std::string & token,const Frame & f,uint64_t now)
++{
++  if(!recovery_latched_||recovery_terminated_||!now)throw std::invalid_argument("Recovery not latched");
++  auto found=clients.find(token);
++  if(found==clients.end())throw std::invalid_argument("Unknown recovery route");
++  const auto & c=found->second;validate_frame(f,false);
++  const auto equal=[&](const Frame & v){return same(f,v);};
++  const bool stop=std::any_of(c.stops.begin(),c.stops.end(),equal);
++  const bool poll=std::any_of(c.polls.begin(),c.polls.end(),equal);
++  const std::array<uint8_t,8> a{0x7f,0xff,0x7f,0xf0,0,0x33,0x38,0x02};
++  const std::array<uint8_t,8> b{0x7f,0xff,0x7f,0xf0,0,0x0a,0x48,0x00};
++  const bool hold=f.length==8 && ((f.id==1&&std::equal(a.begin(),a.end(),f.data.begin())) ||
++                                (f.id==3&&std::equal(b.begin(),b.end(),f.data.begin())));
++  const bool owns_motor=std::any_of(c.stops.begin(),c.stops.end(),[&](const Frame & s){return s.id==f.id&&s.channel==f.channel;});
++  if(!stop&&!poll&&!(hold&&owns_motor))throw std::invalid_argument("Recovery frame outside fixed registered envelope");
++  if(!allowed(c,f))throw std::invalid_argument("Recovery route ownership mismatch");
++  auto d=generated(c,f,DispatchOrigin::Recovery);d.active=hold;
++  d.dispatch_id=++next_dispatch_;d.selected_steady=now;
++  return d;
++}
++
+ size_t Router::queue_depth() const
+ {
+   size_t n = emergency_.size();

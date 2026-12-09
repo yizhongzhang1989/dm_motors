@@ -1,4 +1,5 @@
 #include "dm_motor_control/runtime.hpp"
+#include "dm_motor_control/mit_position_domain.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -228,6 +229,8 @@ struct Bus::Impl
     MotorSnapshot state;
     Target target;
     double last_feedback{-1}, last_command{-1}, transition{0}, last_stop{-1};
+    double last_neutral{-1};
+    bool stop_requested{false}, mode_confirmed{false};
     unsigned startup{0};
     bool startup_status_requested{false};
     std::optional<uint32_t> startup_bandwidth_raw;
@@ -378,7 +381,7 @@ struct Bus::Impl
     const auto & c = configs[pending.motor];
     if (f.id != c.master || f.channel || f.length != 8 || f.fd || f.brs ||
       f.data[0] != c.id || f.data[1] != 0 || f.data[2] != 0x33 ||
-      f.data[3] != 80) {return;}
+      f.data[3] != pending.result.context.register_address) {return;}
     if (!f.received_steady) {
       finish_position(PositionObservationState::Ambiguous, "position read RX lacks acquisition timestamp", true);
       return;
@@ -434,7 +437,8 @@ struct Bus::Impl
         } else if (pending.removal->removed_steady <= static_cast<uint64_t>(now * 1e9)) {
           point.valid = false;
           finish_position(PositionObservationState::Cancelled,
-            pending.retirement_reason + "; broker confirmed queued native80 removed by STOP before dispatch", false);
+            pending.retirement_reason + "; broker confirmed queued native" +
+            std::to_string(pending.result.context.register_address) + " removed by STOP before dispatch", false);
         }
         return;
       }
@@ -466,12 +470,14 @@ struct Bus::Impl
             // Keep the old audit witnesses; never renew a consumer's position.
             point.valid = false;
             finish_position(PositionObservationState::Cancelled,
-              pending.retirement_reason + "; retired 80 confirmed by observed TX then RX", false);
+              pending.retirement_reason + "; retired " +
+              std::to_string(pending.result.context.register_address) + " confirmed by observed TX then RX", false);
             return;
           }
           point.valid = true;
           finish_position(PositionObservationState::Complete,
-            "80 confirmed by observed TX then RX; device sample time unknown", false);
+            std::to_string(pending.result.context.register_address) +
+            " confirmed by observed TX then RX; device sample time unknown", false);
           return;
         }
       }
@@ -480,7 +486,7 @@ struct Bus::Impl
         // Recheck immediately before the explicit transport method; no generic
         // maintenance enqueue, no target/lease/task modification.
         if (!position_context(now)) {cancel_position(current.motor, "position send context changed"); return;}
-        const auto frame = parameter(configs[current.motor].id, 0x33, 80);
+        const auto frame = parameter(configs[current.motor].id, 0x33, current.result.context.register_address);
         current.submitted_steady = static_cast<uint64_t>(now * 1e9);
         current.submitted = transport->try_send_native_position_read(frame, current.read_id,
           static_cast<uint64_t>(current.deadline * 1e9));
@@ -523,14 +529,41 @@ struct Bus::Impl
     {cancel_position(i, "STOP cancelled position observation");}
     transport->send(special_frame(control_id(configs[i].id, motors[i].state.mode), 0xfd));
   }
+  Target neutral_target(size_t i) const
+  {
+    Target target;
+    target.mode = motors[i].state.mode;
+    // MIT: zero gains/feedforward; position-force: zero current ratio.
+    // Velocity modes have no torque field: zero requested speed/speed limit
+    // is their neutral command, and may still exert servo braking torque.
+    return target;
+  }
+  Frame neutral_frame(size_t i) const
+  {
+    return target_frame(configs[i].id, neutral_target(i), motors[i].state.mapping,
+      configs[i].limits);
+  }
+  void bind_neutral(size_t i)
+  {
+    transport->set_neutral_frame(motors[i].mode_confirmed ?
+      std::optional<Frame>{neutral_frame(i)} : std::nullopt);
+  }
+  void send_neutral(size_t i, double now)
+  {
+    auto & m = motors[i];
+    if (!m.mode_confirmed || (m.last_neutral >= 0 && now - m.last_neutral < 0.05)) {return;}
+    transport->send(neutral_frame(i));
+    m.last_neutral = now;
+  }
   void fault(size_t i, const std::string & reason)
   {
-    cancel_position(i, "fault cancelled position observation");
+    retire_position(i, "neutral output retired position observation");
     auto & m = motors[i];
-    if (!m.state.host_fault) {m.state.error = reason; m.last_stop = -1;}
-    m.state.host_fault = true;
-    m.state.phase = Phase::Fault;
-    m.target = {};
+    if (!m.state.output_inhibited && !m.state.host_fault && !m.state.device_fault) {
+      m.state.error = reason;
+    }
+    m.state.output_inhibited = true;
+    m.target = neutral_target(i);
   }
   void io_failure(const std::string & reason)
   {
@@ -539,12 +572,11 @@ struct Bus::Impl
     for (size_t i = 0; i < motors.size(); ++i) {
       motors[i].state.absolute_position_valid = false;
       motors[i].anchor_pending = false;
+      cancel_position(i, "transport/protocol failure cancelled position observation");
       fault(i, reason);
-      // A failed mode write may have changed the device despite a lost response.
-      for (unsigned mode = 1; mode <= 4; ++mode) {
-        try {transport->send(special_frame(control_id(configs[i].id, Mode(mode)), 0xfd));}
-        catch (...) {}
-      }
+      // Unknown mode is not permission to guess control IDs. Only a confirmed
+      // neutral command may be sent; host shutdown is a separate explicit STOP.
+      try {send_neutral(i, last_io_time);} catch (...) {}
     }
     for (auto & item : history) {
       if (item.second.state == OperationState::Pending) {
@@ -583,9 +615,8 @@ struct Bus::Impl
   {
     for (size_t i = 0; i < motors.size(); ++i) {
       auto & m = motors[i];
-      if (m.state.phase == Phase::Fault || m.state.phase == Phase::Stopping) {
-        const bool retry_stop = m.state.host_fault || m.state.phase == Phase::Stopping;
-        if (m.last_stop < 0 || (retry && retry_stop && now - m.last_stop >= 0.05)) {
+      if (m.stop_requested) {
+        if (m.last_stop < 0 || (retry && now - m.last_stop >= 0.05)) {
           stop(i, m.state.phase == Phase::Stopping && !m.state.host_fault); m.last_stop = now;
         }
       }
@@ -644,7 +675,8 @@ struct Bus::Impl
     auto & m = motors[tx.motor];
     auto & c = configs[tx.motor];
     if (tx.kind == Kind::ModeWrite) {
-      m.state.mode = Mode(value); c.mode = Mode(value); m.target = {};
+      m.state.mode = Mode(value); c.mode = Mode(value);
+      m.mode_confirmed = true; m.target = neutral_target(tx.motor); bind_neutral(tx.motor);
     }
     if (tx.kind == Kind::StartupRead) {
       if (tx.rid == 7 && value != c.master) {
@@ -665,6 +697,8 @@ struct Bus::Impl
           validate_mapping(m.state.mapping);
           m.state.limits = resolve_limits(m.state.mapping, c.limits);
           c.mapping = m.state.mapping;
+          m.mode_confirmed = true;
+          bind_neutral(tx.motor);
         } catch (const std::exception & e) {io_failure(e.what()); return;}
       }
       if (tx.rid == 80) {
@@ -710,7 +744,7 @@ struct Bus::Impl
       if (m.last_feedback < 0 || m.last_feedback <= m.transition) {
         if (now - m.transition > 0.5) {io_failure("startup disabled feedback timeout");}
       } else if (m.state.feedback.status != 0) {
-        io_failure("startup motor is not disabled");
+        fault(startup_motor, "startup requires explicit STOP before disabled commissioning");
       } else {
         m.startup = 6;
       }
@@ -806,6 +840,10 @@ struct Bus::Impl
       } else if (tx.kind == Kind::Write || tx.kind == Kind::ModeWrite ||
         tx.kind == Kind::StartupWatchdog || tx.kind == Kind::StartupBandwidthWrite)
       {
+        if (tx.kind == Kind::ModeWrite) {
+          m.mode_confirmed = false;
+          bind_neutral(tx.motor);
+        }
         transport->send(parameter(c.id, 0x55, tx.rid, tx.raw)); tx.stage = 1;
       } else if (tx.kind == Kind::Save) {
         transport->send(parameter(c.id, 0xaa, 1)); tx.stage = 2;
@@ -914,18 +952,28 @@ struct Bus::Impl
       // A concurrent RX may be newer than the cycle start, but queued RX must retain its age.
       m.state.feedback = *fb; m.last_feedback = std::min(now, received); ++m.state.feedback_count;
       if (fb->status > 1) {
-        if (!m.state.device_fault) {m.last_stop = -1;}
         m.state.device_fault = true;
         if (!m.state.host_fault) {
           m.state.error = "motor fault code " + std::to_string(fb->status) + ": " + motor_status_text(fb->status);
         }
         m.state.phase = Phase::Fault;
-        m.target = {};
+        m.target = neutral_target(i);
+        m.state.output_inhibited = true;
+        m.stop_requested = false;
       }
       else if (m.state.phase == Phase::Enabling && fb->status == 1) {m.state.phase = Phase::Enabled;}
-      else if (m.state.phase == Phase::Stopping && fb->status == 0) {m.state.phase = Phase::Disabled;}
-      else if (m.state.phase == Phase::Disabled && fb->status == 1) {fault(i, "unexpected external enable");}
-      else if (m.state.phase == Phase::Enabled && fb->status == 0) {fault(i, "motor unexpectedly disabled");}
+      else if (m.state.phase == Phase::Stopping && fb->status == 0) {
+        m.state.phase = m.state.host_fault ? Phase::Fault : Phase::Disabled;
+        m.stop_requested = false;
+      }
+      else if (m.state.phase == Phase::Disabled && fb->status == 1) {
+        m.state.phase = Phase::Enabled;
+        fault(i, "unexpected external enable; neutral output");
+      }
+      else if (m.state.phase == Phase::Enabled && fb->status == 0) {
+        m.state.phase = Phase::Disabled;
+        fault(i, "motor unexpectedly disabled");
+      }
       if (feedback_callback) {feedback_callback(configs[i].name, m.state, received);}
       if (!queue.empty()) {
         const auto tx = queue.front();
@@ -1007,11 +1055,11 @@ Bus::Bus(std::unique_ptr<Transport> transport, std::vector<MotorConfig> configs,
 Bus::~Bus()
 {
   if (!impl_) {return;}
-  // Owners may already be destroying their axis/publication state. Explicit
-  // disable emits cancellation while alive; destruction only sends STOP.
+  // Resource teardown is not a new operator STOP. The owner calls disable()
+  // explicitly before orderly shutdown; unexpected teardown discards effort.
   impl_->observation_callback = {};
   for (size_t i = 0; i < impl_->motors.size(); ++i) {
-    try {impl_->stop(i);} catch (...) {}
+    try {impl_->send_neutral(i, impl_->last_io_time);} catch (...) {}
   }
 }
 void Bus::tick(double now)
@@ -1025,14 +1073,9 @@ void Bus::tick(double now)
       b.drain_feedback(now);
     } catch (...) {}
     for (size_t i = 0; i < b.motors.size(); ++i) {
-      auto & m = b.motors[i];
-      if (m.last_stop >= 0 && now - m.last_stop < 0.05) {continue;}
-      for (unsigned mode = 1; mode <= 4; ++mode) {
-        try {b.transport->send(special_frame(control_id(b.configs[i].id, Mode(mode)), 0xfd));}
-        catch (...) {}
-      }
-      m.last_stop = now;
+      try {b.send_neutral(i, now);} catch (...) {}
     }
+    try {b.send_pending_stops(now, true);} catch (...) {}
     return;
   }
   try {
@@ -1051,12 +1094,15 @@ void Bus::tick(double now)
       }
       if (m.state.phase == Phase::Enabled || m.state.phase == Phase::Enabling) {
         if (!b.fresh(i, now)) {b.fault(i, "feedback timeout");}
+        else if (!mit_position_domain_valid(m.target, m.state)) {
+          b.fault(i, "MIT position gain requires motor position inside mapping; wrapped feedback is not a hold anchor");
+        }
         else if (now - m.last_command > c.command_timeout) {b.fault(i, "command publisher timeout");}
         else if (m.state.phase == Phase::Enabling && now - m.transition > c.feedback_timeout) {
           b.fault(i, "enable acknowledgement timeout");
         }
       } else if (m.state.phase == Phase::Stopping && now - m.transition > c.feedback_timeout) {
-        b.fault(i, "disable acknowledgement timeout");
+        m.state.error = "disable acknowledgement timeout; explicit STOP remains pending";
       }
     }
     b.send_pending_stops(now, true);
@@ -1070,9 +1116,14 @@ void Bus::tick(double now)
     b.transaction(now);
     for (size_t i = 0; i < b.motors.size(); ++i) {
       auto & m = b.motors[i];
-      if (m.state.phase == Phase::Enabled) {
+      if (b.initialized && m.state.phase == Phase::Enabled) {
         b.transport->send(target_frame(b.configs[i].id, m.target, m.state.mapping, b.configs[i].limits));
       } else {
+        // A restarted owner may discover an already-enabled device. Finish
+        // read-only mode/mapping discovery before sending a neutral command,
+        // and never send motion through an active maintenance reservation.
+        if (m.state.phase == Phase::Enabled && b.queue.empty() &&
+          b.transport->activity_available()) {b.send_neutral(i, now);}
         // During register transactions, do not provoke ambiguous normal feedback.
         const bool parameter_active = !b.queue.empty() &&
           (!b.initialized || b.queue.front().stage != 0) &&
@@ -1131,24 +1182,40 @@ void Bus::enable(const std::string & name, double now)
   }
   target_frame(b.configs[i].id, m.target, m.state.mapping, b.configs[i].limits);
   m.last_command = now; m.transition = now; m.state.phase = Phase::Enabling;
+  m.state.output_inhibited = false; m.state.error.clear(); m.stop_requested = false;
   try {
-    b.transport->send(target_frame(b.configs[i].id, m.target, m.state.mapping, b.configs[i].limits));
-    b.transport->send(special_frame(control_id(b.configs[i].id, m.state.mode), 0xfc));
+    b.transport->send_enable(
+      target_frame(b.configs[i].id, m.target, m.state.mapping, b.configs[i].limits),
+      special_frame(control_id(b.configs[i].id, m.state.mode), 0xfc));
   } catch (const std::exception & e) {b.io_failure(e.what()); throw;}
 }
 void Bus::transport_failed(const std::string & reason)
 {
   if (!impl_->failed) {impl_->io_failure(reason);}
 }
-void Bus::disable(const std::string & name, double now)
+void Bus::disable(const std::string & name, double now, DisableReason reason, const std::string & detail)
 {
   auto & b = *impl_; const auto i = b.index(name); auto & m = b.motors[i];
   b.retire_position(i, "STOP retired native observation");
-  m.target = {};
+  m.target = b.neutral_target(i);
+  m.state.output_inhibited = false;
+  m.stop_requested = true;
+  if (reason == DisableReason::Overtemperature) {
+    m.state.host_fault = true;
+    m.state.error = (detail.empty() ? "overtemperature" : detail) +
+      std::string("; reset requires confirmed disabled feedback");
+  } else if (!b.failed && !m.state.host_fault && !m.state.device_fault && m.state.absolute_position_valid) {
+    // Explicit STOP supersedes a transient source-withdrawal explanation.
+    // Latched faults and an invalid coordinate anchor retain their cause.
+    m.state.error.clear();
+  }
   const bool already_disabled = m.state.phase == Phase::Disabled &&
     b.fresh(i, now) && m.state.feedback.status == 0;
-  if (m.state.phase != Phase::Fault && !already_disabled) {
+  if (!already_disabled) {
     m.state.phase = Phase::Stopping; m.transition = now;
+  } else {
+    m.stop_requested = false;
+    if (m.state.host_fault) {m.state.phase = Phase::Fault;}
   }
   try {b.stop(i, true); m.last_stop = now;}
   catch (const std::exception & e) {b.io_failure(e.what());}
@@ -1163,10 +1230,15 @@ void Bus::reset(const std::string & name, double now)
   }
   m.state.phase = Phase::Disabled; m.state.error.clear(); m.target = {};
   m.state.host_fault = false; m.state.device_fault = false;
+  m.state.output_inhibited = false;
+}
+void Bus::neutralize(const std::string & name, const std::string & reason)
+{
+  impl_->fault(impl_->index(name), reason);
 }
 void Bus::fail(const std::string & name, const std::string & reason)
 {
-  impl_->fault(impl_->index(name), reason);
+  neutralize(name, reason);
 }
 void Bus::set_feedback_callback(
   std::function<void(const std::string &, const MotorSnapshot &, double)> callback)
@@ -1176,7 +1248,8 @@ void Bus::set_feedback_callback(
 void Bus::command(const std::string & name, const Target & target, double now)
 {
   auto & b = *impl_; const auto i = b.index(name); auto & m = b.motors[i];
-  if (m.state.phase != Phase::Enabled || target.mode != m.state.mode) {
+  if (b.failed || m.state.host_fault || m.state.device_fault ||
+    m.state.phase != Phase::Enabled || target.mode != m.state.mode) {
     throw std::runtime_error("target requires confirmed enabled motor and matching mode");
   }
   if (!std::isfinite(now) || now < b.last_io_time || !b.fresh(i, now) ||
@@ -1184,7 +1257,11 @@ void Bus::command(const std::string & name, const Target & target, double now)
     throw std::runtime_error("target requires monotonic time and fresh feedback");
   }
   target_frame(b.configs[i].id, target, m.state.mapping, b.configs[i].limits);
+  if (!mit_position_domain_valid(target, m.state)) {
+    throw std::invalid_argument("MIT position gain requires motor position inside mapping; wrapped feedback is not a hold anchor");
+  }
   m.target = target; m.last_command = now;
+  m.state.output_inhibited = false; m.state.error.clear();
 }
 bool Bus::position_observation_locked() const {return impl_->position_locked;}
 bool Bus::request_position_observation(const std::string & name, uint64_t id, double now,
@@ -1195,7 +1272,8 @@ bool Bus::request_position_observation(const std::string & name, uint64_t id, do
   if (!b.allow_native_observation || b.position_locked || b.position_pending ||
     !b.transport->native_position_observation_supported()) {return false;}
   if (!id || !context.observation_epoch || !context.bus_epoch || context.source_id.empty() ||
-    !std::isfinite(now) || now < b.last_io_time)
+    !std::isfinite(now) || now < b.last_io_time ||
+    (context.register_address != 80 && context.register_address != 81))
   {throw std::invalid_argument("native position observation requires a valid source epoch and clock");}
   Impl::PositionPending pending;
   pending.motor = b.index(name); pending.source_valid = std::move(source_valid);

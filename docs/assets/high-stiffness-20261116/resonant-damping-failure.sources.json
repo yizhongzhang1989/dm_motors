@@ -1,0 +1,77 @@
+{
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/render_saved_once.py",
+    "sha256": "cbc5f764040b90fd53995162820a9fbb11e636be10ce6b255a6131532619bc1a"
+  },
+  "inputs": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/RESULT.json",
+      "sha256": "699dd78125abe06b61467b49bb40a8b1494c85ca620d74b22311e6a449dbd0a2"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/analytic_fine_grid.csv",
+      "sha256": "371aa1eb96a3ab3c4277e03f66d94d0363db16d848cf41371305dac247862278"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-old-p0-m4-candidate/RESULT.json",
+      "sha256": "6d61526e9ca7bcd6f6cca6f14403fe7bad49f1c78f81ea0371fdcc59d68d0858"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-old-p0-m4-candidate/PSD.csv",
+      "sha256": "30f0ab3895b11dfcea5250d869f31587284e46a464e0fb4eadfff3e1b7079b74"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-old-p0-m4-baseline/RESULT.json",
+      "sha256": "d95188dd5ee590646e0416e36a1c17177a943a4d38011a1d47a4496ce41a9276"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-old-p0-m4-baseline/PSD.csv",
+      "sha256": "3133179c5b3922e5930211a0a6633f4fdb994d33549fba8589c7d682a10bbc7b"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-AF-p0-m4-candidate/RESULT.json",
+      "sha256": "ee64c05b26896778f8dfa7325025f5639194a1385028fb25627e4e2caa79b8fc"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-AF-p0-m4-candidate/PSD.csv",
+      "sha256": "bf9d90b1853de38ce327260d2b563b5d421633a0a62fae6e8b8242400a1e6a61"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-AF-p0-m4-baseline/RESULT.json",
+      "sha256": "80b8daa282b12a8c855c04d312d1bec6e283daa5065cb2523956f0aa9001fd6a"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-AF-p0-m4-baseline/PSD.csv",
+      "sha256": "8e96c4ec3f330256b9c83e25063f5dc54f15df1c92c7d7c8ec58d86d67f3557d"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-old-p3-m6-candidate/RESULT.json",
+      "sha256": "f81d493a0f2b6849320d1a1d5b9acab80904d23c9b9729af4d8a60e642dd6dfc"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-old-p3-m6-candidate/PSD.csv",
+      "sha256": "a52e7621cc103ecb4badc66381b85de348a0e0932cfbbec11a6476c541de219a"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-old-p3-m6-baseline/RESULT.json",
+      "sha256": "ed836c836c2331ad965bb91e1ae6f251baa72712e6903d2c583d001f3b10f01b"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/resonant-damping-model-preparation/failure-diagnostic-preparation/analysis001/minus-old-p3-m6-baseline/PSD.csv",
+      "sha256": "d1a2a9f89a42d97406dbb6a32b874d5b11239e74e58260c8ccf0ce3bb0d01cbf"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/resonant-damping-failure.png",
+      "sha256": "e1c54f7010be56ac77fd01281eaa233b228f4de1c0c9cfdb9a78de998e236025"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/resonant-damping-failure.svg",
+      "sha256": "2981fa983a3980969a58e0de58f78a2f55df746fe37c2fb7e4f819089c2bf7cd"
+    }
+  ],
+  "raw_traces_reanalyzed": false,
+  "new_models": 0,
+  "scope": "Display of previously computed fixed curves and PSDs; PSD unit conversion rad\u00b2 to mrad\u00b2 only."
+}

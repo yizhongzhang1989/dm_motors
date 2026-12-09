@@ -1,10 +1,25 @@
+# HISTORICAL FREE-B RIG PROFILE (2026-11-10), NOT CURRENT TWO-FACE RIG.
+# See ../docs/bilateral-goal-and-acceptance-audit-20261127.md.
+# Current deployment: ../docs/bilateral-current-status.json; do not use
+# this historical high-speed profile to resume the installed stopped rig.
 # Explicit hardware-only A/B/C bilateral test rig; no automatic enable.
 # A/id1 and C/id3 are coaxially coupled with opposite encoder directions.
 # B/id2 is mechanically free and follows A through differential bilateral control.
 # 2026-11-05 selected B100: short sweeps, release and V16 continuous 301.24 s passed.
+# 2026-11-10 stage19: shaped K200/D0.65, friction fraction 0.3 passed continuous
+# 301.24 s free motion and seven releases: 0.3 (3), 1.5, 6, 13.2 (2) rad/s.
+# Spring H(s)=0.375+0.625/(1+0.04s): DC nominal stiffness200, HF limit75 Nm/rad.
+# This is not full-band K200 or a calibrated mechanical stiffness measurement.
+# C P10/D0.6 except 0.3 rad/s: C P5/D1 with 5 s preparation.
+# AB event feedback / C periodic feedback; see ../docs/shaped-stiffness-200-20261110.md.
+# Qualification is specific to these drive conditions. No hard-contact test.
+# Refixed AC total clearance ~0.0214 rad; prior loose-state data remain historical.
+# Historical unshaped K75 evidence: ../docs/bilateral-free-release-20261110.md.
+# Earlier unshaped K90/D0.75 and K100/D0.8 failed full-length saturation criteria.
 # Historical evidence: ../docs/experiment-history.md; current checks: ../docs/cleanup-validation.md.
 # Use the existing dm_motor_bringup/bilateral_control.launch.py with config_file.
-# See bilateral_physical_rig.md for limits, lifecycle, attach command and checks.
+# Thermal thresholds below are the only host feedback thresholds that disable motors.
+# Protocol limits still define encodable commands; data faults withdraw output.
 # No simulation variant: simulation:=true is rejected before creating devices.
 version: 2
 system_parameters_file: system_parameters.yaml
@@ -32,7 +47,7 @@ packages:
         require_virtual_bus: false
         can_fd: false
         control_rate: 500.0
-        event_driven_feedback: false
+        event_driven_feedback: true
         state_rate: 500.0
         max_task_duration: 60.0
         mode: 1
@@ -45,20 +60,8 @@ packages:
         watchdog_timeout: 0.2
         command_timeout: 0.25
         feedback_timeout: 0.1
-        position_limit: 0.0
-        velocity_limit: 26.0
-        torque_limit: 0.0
-        kp_limit: 500.0
-        kd_limit: 1.0
-        position_min: -350.0
-        position_max: 350.0
-        host_protection_enabled: true
-        measured_velocity_limit: 26.0
-        measured_torque_limit: 0.0
-        estimated_torque_limit: 0.0
         mos_temperature_stop: 50.0
         rotor_temperature_stop: 50.0
-        protection_samples: 1
         fault_group: ''
       dashboard:
         motor_id: 1
@@ -73,23 +76,20 @@ packages:
     nodes:
       bilateral_control_node:
         control_mode: differential_torque
-        coupling_damping: 0.4975
+        coupling_damping: 0.65
         direction: 1
         feedback_age: 0.02
         feedback_stop: 0.08
         friction_compensation_enabled: true
-        friction_compensation_fraction: 0.6
+        friction_compensation_fraction: 0.3
         friction_torque_limit: 0.4
         # Explicit additional controller gains; not qualified calibration terms.
-        # B uses its identified viscosity; A defaults to 0 (latest tested A candidate is documented separately).
+        # B retains the 2026-11-05 tested coefficient; it does not track later plant-model updates.
         extra_viscous_a: 0.0
         extra_viscous_b: 0.02584737521699079
         extra_viscous_velocity_limit: 13.2
         local_damping: 0.005
-        max_feedback_torque: 1.0
-        max_temperature: 55.0
         max_torque: 0.0
-        max_travel: 0.3
         motion_limits_enabled: false
         motor_a: motor_1
         motor_b: motor_2
@@ -98,9 +98,10 @@ packages:
         rate: 500.0
         recovery_time: 0.1
         required_velocity_bandwidth: 100.0
-        stiffness: 50.0
+        stiffness: 200.0
+        spring_high_frequency_ratio: 0.375
+        spring_transition_time: 0.04
         target_validity: 0.05
-        warning_temperature: 45.0
         allow_differential_hardware: true
       dashboard:
         controller_namespace: bilateral_control
@@ -141,14 +142,10 @@ packages:
             motor_3:
               bus: main
               motor_id: 3
+              event_driven_feedback: false
               command_timeout: 0.12
-              estimated_torque_limit: 4.0
               feedback_timeout: 0.08
-              measured_torque_limit: 4.0
-              measured_velocity_limit: 16.0
               mos_temperature_stop: 48.0
               rotor_temperature_stop: 48.0
-              torque_limit: 4.0
-              velocity_limit: 16.0
               watchdog_timeout: 0.1
               startup_velocity_bandwidth: 40.0

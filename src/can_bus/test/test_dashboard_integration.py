@@ -182,8 +182,10 @@ class Integration(unittest.TestCase):
         count = len(self.writes)
         time.sleep(0.15)
         self.assertEqual(len(self.writes), count, "must not automatically replay")
-        release = self.api("/api/release", {"session": session})
+        release = self.api("/api/release", {"session": session, "stop": True})
         self.assertFalse(release["immediate"])
+        self.assertTrue(release["stop_submitted"])
+        self.assertFalse(release["written"])
         self.wait(lambda: len(self.writes) > count)
         self.assertEqual(list(self.writes[-1].data), [0]*8)
         time.sleep(0.35)
@@ -197,6 +199,24 @@ class Integration(unittest.TestCase):
         self.wait(lambda: self.node.session is None, 2)
         self.api("/api/heartbeat", {"session": session}, 409)
         time.sleep(0.35)
+
+    def test_03_active_source_loss_does_not_send_operator_stops(self):
+        for ending in ("release", "browser_expiry"):
+            with self.subTest(ending=ending):
+                session = self.api("/api/session", self.claim())["session"]
+                self.api("/api/release", {"session": session, "stop": "true"}, 400)
+                before = len(self.writes)
+                self.api("/api/send", {"session": session, "confirm": True,
+                                      "frame": {"can_id": 0x600, "data": [17]*8}})
+                self.wait(lambda: len(self.writes) > before)
+                count = len(self.writes)
+                if ending == "release":
+                    result = self.api("/api/release", {"session": session})
+                    self.assertFalse(result["stop_submitted"])
+                else:
+                    self.wait(lambda: self.node.session is None, 2)
+                self.wait(lambda: time.monotonic() > self.node.expiry_until, 3)
+                self.assertEqual(len(self.writes), count, "Source loss must not invent an operator STOP")
 
     def test_04_wildcard_still_rejects_forged_hosts_and_cross_origin_requests(self):
         port = self.server.server_address[1]

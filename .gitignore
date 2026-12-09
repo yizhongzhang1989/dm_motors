@@ -4,3 +4,22 @@ log/
 __pycache__/
 .pytest_cache/
 config/system_parameters.yaml.lock
+
+# Local runtime inventory and generated experiment reports. Selected reports
+# and their figures are explicitly added when they are part of a reviewed change.
+/docs/*.json
+/docs/*.json.operation-lock
+/docs/*.pending
+/docs/*20??????*
+/docs/assets/
+/docs/figures/
+/docs/k20-k1000-current-summary.md
+/docs/k20-k1000-next-evidence-plan.md
+
+# Local development notes and editor/interpreter output.
+/CODEX_REVERSE_PROXY_SETUP.md
+*.py[cod]
+*.swp
+*.swo
+*~
+.DS_Store

@@ -4,7 +4,7 @@
 C remains mechanically connected. STOP tails never complete an observation.
 """
 import bisect,math,statistics
-SCORING_REVISION='driver-source-time-and-bounded-position-boundaries-v2'
+SCORING_REVISION='explicit-release-preparation-and-frozen-v3-scorer-v4'
 WINDOW_METHOD='Exact fixed time boundaries bracketed by original feedback, all gaps<=20ms; linear position-only endpoints, no extrapolation; reported velocity/torque statistics use original samples only'
 CRITERIA=dict(observation=5.,window=.5,ols_stop=.02,position_range_stop=.01,
               reported_speed_p95_stop=.05,reported_speed_max_stop=.1,
@@ -103,8 +103,9 @@ def score_trial(path):
   start=r.get('started');speed=r.get('requested_speed');kp=r.get('driver_kp');kd=r.get('driver_kd')
   if r.get('protocol')!='release':reasons.append('Not a release protocol');return out
   version=r.get('protocol_version',1)
-  if type(version)is not int or version not in (1,2):reasons.append('Unknown release protocol version');return out
-  plateau=.2 if version==1 else .6
+  if type(version)is not int or version not in (1,2,3):reasons.append('Unknown release protocol version');return out
+  plateau=(r.get('geometry') or {}).get('plateau') if version==3 else (.2 if version==1 else .6)
+  if not finite_number(plateau) or (version==3 and not .6<plateau<=5.):reasons.append('Invalid v3 release preparation');return out
   out['protocol_version']=version
   if not all(finite_number(x) for x in (start,speed,kp,kd)) or not 0<speed<=13.3 or not 0<kp<=30 or not 0<kd<=1:reasons.append('Invalid release metadata');return out
   for label,valid in [('runner',r.get('success') is True),('restore',r.get('configuration_restored') is True),('parent STOP',r.get('stop_confirmed') is True),('independent guard',guard.get('success') is True and guard.get('stop_confirmed') is True and guard.get('stationary_observed') is True),('native sender',native.get('success') is True and (r.get('native_stream') or {}).get('success') is True),('recorder',rec.get('success') is True)]:
@@ -132,6 +133,9 @@ def score_trial(path):
    if not copy.is_file() or hashlib.sha256(copy.read_bytes()).hexdigest()!=expected:reasons.append('Copied source hash mismatch: '+name)
   for name in ('run_trial.py','native_stream/stream.cpp','native_stream/CMakeLists.txt','stop_guard.py','record_only.py','native_stream/build_info.hpp.in'):
    if name not in sources:reasons.append('Missing source provenance: '+name)
+  if version==3:
+   for name in ('score_release.py','score_trials.py'):
+    if sources.get(name)!=hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest():reasons.append('Release scorer changed after acquisition: '+name)
   if sources.get('run_trial.py')!=r.get('script_sha256'):reasons.append('Runner hash declaration differs')
   if prov.get('stream_binary_sha256')!=r.get('stream_binary_sha256') or not r.get('stream_binary_sha256'):reasons.append('Native binary provenance differs')
   embedded=prov.get('embedded_build_info') or {}
@@ -145,8 +149,19 @@ def score_trial(path):
   if not all(type(v)is int for v in sequence) or sequence!=list(range(1,len(commands)+1)):reasons.append('Native command sequence missing/replayed')
   if native.get('commands')!=len(commands) or (r.get('native_stream') or {}).get('commands')!=len(commands):reasons.append('Native command count mismatch')
   if native.get('protocol')!='release' or native.get('protocol_version',1)!=version:reasons.append('Native protocol declaration differs')
+  if version==3 and native.get('release_plateau')!=plateau:reasons.append('Native release preparation differs')
   if any(c.get('kp')!=kp or c.get('kd')!=kd or c.get('torque')!=0 or c.get('phase') not in ('baseline','ramp','release_steady') for c in commands[:first]):reasons.append('Drive gains/phase mismatch')
   if any(c.get('phase')!='release_neutral' or not requested_zero(c) for c in commands[first:]):reasons.append('Non-neutral command after release')
+  if version==3:
+   q0=(r.get('origins') or {}).get('3');ramp=max(.25,speed/15.)
+   if not finite_number(q0):reasons.append('Missing C reference origin');return out
+   for c in commands[:first]:
+    t=c['elapsed'];u=t-.3
+    if t<.3:q,v,phase=q0,0.,'baseline'
+    elif u<ramp:q,v,phase=q0+speed*(u-ramp*math.sin(math.pi*u/ramp)/math.pi)/2,speed*(1-math.cos(math.pi*u/ramp))/2,'ramp'
+    else:q,v,phase=q0+speed*ramp/2+speed*(u-ramp),speed,'release_steady'
+    if c['phase']!=phase or abs(c['q']-q)>1e-10 or abs(c['v']-v)>1e-10:
+     reasons.append('Release reference differs from declared preparation');break
   if any(not 0<b['time']-a['time']<=.010+1e-9 for a,b in zip(commands,commands[1:])):reasons.append('Command time regression/gap>10ms')
   geometry=r.get('geometry') or {}
   if geometry.get('protocol_version',1)!=version or geometry.get('plateau')!=plateau or geometry.get('observation')!=5. or abs(geometry.get('release_time',-1)-planned)>1e-9 or geometry.get('duration',0)<planned+5.05-1e-9:reasons.append('Release geometry mismatch')
@@ -169,6 +184,8 @@ def score_trial(path):
   if not driven or any(x['codes'][2:4]!=(encoded_gain(kp,500.),encoded_gain(kd,5.)) for x in driven):reasons.append('Acquisition window lacks actual drive gains')
   target_rows=[x for x in logs['targets'] if x.get('axis')==3 and x.get('client_id')==driver_source]
   if not target_rows:reasons.append('C source lacks setpoint record evidence')
+  if [x.get('sequence') for x in target_rows]!=sequence:
+   reasons.append('Recorded C setpoints do not match the complete native sequence')
   by_sequence={c['sequence']:c for c in commands}
   neutral_targets=0
   for x in target_rows:
@@ -202,7 +219,7 @@ def score_trial(path):
   if out['reasons']:return out
   cohort['verified']=True
   settings_hash=hashlib.sha256(json.dumps(r.get('effective_configuration'),sort_keys=True).encode()).hexdigest()
-  cohort['key']=f"protocol=release-v{version};V_BW={cohort['motor_3_velocity_bandwidth']!r};kp={kp!r};kd={kd!r};controller={source};registry={r['registry_sha256']};settings={settings_hash}"
+  cohort['key']=f"protocol=release-v{version};plateau={plateau!r};V_BW={cohort['motor_3_velocity_bandwidth']!r};kp={kp!r};kd={kd!r};controller={source};registry={r['registry_sha256']};settings={settings_hash}"
   metrics=score_motion(axes,release,stop,speed,protocol_verified=True)
   out.update(formal_eligible=metrics['formal_eligible'],passed=metrics['passed'],axes=metrics['axes'],reasons=metrics['reasons'])
   out['paired_state_error_diagnostic']=common.describe([x['position_error'] for x in bs])

@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "operation": "Copied existing ROOT saved-only diagnostic figures without regeneration",
+  "diagnostics": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-coff-a012-saved-diagnostics001/DIAGNOSTICS.json",
+    "sha256": "db727268e1511b25356f6ff25b3f638e9d789c979b0657be4fa831f51276ae1b"
+  },
+  "inputs": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-coff-a012-saved-diagnostics001/INPUTS.json",
+    "sha256": "cb7826e8802949f62ef69f7e597af240d16367ebc5b8aa5b9e10369024b32541"
+  },
+  "model_final": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-t7-coff-a012-results002/FINAL.json",
+    "sha256": "b41ce1e8f44b88622eee540a7f6d43856b193976b95710daacd6d180cead9702"
+  },
+  "figures": [
+    {
+      "source": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-coff-a012-saved-diagnostics001/t7-coff-a012-coast001.png",
+      "repository_path": "docs/assets/ac-reconnected-20261117/t7-coff-a012-coast001.png",
+      "sha256": "1a57357c59a6f06567d55679574e7c17943cea4cad094f8120d08302cbfa9f35"
+    },
+    {
+      "source": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-coff-a012-saved-diagnostics001/t7-coff-a012-coast001.svg",
+      "repository_path": "docs/assets/ac-reconnected-20261117/t7-coff-a012-coast001.svg",
+      "sha256": "eb1f8dd3d54e5ea17f2699544560ff569dacf31abe6174b590f80af135c0dfbd"
+    },
+    {
+      "source": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-coff-a012-saved-diagnostics001/t7-coff-a012-coast001.pdf",
+      "repository_path": "docs/assets/ac-reconnected-20261117/t7-coff-a012-coast001.pdf",
+      "sha256": "0cde816bf9ae2367be5f53ba7a8fb93fb526dfa8d4b97cb7b0e5dd53db6ab7b2"
+    }
+  ],
+  "scope": "Eight complete pre-STOP postpulse ACTIVE windows scored; six full-trajectory guard passes and two post-disable coast failures retained. Four original-friction models stick throughout. Model truth figure is separate from raw compact-position metrics. No hardware qualification or deployment."
+}

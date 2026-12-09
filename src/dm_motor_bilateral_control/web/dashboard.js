@@ -1,8 +1,7 @@
 "use strict";
 (() => {
   const $ = id => document.getElementById(id);
-  const numbers = ["stiffness", "coupling_damping", "local_damping", "max_torque", "max_feedback_torque",
-    "max_travel", "warning_temperature", "max_temperature", "feedback_age", "pair_skew", "feedback_stop", "recovery_time",
+  const numbers = ["stiffness", "coupling_damping", "local_damping", "feedback_age", "pair_skew", "feedback_stop", "recovery_time",
     "friction_compensation_fraction", "friction_torque_limit"];
   const phases = ["待机 / 已停止", "获取会话与核验", "中性使能中", "双边耦合中", "停止中 / 等待确认", "故障停机"];
   const qualities = ["正常配对", "降级 / 零增益", "恢复爬升"];
@@ -25,10 +24,10 @@
       [motor.kp_limit, motor.kd_limit].every(value => Number.isFinite(value) && value > 0))) return null;
     return {mode, multiplier: mode === "native" ? 1 : 2,
       kp: Math.min(500, ...motors.map(motor => motor.kp_limit)),
-      kd: Math.min(1, ...motors.map(motor => motor.kd_limit))};
+      kd: Math.min(5, ...motors.map(motor => motor.kd_limit))};
   }
   function stiffnessLimit(capability) {
-    return capability.mode === "differential_torque" ? 500 : capability.kp / capability.multiplier;
+    return capability.mode === "differential_torque" ? Infinity : capability.kp / capability.multiplier;
   }
   function velocityBandwidthStatus(state, connected) {
     if (!connected) return {text: "速度带宽状态过期", warning: false};
@@ -93,7 +92,8 @@
       "共享参考：原生 Kp=2Kc，Kd=2Dc+B；共同位置自由，不锁定中心。" :
       "相对参考：原生 Kp=Kc，Kd=Dc+B。Dc 抑制相对运动，B 增加每轴拖动阻尼。";
     if (capability) {
-      $("stiffness").max = String(stiffnessLimit(capability));
+      if (Number.isFinite(stiffnessLimit(capability))) $("stiffness").max = String(stiffnessLimit(capability));
+      else $("stiffness").removeAttribute("max");
       const local = Number($("local_damping").value);
       $("coupling_damping").max = String(Math.max(0, (capability.kd - (Number.isFinite(local) ? local : 0)) / capability.multiplier));
       $("local_damping").max = String(capability.kd);
@@ -113,7 +113,6 @@
     $("start").disabled = !paired || !compensationReady || !modeReady || locked;
     $("apply").disabled = !idle || locked;
     $("edit-fields").disabled = !idle || locked;
-    $("limit-fields").disabled = !$("motion_limits_enabled").checked;
     $("stop").disabled = false;
     $("start").textContent = hardwareTrial ? "开始 · 真机试验" :
       identities.some(value => value === false) ? "开始 · 真机" : "开始";
@@ -134,7 +133,7 @@
       state.compensation_active ? "两轴补偿运行中；模型摩擦上限始终生效。" : "两轴模型已就绪，开始后随耦合输出。";
   }
   function readSettings() {
-    const value = {direction: Number($("direction").value), motion_limits_enabled: $("motion_limits_enabled").checked,
+    const value = {direction: Number($("direction").value),
       friction_compensation_enabled: $("friction_compensation_enabled").checked};
     for (const name of numbers) {
       if (!$(`${name}`).value.trim() || !Number.isFinite(Number($(name).value))) throw new Error(`${name} 必须是有限数字`);
@@ -162,7 +161,7 @@
     $(role + "-fault").textContent = `${!fresh ? "最近状态：" : ""}${faults.join(" / ")}${value?.error ? `：${value.error}` : ""}`;
     for (const field of ["position", "velocity", "torque"]) $(role + "-" + field).textContent = fresh ? format(value[field]) : "—";
     $(role + "-temperature").textContent = fresh ? `${value.mos_temperature} / ${value.rotor_temperature} °C` : "—";
-    const warm = fresh && Math.max(value.mos_temperature, value.rotor_temperature) >= data.configuration?.warning_temperature;
+    const warm = fresh && ([11, 12].includes(value.status) || /temperature/i.test(value.error || ""));
     $(role + "-temperature").classList.toggle("warning", Boolean(warm));
     $(role + "-temperature").title = warm ? "温度达到预警阈值；继续观察反馈和停机保护" : "";
     $(role + "-age").textContent = fresh ? format(value.feedback_age * 1000, 1) : "—";
@@ -182,8 +181,7 @@
     $("requested-gains").textContent = requested ?
       `有效 Kc/Dc ${format(config.stiffness, 3)} / ${format(config.coupling_damping, 3)}；原生目标 ${format(requested.kp, 3)} / ${format(requested.kd, 3)}` : "配置或模式未读取";
     $("gain-scale").textContent = connected ? `${format(state.gain_scale * 100, 1)}%` : "—";
-    $("budget-mode").textContent = !configured ? "未读取" : config.max_torque === 0 ?
-      "不额外限矩" : `${format(config.max_torque, 3)} Nm`;
+    $("budget-mode").textContent = !configured ? "未读取" : "协议范围 · 无附加限矩";
     const recovering = Number.isFinite(state.recovery_scale) && state.recovery_scale < 0.999;
     const budgetScale = state.recovery_scale > 0 ? state.gain_scale / state.recovery_scale : null;
     const limited = state.application_torque_limited === true && Number.isFinite(budgetScale) && budgetScale < 0.999;
@@ -291,11 +289,11 @@
     if (config && (!dirty || !initialized)) {
       for (const name of numbers) $(name).value = String(config[name]);
       $("direction").value = String(config.direction);
-      $("motion_limits_enabled").checked = config.motion_limits_enabled;
       $("friction_compensation_enabled").checked = config.friction_compensation_enabled;
       initialized = true;
     }
-    $("phase").textContent = data.connected && state ? phases[state.phase] : "连接中断";
+    $("phase").textContent = data.connected && state
+      ? state.output_inhibited ? "输出已撤销" : phases[state.phase] : "连接中断";
     $("phase").className = `badge${state?.phase === 5 || !data.connected ? " fault" : state?.phase === 3 ? " active" : ""}`;
     $("quality").textContent = data.connected && state?.phase === 3 ? qualities[state.quality] : "—";
     $("quality").className = `badge${state?.quality ? " degraded" : ""}`;
@@ -371,7 +369,7 @@
     finally {stopping = false; controls();}
   }
   $("stop").addEventListener("click", stop);
-  for (const name of ["direction", "motion_limits_enabled", "friction_compensation_enabled", ...numbers]) $(name).addEventListener("input", () => {dirty = true; controls();});
+  for (const name of ["direction", "friction_compensation_enabled", ...numbers]) $(name).addEventListener("input", () => {dirty = true; controls();});
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" || (event.code === "Space" && !["INPUT", "SELECT", "BUTTON", "TEXTAREA"].includes(event.target.tagName))) {
       event.preventDefault(); stop();

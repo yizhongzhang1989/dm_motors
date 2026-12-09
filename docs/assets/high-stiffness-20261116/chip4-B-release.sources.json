@@ -1,0 +1,52 @@
+{
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/saved-release-diagnostic-preparation/render_saved_once.py",
+    "sha256": "fa4e74cf71fb1e2ec69bf82333a1586649ede1dce8b878dd6e1a9e18426fdccf"
+  },
+  "result": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/saved-release-diagnostic-preparation/diagnostic001/RESULT.json",
+    "sha256": "e1ec076d8006b052b84469c4c3c4d58f300bbc0aca1f5d35f85eab478fc48e2f"
+  },
+  "details": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/saved-release-diagnostic-preparation/diagnostic001/H0-chip4-current-plus030-old.json",
+      "sha256": "86078441b26a5508c458c82d1386fa676c6c4cd4fd916976f2c681b2b666113c"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/saved-release-diagnostic-preparation/diagnostic001/H0-chip4-current-plus030-AF.json",
+      "sha256": "cd2658850905713aacb5ee5f8979d4e41c1a5053e5c5506e9c7a208ecca070f1"
+    }
+  ],
+  "figures": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/chip4-B-release.png",
+      "sha256": "ea790fc2e4457f471c6a56f680078884dfc029a858779d712e064b9c035387f4"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/chip4-B-release.svg",
+      "sha256": "e64fb7a3fcfe3ffe4c270ac2fc4b8f41f424c4e3e78743d36520fc1a097d66d6"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/chip4-B-final_half_second.png",
+      "sha256": "69ced0f372614a76db2677fb5575dc3145bfb422660ae0ae96de0239d89097c2"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/chip4-B-final_half_second.svg",
+      "sha256": "37c128465fe5dcbb1bd3fff7a5f4d21402c93aee7d74bdaafbf557e8600ddfb0"
+    }
+  ],
+  "windows_ticks": [
+    [
+      529632,
+      689632
+    ],
+    [
+      673632,
+      689632
+    ]
+  ],
+  "presentation_only": true,
+  "new_statistics": false,
+  "original_model_passed": false,
+  "qualification_granted": false
+}

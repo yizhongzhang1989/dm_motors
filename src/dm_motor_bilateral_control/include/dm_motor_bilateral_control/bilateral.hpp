@@ -31,6 +31,9 @@ struct Settings
   bool motion_limits_enabled{false};
   double max_feedback_torque{1}, max_travel{0.3}, warning_temperature{45}, max_temperature{55};
   double feedback_age{0.02}, pair_skew{0.005}, feedback_stop{0.08}, recovery_time{0.1};
+  // Research-only final native FF rounding; false preserves the original arithmetic.
+  // Node validation additionally binds the selected shelf/parallel-Maxwell shape.
+  bool nearest_feedforward{false};
   void validate() const;
 };
 

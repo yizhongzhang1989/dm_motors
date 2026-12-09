@@ -1,0 +1,59 @@
+{
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/response-comparison-figure-preparation/render_saved_once.py",
+    "sha256": "2277309beb82e11efc36648a7a972e8a93d677c458fca40b84cc7a897dd17ed3"
+  },
+  "inputs": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/actual001/RESULT.json",
+      "sha256": "ce1d06b0f3efd1771e9d09e7c89337ca5dc603833fe55634c176530f6bfb33de"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/second-record-ct-preparation/actual001/RESULT.json",
+      "sha256": "17a6f4b098373da1a8e51b0ba6467e43d2d8c5c0bf46a696713239c836837b9d"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/engineering-root/analysis001/RESULT.json",
+      "sha256": "81ecf6b3e229fed111684588a63ce307fce396a5a332a289812d47cfc0b19e37"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/node-preparation/engineering-root/analysis001/RESULT.json",
+      "sha256": "e4a4ff977790eb14af4a961d86ac2ae0f39377385ecde8867a642f443e9dea90"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/response-comparison-figure-preparation/DESIGN-NOTE.md",
+      "sha256": "b4b7a52ac242783e4b8bc8b4b9e81b4ee89d40252724b5d8fce669b82a6641a7"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/independent-seed2-full-response.png",
+      "sha256": "b42e396f7c2fb27811f6a4a490c96d3144c59d3ca9c5f69fe873bb791f8695d9"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/independent-seed2-full-response.svg",
+      "sha256": "7f135fc8ee9f27acbc85f45ff7cc3b2825782570a65ec96143deb8f91a6dda49"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/independent-seed2-smoothness.png",
+      "sha256": "33a90f01edceceed7f9a0941d309c38f387ab48be4a2dcdd2583af85d90ebd6b"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/independent-seed2-smoothness.svg",
+      "sha256": "80c0c2bb1e095fa3e2fe27b7b0490a7d39c31b1705eadb000e5395ce8083edf7"
+    }
+  ],
+  "scope": "Saved full response arrays and original six position metrics only",
+  "display_transforms": [
+    "hypot/atan2",
+    "break principal-phase jumps without deleting saved points",
+    "rad to mrad",
+    "per-metric value/original limit"
+  ],
+  "fitting": false,
+  "CT_state_or_response_regeneration": false,
+  "raw_reanalysis": false,
+  "rescoring": false,
+  "confidence_intervals": false,
+  "hardware": false
+}

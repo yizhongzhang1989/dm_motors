@@ -31,7 +31,7 @@ bool optional_position_read(const Client & c, const Frame & f)
 {
   if (f.id != 0x7ff || f.length != 8 || f.channel || f.fd || f.brs ||
     f.extended || f.rtr || f.error || !f.data[0] || f.data[1] ||
-    f.data[2] != 0x33 || f.data[3] != 80 ||
+    f.data[2] != 0x33 || (f.data[3] != 80 && f.data[3] != 81) ||
     !std::all_of(f.data.begin() + 4, f.data.begin() + 8, [](uint8_t b) {return b == 0;}))
   {return false;}
   // Generic ownership is insufficient for this optional motor-specific lane.
@@ -110,20 +110,45 @@ std::string Router::add(Client c, double now)
   clients.emplace(token, std::move(c));
   return token;
 }
-void Router::revoke(Client & c)
+void Router::revoke(Client & c, bool explicit_stop)
 {
-  if (c.revoked) {return;}
+  if (c.revoked) {
+    // An operator bus shutdown must still disable a device whose old source
+    // was already revoked into neutral output.
+    if (explicit_stop) {for (const auto & f : c.stops) {emergency_.push_back(f);}}
+    return;
+  }
+  bool pending_stop = false;
+  for (const auto & pending : c.pending) {
+    if (pending.priority == 1) {
+      emergency_.push_back(pending.frame);
+      pending_stop = true;
+    }
+  }
+  if (explicit_stop) {
+    for (const auto & f : c.stops) {emergency_.push_back(f);}
+  } else if (!pending_stop && !c.quiet && c.neutral) {
+    // Withdraw the stale active target before the physical watchdog takes over.
+    // Source loss is not an operator request to disable the device.
+    emergency_.push_back(*c.neutral);
+  }
   c.revoked = true; c.pending.clear();
-  for (const auto & f : c.stops) {emergency_.push_back(f);}
   if (!c.group.empty()) {group_faults.insert(c.group);}
   if (maintenance_owner == c.token) {maintenance_owner.clear();}
 }
 void Router::heartbeat(const std::string & token, uint64_t e, uint64_t seq,
-  bool quiet, bool fault, double now, uint64_t sent_steady)
+  bool quiet, bool fault, double now, uint64_t sent_steady, std::optional<Frame> neutral)
 {
   auto & c = authenticate(token, e);
   if (expired(c, now)) {revoke(c); throw std::invalid_argument("lease expired");}
   if (seq <= c.heartbeat_sequence) {throw std::invalid_argument("nonmonotonic heartbeat");}
+  if (neutral) {
+    validate_frame(*neutral, allow_fd);
+    if (!allowed(c, *neutral) || std::any_of(c.stops.begin(), c.stops.end(),
+      [&](const auto & stop) {return same(stop, *neutral);}))
+    {throw std::invalid_argument("neutral fallback must be owned and cannot be a disable frame");}
+  }
+  c.neutral = std::move(neutral);
   c.heartbeat_sequence = seq; c.last_heartbeat = now;
   if (!sent_steady) {sent_steady = static_cast<uint64_t>(now * 1e9);}
   const bool pending_active = std::any_of(c.pending.begin(), c.pending.end(),
@@ -135,9 +160,10 @@ void Router::heartbeat(const std::string & token, uint64_t e, uint64_t seq,
     if (quiet) {c.activity_requires_stop = false;}
   }
   if (fault && !c.fault) {
-    c.pending.clear();
+    c.pending.erase(std::remove_if(c.pending.begin(), c.pending.end(),
+      [](const auto & pending) {return pending.priority != 1;}), c.pending.end());
     if (c.group.empty()) {
-      for (const auto & f : c.stops) {emergency_.push_back(f);}
+      if (!c.quiet && c.neutral && c.pending.empty()) {emergency_.push_back(*c.neutral);}
     } else {
       revoke(c);
     }
@@ -154,13 +180,13 @@ std::vector<OptionalReadRemoved> Router::enqueue(const std::string & token, uint
     priority > 3 || !allowed(c, f)) {throw std::invalid_argument("invalid TX sequence, TTL, priority or route");}
   if (priority == 3) {
     if (active || !optional_position_read(c, f)) {
-      throw std::invalid_argument("optional TX requires an owned inactive classical position80 read");
+      throw std::invalid_argument("optional TX requires an owned inactive classical position80 or output81 read");
     }
     if (c.fault || !maintenance_owner.empty() ||
       std::any_of(c.pending.begin(), c.pending.end(), [](const auto & p) {return p.priority == 1;}))
     {throw std::invalid_argument("optional position read blocked by fault, maintenance or queued stop");}
     if (std::any_of(c.pending.begin(), c.pending.end(),
-      [&](const auto & p) {return p.priority == 3 && same(p.frame, f);}))
+      [&](const auto & p) {return p.priority == 3 && p.frame.data[0] == f.data[0];}))
     {throw std::invalid_argument("optional position read already pending for this route");}
   }
   std::vector<OptionalReadRemoved> removed;
@@ -239,7 +265,7 @@ std::vector<Frame> Router::drain(double now, bool transmit_ready)
     auto & c = item.second;
     if (!c.revoked && expired(c, now)) {revoke(c);}
   }
-  // Group failure independently stops every group member, even before status delivery.
+  // Group failure withdraws stale outputs, without inventing an operator STOP.
   for (auto & item : clients) {
     auto & c = item.second;
     if (!c.revoked && !c.group.empty() && group_faults.count(c.group)) {revoke(c);}
@@ -294,7 +320,8 @@ std::vector<Frame> Router::drain(double now, bool transmit_ready)
   }
   return result;
 }
-void Router::shutdown() {for (auto & item : clients) {revoke(item.second);}}
+void Router::withdraw() {for (auto & item : clients) {revoke(item.second);}}
+void Router::shutdown() {for (auto & item : clients) {revoke(item.second, true);}}
 size_t Router::queue_depth() const
 {
   size_t n = emergency_.size();

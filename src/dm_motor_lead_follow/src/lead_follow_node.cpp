@@ -1,4 +1,5 @@
 #include "dm_motor_lead_follow/follow.hpp"
+#include "dm_motor_bilateral_control/bilateral.hpp"
 #include "common/config.hpp"
 #include "dm_motor_control/motor_session.hpp"
 #include "dm_motor_control/system_parameters.hpp"
@@ -60,10 +61,6 @@ public:
     rate_ = declare_parameter<double>("rate", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.rate"), fixed);
     feedback_timeout_ = declare_parameter<double>("feedback_timeout", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.feedback_timeout"), fixed);
     validity_ = declare_parameter<double>("target_validity", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.target_validity"), fixed);
-    operator_timeout_ = declare_parameter<double>("operator_timeout", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.operator_timeout"), fixed);
-    if (!std::isfinite(operator_timeout_) || operator_timeout_ < 0.3 || operator_timeout_ > 5) {
-      throw std::invalid_argument("operator_timeout must be 0.3..5 seconds");
-    }
     if (!std::isfinite(rate_) || rate_ < 20 || rate_ > 500 ||
       !std::isfinite(feedback_timeout_) || feedback_timeout_ < 2 / rate_ || feedback_timeout_ > 0.5 ||
       !std::isfinite(validity_) || validity_ < 2 / rate_ || validity_ > 0.25)
@@ -81,13 +78,6 @@ public:
     swap_roles_ = declare_parameter<bool>("swap_roles", defaults.get<bool>("packages.dm_motor_lead_follow.nodes.lead_follow_node.swap_roles"));
     settings_.kp = declare_parameter<double>("kp", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.kp"));
     settings_.kd = declare_parameter<double>("kd", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.kd"));
-    settings_.motion_limits_enabled = declare_parameter<bool>("motion_limits_enabled", defaults.get<bool>("packages.dm_motor_lead_follow.nodes.lead_follow_node.motion_limits_enabled"));
-    settings_.target_speed = declare_parameter<double>("target_speed", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.target_speed"));
-    settings_.max_error = declare_parameter<double>("max_error", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.max_error"));
-    settings_.max_travel = declare_parameter<double>("max_travel", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.max_travel"));
-    settings_.max_speed = declare_parameter<double>("max_speed", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.max_speed"));
-    settings_.max_torque = declare_parameter<double>("max_torque", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.max_torque"));
-    settings_.max_temperature = declare_parameter<double>("max_temperature", defaults.get<double>("packages.dm_motor_lead_follow.nodes.lead_follow_node.max_temperature"));
     settings_.validate();
     std::ostringstream identity;
     std::random_device random;
@@ -121,15 +111,8 @@ public:
               const auto direction = value.as_int();
               if (direction != 1 && direction != -1) {throw std::invalid_argument("direction must be 1 or -1");}
               candidate.direction = static_cast<int>(direction);
-            } else if (name == "motion_limits_enabled") {candidate.motion_limits_enabled = value.as_bool();}
-            else if (name == "kp") {candidate.kp = value.as_double();}
+            } else if (name == "kp") {candidate.kp = value.as_double();}
             else if (name == "kd") {candidate.kd = value.as_double();}
-            else if (name == "target_speed") {candidate.target_speed = value.as_double();}
-            else if (name == "max_error") {candidate.max_error = value.as_double();}
-            else if (name == "max_travel") {candidate.max_travel = value.as_double();}
-            else if (name == "max_speed") {candidate.max_speed = value.as_double();}
-            else if (name == "max_torque") {candidate.max_torque = value.as_double();}
-            else if (name == "max_temperature") {candidate.max_temperature = value.as_double();}
             else {throw std::invalid_argument("Parameter is not runtime configurable: " + name);}
           }
           candidate.validate();
@@ -163,7 +146,7 @@ public:
       });
     stop_service_ = create_service<Trigger>("~/stop",
       [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response) {
-        begin_stop("Explicit stop requested", false);
+        begin_stop("Explicit stop requested");
         response->success = true;
         response->message = "Stop requested; wait for state.stop_confirmed=true.";
       });
@@ -171,19 +154,17 @@ public:
       [this](OperatorControl::Request::SharedPtr request, OperatorControl::Response::SharedPtr response) {
         try {
           if (request->operation == OperatorControl::Request::STOP) {
-            begin_stop("Operator STOP requested", false);
+            begin_stop("Operator STOP requested");
           } else if (request->operation == OperatorControl::Request::START) {
             if (request->session.size() < 16 || request->session.size() > 128) {
               throw std::invalid_argument("Operator session must be 16..128 characters");
             }
             start();
             operator_session_ = request->session;
-            operator_heartbeat_ = steady_time();
           } else if (request->operation == OperatorControl::Request::HEARTBEAT) {
             if (operator_session_.empty() || request->session != operator_session_) {
               throw std::runtime_error("No matching active operator session");
             }
-            operator_heartbeat_ = steady_time();
           } else {throw std::invalid_argument("Unknown operator command");}
           response->success = true;
           response->message = "Accepted; check follow state for transition confirmation.";
@@ -200,10 +181,11 @@ public:
       axes_[0].name.c_str(), axes_[1].name.c_str());
   }
 
-  void shutdown_stop()
+  void shutdown_output()
   {
+    if (phase_ == State::STOPPING) {return;}
     if (phase_ != State::IDLE || !axes_[0].token.empty() || !axes_[1].token.empty()) {
-      begin_stop("Controller shutting down", false);
+      neutralize("Controller shutting down");
     }
   }
 
@@ -229,7 +211,7 @@ private:
     if (!fresh(axis)) {throw std::runtime_error(axis.name + ": feedback/state stale or missing");}
     const auto & state = *axis.state;
     if (!state.ready || !state.absolute_position_valid || state.host_fault ||
-      state.device_fault || state.phase == Motor::FAULT || !state.error.empty() ||
+      state.device_fault || state.phase == Motor::FAULT ||
       state.mode != 1 || state.task_active)
     {
       throw std::runtime_error(axis.name + ": requires ready, fault-free MIT mode without an active task");
@@ -238,14 +220,8 @@ private:
     if (calibration_identities_[index].IsMap()) {
       dm_motor::check_calibration_identity(calibration_identities_[index], axis.name, state);
     }
-    check_motion(state.position, axis.origin, state.velocity, state.torque,
-      std::max(state.mos_temperature, state.rotor_temperature), settings_);
-    if (!std::isfinite(state.position_min) || !std::isfinite(state.position_max) ||
-      state.position_min >= state.position_max || state.position < state.position_min ||
-      state.position > state.position_max)
-    {
-      throw std::runtime_error(axis.name + ": feedback outside joint bounds");
-    }
+    check_feedback(state.position, state.velocity, state.torque,
+      std::max(state.mos_temperature, state.rotor_temperature));
   }
 
   void start()
@@ -293,18 +269,17 @@ private:
     }
     const auto & follower_state = *follower().state;
     if (!std::isfinite(follower_state.kp_limit) || !std::isfinite(follower_state.kd_limit) ||
-      settings_.kp > follower_state.kp_limit || settings_.kd > follower_state.kd_limit)
+      settings_.kd > follower_state.kd_limit)
     {
       throw std::runtime_error("Follower gains exceed motor limits");
     }
     ideal_ = target_ = follower().origin;
-    fault_stop_ = false;
     phase_ = State::ACQUIRING; phase_since_ = steady_time();
     message_ = "Opening non-exclusive motor keepalive sessions";
     try {
       for (auto & axis : axes_) {send(axis, Request::LEASE, Request::ACQUIRE);}
     } catch (const std::exception & error) {
-      begin_stop(error.what(), true);
+      neutralize(error.what());
       throw;
     }
   }
@@ -335,7 +310,7 @@ private:
         if (request.kind == Request::LEASE && request.operation == Request::RELEASE) {
           axis.token.clear();
         }
-      } else {begin_stop(axis.name + ": " + reply.message, true);}
+      } else {neutralize(axis.name + ": " + reply.message);}
       return;
     }
     if (request.kind == Request::LEASE) {
@@ -343,36 +318,32 @@ private:
       else {
         axis.token = reply.token;
         axis.renew_at = steady_time() + 0.5;
-        if (axis.token.empty()) {begin_stop(axis.name + ": empty lease token", true);}
+        if (axis.token.empty()) {neutralize(axis.name + ": empty lease token");}
       }
     } else if (request.kind == Request::CAPABILITIES && phase_ != State::STOPPING) {
       const auto & configuration = reply.configuration;
       if (!reply.ready || !std::isfinite(configuration.command_timeout) ||
         configuration.command_timeout < validity_ ||
-        !std::isfinite(configuration.watchdog_timeout) || configuration.watchdog_timeout <= 0 ||
         !std::isfinite(configuration.state_rate) || configuration.state_rate < 2 / feedback_timeout_)
       {
-        begin_stop(axis.name + ": incompatible command timeout, watchdog or state rate", true);
+        neutralize(axis.name + ": incompatible command validity or state rate");
       } else {axis.configuration_checked = true;}
     }
   }
 
-  void begin_stop(const std::string & reason, bool fault)
+  void begin_stop(const std::string & reason)
   {
     for (auto & compensation : compensators_) {
       if (compensation) {compensation->reset();}
     }
     operator_session_.clear();
     if (phase_ == State::STOPPING) {return;}
-    fault_stop_ = fault;
     phase_ = State::STOPPING; phase_since_ = steady_time(); last_stop_ = 0;
     message_ = reason; stop_timeout_logged_ = false;
     for (auto & axis : axes_) {
-      axis.stop_count = axis.state ? axis.state->feedback_count : 0;
       send_stop(axis);
     }
-    if (fault) {RCLCPP_ERROR(get_logger(), "%s; stopping both motors", reason.c_str());}
-    else {RCLCPP_INFO(get_logger(), "%s", reason.c_str());}
+    RCLCPP_INFO(get_logger(), "%s", reason.c_str());
   }
 
   void stopping_tick(double time)
@@ -384,12 +355,12 @@ private:
     if (time - last_stop_ >= 0.2) {last_stop_ = time;}
     bool confirmed = true;
     for (const auto & axis : axes_) {
-      confirmed = confirmed && disabled(axis) && axis.state->feedback_count > axis.stop_count &&
-        axis.token.empty() && !axis.pending;
+      confirmed = confirmed && dm_motor::motor_stopped_after(
+        axis, now(), time, phase_since_, feedback_timeout_);
     }
     // An ACQUIRE/ENABLE already in flight remains valid for 0.5 seconds.
     if (confirmed && time - phase_since_ > 0.6) {
-      phase_ = fault_stop_ ? State::FAULT : State::IDLE;
+      phase_ = State::IDLE;
       message_ += "; both motors confirmed disabled, keepalive sessions released";
       RCLCPP_INFO(get_logger(), "%s", message_.c_str());
     } else if (!stop_timeout_logged_ && time - phase_since_ > 3.0) {
@@ -399,10 +370,56 @@ private:
     }
   }
 
+  void neutralize(const std::string & reason, bool fault = true)
+  {
+    for (auto & axis : axes_) {
+      dm_motor::send_motor_neutral(axis, client_, request_id_, now());
+    }
+    for (auto & compensation : compensators_) {if (compensation) {compensation->reset();}}
+    message_ = reason + "; own output neutral, motor enable state unchanged";
+    if (fault) {phase_ = State::FAULT; operator_session_.clear();}
+  }
+
+  void publish_follow_targets(double assistance)
+  {
+    namespace bilateral = dm_motor_bilateral_control;
+    bilateral::Settings settings;
+    settings.control_mode = bilateral::ControlMode::DifferentialTorque;
+    settings.coupling_mode = bilateral::CouplingMode::ALeadsB;
+    settings.direction = settings_.direction;
+    settings.stiffness = settings_.kp;
+    settings.coupling_damping = settings_.kd / 2;
+    settings.local_damping = 0;
+    settings.max_torque = 0;
+    settings.motion_limits_enabled = false;
+    std::array<Axis *, 2> roles{&leader(), &follower()};
+    std::array<bilateral::Sample, 2> samples;
+    std::array<bilateral::AxisLimits, 2> limits;
+    for (size_t i = 0; i < roles.size(); ++i) {
+      const auto & state = *roles[i]->state;
+      samples[i] = {state.feedback_receive_time, state.position, state.velocity, state.torque};
+      limits[i].mapping = {state.pmax, state.vmax, state.tmax};
+      limits[i].command = {0, 0, 0, 500, 5};
+      limits[i].direction = state.direction; limits[i].offset = state.software_offset;
+      limits[i].position_min = state.position_min; limits[i].position_max = state.position_max;
+    }
+    std::array<dm_motor::Command, 2> desired{
+      dm_motor::Command{samples[0].position, samples[0].velocity, 0, 0, assistance},
+      dm_motor::Command{target_, settings_.direction * samples[0].velocity, 0, 0, 0}};
+    const auto output = bilateral::symmetric_targets(desired, samples, limits, settings, 1);
+    for (size_t i = 0; i < roles.size(); ++i) {
+      const auto & command = output.targets[i];
+      dm_motor_interfaces::msg::MotorTarget target;
+      target.mode = 1; target.position = command.p; target.velocity = command.v;
+      target.kp = command.kp; target.kd = command.kd; target.torque = command.t;
+      dm_motor::send_motor_target(*roles[i], target, client_, validity_, now());
+    }
+  }
+
   void publish_target(Axis & axis, double position, double kp, double kd, double torque = 0)
   {
     dm_motor_interfaces::msg::MotorTarget target;
-    target.mode = 1; target.position = position; target.kp = kp; target.kd = kd;
+    target.mode = 1; target.position = kp == 0 ? axis.state->software_offset : position; target.kp = kp; target.kd = kd;
     target.torque = torque;
     dm_motor::send_motor_target(axis, target, client_, validity_, now());
   }
@@ -422,11 +439,11 @@ private:
       }
       if (phase_ == State::STOPPING) {stopping_tick(time); return;}
       if (phase_ == State::IDLE || phase_ == State::FAULT) {return;}
-      if (!operator_session_.empty() && time - operator_heartbeat_ > operator_timeout_) {
-        throw std::runtime_error("Operator heartbeat lost");
-      }
-      if (dt > std::min(validity_, feedback_timeout_)) {
-        throw std::runtime_error("Follow control timer stalled");
+      if (phase_ == State::FOLLOWING &&
+        (dt > std::min(validity_, feedback_timeout_) || !fresh(axes_[0]) || !fresh(axes_[1])))
+      {
+        neutralize("Waiting for fresh follow feedback", false);
+        return;
       }
       for (auto & axis : axes_) {
         check(axis);
@@ -476,30 +493,19 @@ private:
         }
       }
       ideal_ = desired_position(leader().state->position, leader().origin, follower().origin, settings_.direction);
-      const auto & follower_state = *follower().state;
-      if (!std::isfinite(ideal_) || ideal_ < follower_state.position_min || ideal_ > follower_state.position_max) {
-        throw std::runtime_error("Ideal follower target outside joint bounds");
-      }
-      if (settings_.motion_limits_enabled && std::abs(ideal_ - follower_state.position) > settings_.max_error) {
-        throw std::runtime_error("Following error exceeds limit");
-      }
-      target_ = limited_target(ideal_, target_, dt, settings_);
+      target_ = ideal_;
       double assistance = 0;
       auto & compensation = compensators_[swap_roles_ ? 1 : 0];
       if (compensation) {
-        const auto & state = *leader().state;
-        double budget = state.tmax;
-        if (state.torque_limit > 0) {budget = std::min(budget, state.torque_limit);}
-        if (settings_.motion_limits_enabled) {budget = std::min(budget, settings_.max_torque);}
-        assistance = compensation->step(state.velocity, dt, budget);
+        assistance = compensation->step(leader().state->velocity, dt, leader().state->tmax);
       }
-      publish_target(leader(), leader().state->position, 0, 0, assistance);
-      publish_target(follower(), target_, settings_.kp, settings_.kd);
+      publish_follow_targets(assistance);
+      message_ = "Following";
       ++command_count_;
     } catch (const std::exception & error) {
       if (phase_ == State::STOPPING) {
         RCLCPP_ERROR(get_logger(), "STOP retry failed: %s", error.what());
-      } else {begin_stop(error.what(), true);}
+      } else {neutralize(error.what());}
     }
   }
 
@@ -508,8 +514,8 @@ private:
     State state;
     state.header.stamp = now(); state.phase = phase_; state.message = message_;
     state.leader = leader().name; state.follower = follower().name;
-    state.direction = settings_.direction; state.motion_limits_enabled = settings_.motion_limits_enabled;
-    state.operator_guarded = !operator_session_.empty();
+    state.direction = settings_.direction; state.motion_limits_enabled = false;
+    state.operator_guarded = false;
     state.stop_confirmed = (phase_ == State::IDLE || phase_ == State::FAULT) &&
       disabled(axes_[0]) && disabled(axes_[1]);
     state.leader_origin = leader().origin; state.follower_origin = follower().origin;
@@ -529,10 +535,9 @@ private:
   uint64_t request_id_{0}, command_count_{0};
   double rate_, feedback_timeout_, validity_, last_tick_, phase_since_{0}, last_stop_{0};
   double ideal_{0}, target_{0};
-  bool fault_stop_{false}, stop_timeout_logged_{false};
+  bool stop_timeout_logged_{false};
   bool swap_roles_{false};
   std::string operator_session_;
-  double operator_timeout_, operator_heartbeat_{0};
   rclcpp::Publisher<State>::SharedPtr publisher_;
   rclcpp::Service<Trigger>::SharedPtr start_service_, stop_service_;
   rclcpp::Service<OperatorControl>::SharedPtr operator_service_;
@@ -559,7 +564,7 @@ int main(int argc, char ** argv)
     executor.add_node(node);
     while (rclcpp::ok() && !stop_requested) {executor.spin_once(std::chrono::milliseconds(10));}
     if (rclcpp::ok()) {
-      node->shutdown_stop();
+      node->shutdown_output();
       const double deadline = dm_motor_lead_follow::steady_time() + 3.0;
       while (rclcpp::ok() && node->stopping() && dm_motor_lead_follow::steady_time() < deadline) {
         executor.spin_once(std::chrono::milliseconds(10));

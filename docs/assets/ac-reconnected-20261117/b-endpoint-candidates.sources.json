@@ -1,0 +1,21 @@
+{
+  "sources": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/B-scout003/result.json",
+      "sha256": "930f0887f607c9a87725a6dc09866d2b542b8366fbf7caec120c4cb8d06d20c6"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/B-scout003/feedback.jsonl",
+      "sha256": "d0f07fe9b4dfd945d2ec15b954e39c24659de813b9dccbeba321e1841b3a3dae"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/B-scout004/result.json",
+      "sha256": "32d0f209747227e4d1adccc89118623554b23ea8184414bfdbac20b742fd4d6c"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/B-scout004/feedback.jsonl",
+      "sha256": "aaf039e72a986115d2af25dc2d2dc9a1f3c3c2e6ba8d31b8611c20893fe24c31"
+    }
+  ],
+  "scope": "Visualization of saved delivered feedback; neither continuous peaks nor absolute output-angle calibration."
+}

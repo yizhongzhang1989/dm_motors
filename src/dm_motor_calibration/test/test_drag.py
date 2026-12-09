@@ -13,7 +13,7 @@ from dm_motor_calibration.data import CalibrationError, atomic_json, read_json
 from dm_motor_calibration.dashboard_data import DISPLAY_FIELDS, normalize_drag_settings, normalize_settings
 from dm_motor_calibration.conditioning import StageLimits
 from dm_motor_calibration.experiment import guard
-from dm_motor_calibration.ros_node import CalibrationNode, driver_motion_bounds, require_drag_protection, motor_identity
+from dm_motor_calibration.ros_node import CalibrationNode, require_drag_capability, motor_identity
 from dm_motor_calibration.ros_node import require_fault_reset
 from dm_motor_control.topic_client import motor_topics
 from dm_motor_interfaces.msg import ExternalTorque, MotorConfiguration, MotorRequest, MotorSetpoint, MotorState, MotorTarget
@@ -53,59 +53,31 @@ def test_drag_start_rejects_constraint_overrides_bypassing_configuration(name, v
         normalize_settings({"host_protection_enabled": False})
 
 
-def test_manual_drag_skips_only_extra_motion_bounds_while_calibration_keeps_them():
-    original = StageLimits(0.4, 1.0, 0.7, 48, 0.08)
-    with pytest.raises(CalibrationError, match=r"Speed limit reached.*1.23321.*>= 1 "):
-        guard(0.037, 1.233211233211236, 0.03663, 24, original)
-    guard(0.037, 1.233211233211236, 0.03663, 24, original, check_motion_bounds=False)
-    latest = StageLimits(0.4, 5.9, 6.0, 48, 0.08)
-    with pytest.raises(CalibrationError, match=r"Speed limit reached.*5.92186.*>= 5.9 "):
-        guard(2.72946, 5.921855921855922, 0.1734, 24, latest)
-    guard(2.72946, 5.921855921855922, 0.1734, 24, latest, check_motion_bounds=False)
-    guard(8.0, 9.0, 0.1, 24, original, check_motion_bounds=False)
-    for values, expected in (((0, 0, 0.51, 24), "Measured torque"), ((0, 0, 0, 48), "Temperature"),
-                             ((float("nan"), 0, 0, 24), "Nonfinite"),
-                             ((0, float("inf"), 0, 24), "Nonfinite")):
-        with pytest.raises(CalibrationError, match=expected):
-            guard(*values, original, check_motion_bounds=False)
-    for values, expected in (((0, 1, 0, 24), "Speed limit"), ((0.7, 0, 0, 24), "Travel limit")):
-        with pytest.raises(CalibrationError, match=expected):
-            guard(*values, original)
+def test_all_acquisitions_accept_finite_motion_without_application_thermal_trips():
+    settings = StageLimits(0.4, 1.0, 0.7, 48, 0.08)
+    for observation in ((0.037, 1.233211233211236, .03663, 24),
+                        (2.72946, 5.921855921855922, .1734, 24),
+                        (150., 40., 9.5, 80)):
+        guard(*observation)
+    for observation in ((float("nan"), 0, 0, 24), (0, float("inf"), 0, 24)):
+        with pytest.raises(CalibrationError, match="Nonfinite"):
+            guard(*observation)
 
 
-def test_manual_drag_requires_real_driver_motion_protection():
-    state = MotorState(position=0.0, position_min=-10.0, position_max=10.0, velocity_limit=13.0,
-                       host_protection_enabled=True)
-    caps = MotorConfiguration(host_protection_enabled=True, measured_velocity_limit=2.0,
-                              position_min=-0.3, position_max=0.4)
-    assert driver_motion_bounds(state, caps) == (-0.3, 0.4)
-    require_drag_protection(state, caps)
-    state.position = 0.4
-    with pytest.raises(CalibrationError, match="inside configured driver"):
-        require_drag_protection(state, caps)
-    state.position = 0.0
-    caps.measured_velocity_limit = 0.0
-    with pytest.raises(CalibrationError, match="measured-speed"):
-        require_drag_protection(state, caps)
-    caps.measured_velocity_limit = 2.0
-    caps.host_protection_enabled = False
-    with pytest.raises(CalibrationError, match="enabled driver"):
-        require_drag_protection(state, caps)
-    state.host_protection_enabled = False
-    with pytest.raises(CalibrationError, match="enabled driver"):
-        require_drag_protection(state)
-    state.host_protection_enabled = True
-    state.position_min, state.position_max = -sys.float_info.max, sys.float_info.max
-    with pytest.raises(CalibrationError, match="configured driver absolute"):
-        require_drag_protection(state)
-    state.position_limit = 2.0
-    with pytest.raises(CalibrationError, match="configured driver absolute"):
-        require_drag_protection(state)
-    state.position_min, state.position_max = -350.0, 350.0
-    state.position_limit = 12.5
-    state.position = 20.0
-    assert driver_motion_bounds(state) == (-350.0, 350.0)
-    require_drag_protection(state)
+def test_drag_requires_identity_and_encoding_not_extra_motion_protection():
+    state = MotorState(position=-125., mode=MotorTarget.MIT, ready=True,
+        absolute_position_valid=True, pmax=12.5, vmax=50., tmax=10.,
+        host_protection_enabled=False)
+    capabilities = MotorConfiguration(host_protection_enabled=False, measured_velocity_limit=0.,
+                                      estimated_torque_limit=0., measured_torque_limit=0.)
+    require_drag_capability(state, capabilities)
+    for field, value in (("mode", 2), ("ready", False), ("absolute_position_valid", False),
+                         ("pmax", float("nan")), ("vmax", 0.), ("tmax", -1.)):
+        previous = getattr(state, field)
+        setattr(state, field, value)
+        with pytest.raises(CalibrationError, match="ready MIT"):
+            require_drag_capability(state, capabilities)
+        setattr(state, field, previous)
 
 
 def test_constraint_observation_reports_only_received_driver_values():
@@ -137,7 +109,7 @@ def test_fourier_reference_speed_edit_range_uses_driver_not_old_startup_value():
     assert bounds["max_temperature"]["max"] == 48.0
 
 
-def test_fault_reset_requires_disabled_stationary_host_fault_and_retains_guards():
+def test_fault_reset_requires_disabled_stationary_host_fault():
     state = MotorState(simulated=True, ready=True, absolute_position_valid=True, feedback_fresh=True,
                        phase=MotorState.FAULT, status=0, host_fault=True)
     limits = StageLimits(0.4, 1, 0.7, 48, 0.08)
@@ -145,7 +117,7 @@ def test_fault_reset_requires_disabled_stationary_host_fault_and_retains_guards(
     for field, value in (("simulated", False), ("phase", MotorState.ENABLED), ("status", 1),
                          ("host_fault", False), ("device_fault", True), ("velocity", 0.06),
                          ("feedback_fresh", False), ("target_active", True), ("task_active", True),
-                         ("mos_temperature", 50), ("torque", 0.6)):
+                         ("torque", float("nan"))):
         original = getattr(state, field)
         setattr(state, field, value)
         with pytest.raises(CalibrationError):
@@ -172,9 +144,9 @@ def test_constraint_edits_are_atomic_bounded_and_reach_next_drag_not_old_report(
     web = start_dashboard(scene)
     original = web.current["state"]["calibration_configuration"]
     code, schema = web.request("/api/stage-parameters")
-    assert code == 200 and schema["fields"]["max_torque"]["max"] == 0.8
+    assert code == 200 and schema["fields"]["max_torque"]["max"] == scene.state.tmax
     assert "constraints" in schema["groups"]
-    for changes in ({"max_torque": 0.81}, {"max_temperature": original["max_temperature"] + 1},
+    for changes in ({"max_torque": scene.state.tmax + 0.1}, {"max_temperature": original["max_temperature"] + 1},
                     {"max_torque": 0.6, "max_travel": 0.01}, {"target_validity": 0.001},
                     {"max_torque": 0.0}, {"precision_static_confirmations": 0}):
         assert web.request("/api/configure", web.body(changes))[0] == 409, changes
@@ -238,7 +210,7 @@ def test_manual_drag_display_is_bounded_and_rotates_without_large_status_message
     assert json.loads(node.display_json[-1]) == node.display_rows[-1]
 
 
-def test_manual_drag_recording_failure_requests_stop():
+def test_manual_drag_recording_failure_ends_acquisition():
     node = SimpleNamespace(run_open=True, stopping=False, drag_recorder=SimpleNamespace(error=OSError("disk full")),
                            fail=Mock())
     CalibrationNode.tick(node)
@@ -348,17 +320,18 @@ def test_drag_rejects_failed_wrong_identity_and_malformed_requests_without_motio
         assert scene.state.phase == MotorState.DISABLED
 
 
-def test_manual_drag_rejects_disabled_driver_protection(scene):
+def test_manual_drag_does_not_require_obsolete_driver_motion_protection(scene):
     web = start_dashboard(scene)
-    assert not scene.state.host_protection_enabled
     model = saved_model(scene)
     original = web.current["state"]["calibration_configuration"]
     code, response = web.request("/api/drag/start", web.body({
         "calibration_file": str(model), "compensation_fraction": 0.5}, start=True))
-    assert code == 409 and "enabled driver position/speed protection" in response["error"]
-    web.update()
-    assert scene.state.phase == MotorState.DISABLED
+    assert code == 200, response
+    web.wait(lambda data: data["state"]["phase"] == "running")
+    assert scene.state.status == 1
     assert web.current["state"]["calibration_configuration"] == original
+    assert web.request("/api/stop", {})[0] == 200
+    web.wait(lambda data: data["state"]["phase"] == "completed" and data["state"]["stop_confirmed"])
 
 
 @pytest.mark.parametrize("candidate", [False, True], ids=["qualified-model", "user-reviewed-candidate"])
@@ -408,7 +381,7 @@ def test_simulated_manual_drag_crosses_old_limits_without_overriding_driver_or_c
         assert web.current["state"]["phase"] == "running", web.current["state"]["error"]
         assert web.current["state"]["configuration"]["max_speed"] is None
         assert web.current["state"]["calibration_configuration"]["max_speed"] == 1
-        assert scene.state.velocity_limit == 13 and not scene.state.host_fault
+        assert scene.state.velocity_limit == scene.state.vmax and not scene.state.host_fault
         sequence += 1
         clear = ExternalTorque(source="drag_limit_test", sequence=sequence, valid_for=0.1, torque=0.0)
         clear.header.stamp = scene.node.get_clock().now().to_msg()
@@ -417,9 +390,9 @@ def test_simulated_manual_drag_crosses_old_limits_without_overriding_driver_or_c
         web.wait(lambda data: data["state"]["stop_confirmed"] and data["state"]["phase"] == "completed")
         report = read_json(Path(web.current["state"]["output_directory"]) / "report.json")
         assert report["configuration"]["max_speed"] is None and report["configuration"]["max_travel"] is None
-        assert report["configuration"]["drag_motion_policy"] == "driver_only"
-        assert report["configuration"]["driver_motion_limits"]["speed_stop"] == 13
-        assert report["configuration"]["driver_motion_limits"]["manual_drag_speed_exempt"]
+        assert report["configuration"]["drag_motion_policy"] == "thermal_only"
+        assert report["configuration"]["driver_motion_limits"]["speed_stop"] is None
+        assert report["configuration"]["driver_motion_limits"]["motor_enable_policy"] == "explicit_stop_or_driver_temperature"
         assert report["configuration"]["drag_speed_policy"] == "operator"
         assert web.current["state"]["calibration_configuration"] == original
         registry = Path(scene.config["system_parameters_file"])
@@ -456,121 +429,34 @@ def test_simulated_manual_drag_crosses_old_limits_without_overriding_driver_or_c
         scene.node.destroy_publisher(force)
 
 
-@pytest.mark.parametrize("scene", [{"driver": {
-    "host_protection_enabled": True, "position_min": -100.0, "position_max": 100.0,
-    "position_limit": 0.0, "velocity_limit": 13.0, "measured_velocity_limit": 13.0,
-}}], indirect=True)
-def test_manual_speed_exception_is_source_scoped_and_dashboard_reset_does_not_enable(scene):
-    web = start_dashboard(scene)
-    model = saved_model(scene)
-    values = {"calibration_file": str(model), "compensation_fraction": 0.5}
-    assert web.request("/api/fault/reset", web.body({}, start=True))[0] == 409
-    assert web.request("/api/drag/start", web.body(values, start=True))[0] == 200
-    web.wait(lambda data: data["state"]["phase"] == "running")
-    assert web.request("/api/fault/reset", web.body({}, start=True))[0] == 409
-    original = web.current["state"]["calibration_configuration"]
-    force = scene.node.create_publisher(ExternalTorque, scene.motor + "/simulation/external_torque", 1)
-    targets = scene.node.create_publisher(
-        MotorSetpoint, scene.motor + "/setpoint", QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
-    sequence = 0
-    def hand():
-        nonlocal sequence
-        assert scene.state.simulated
-        sequence += 1
-        message = ExternalTorque(source="speed_scope_test", sequence=sequence, valid_for=0.2,
-                                 torque=0.657 + 0.2 * (16.0 - scene.state.velocity))
-        message.header.stamp = scene.node.get_clock().now().to_msg()
-        force.publish(message)
-    try:
-        scene.wait(lambda: force.get_subscription_count() > 0 and targets.get_subscription_count() > 0)
-        scene.wait(lambda: scene.state.velocity > 14.0, timeout=4, action=hand)
-        competing_sequence = 0
-        def compete():
-            nonlocal competing_sequence
-            hand()
-            competing_sequence += 1
-            message = MotorSetpoint(client_id="another_controller", sequence=competing_sequence, valid_for=0.1,
-                                    target=MotorTarget(mode=MotorTarget.MIT))
-            message.header.stamp = scene.node.get_clock().now().to_msg()
-            targets.publish(message)
-        scene.wait(lambda: scene.state.host_fault, timeout=4, action=compete)
-        web.wait(lambda data: data["state"]["phase"] == "failed" and data["state"]["stop_confirmed"])
-        assert scene.state.host_fault and "absolute velocity" in scene.state.error
-        web.wait(lambda data: data["state"]["can_reset_fault"], timeout=8)
-        before = web.body({}, start=True)
-        assert web.request("/api/fault/reset", {**before, "generation": before["generation"] - 1})[0] == 409
-        code, result = web.request("/api/fault/reset", before)
-        assert code == 200, result
-        web.wait(lambda data: data["state"]["phase"] == "idle" and data["state"]["stop_confirmed"] and
-                 not data["state"]["motor"]["host_fault"])
-        assert scene.state.phase == MotorState.DISABLED and scene.state.status == 0
-        assert web.current["state"]["calibration_configuration"] == original
-        assert web.current["state"]["report"]["status"] == "failed", "Reset must not rewrite the failed run"
-        until = time.monotonic() + 0.3
-        scene.wait(lambda: time.monotonic() >= until)
-        assert scene.state.phase == MotorState.DISABLED
-        # Ordinary ENABLE must still enforce the configured measured-speed trip.
-        topics = motor_topics(scene.node, scene.motor)
-        endpoint = topics.endpoint("operation")
-        scene.wait(endpoint.is_ready)
-        scene.call(endpoint, MotorRequest(operation=MotorRequest.ENABLE))
-        scene.wait(lambda: scene.state.phase == MotorState.ENABLED)
-        target_sequence = 0
-        def ordinary():
-            nonlocal target_sequence
-            hand()
-            target_sequence += 1
-            target = MotorSetpoint(client_id=topics.client_id, sequence=target_sequence, valid_for=0.1,
-                                   target=MotorTarget(mode=MotorTarget.MIT))
-            target.header.stamp = scene.node.get_clock().now().to_msg()
-            targets.publish(target)
-        scene.wait(lambda: scene.state.host_fault, timeout=4, action=ordinary)
-        assert "absolute velocity" in scene.state.error
-    finally:
-        scene.node.destroy_publisher(force)
-        scene.node.destroy_publisher(targets)
-
-
-@pytest.mark.parametrize("scene", [{"driver": {
-    "host_protection_enabled": True, "position_min": -100.0, "position_max": 100.0,
-    "position_limit": 0.0, "velocity_limit": 13.0, "measured_velocity_limit": 13.0,
-}}], indirect=True)
-def test_manual_driver_mode_rejects_position_servo_targets(scene):
+def test_ordinary_torque_stream_accepts_fast_motion_and_neutral_stays_enabled(scene):
+    """The former manual-drag exception is now the ordinary driver contract."""
     topics = motor_topics(scene.node, scene.motor)
     endpoint = topics.endpoint("operation")
     scene.wait(endpoint.is_ready)
-    scene.call(endpoint, MotorRequest(operation=MotorRequest.ENABLE_MANUAL_DRAG))
+    scene.call(endpoint, MotorRequest(operation=MotorRequest.ENABLE))
     scene.wait(lambda: scene.state.phase == MotorState.ENABLED)
-    target = MotorSetpoint(sequence=1, valid_for=0.1,
-                           target=MotorTarget(mode=MotorTarget.MIT, kp=0.1))
-    target.header.stamp = scene.node.get_clock().now().to_msg()
-    topics.publish_target(target)
-    scene.wait(lambda: scene.state.host_fault)
-    assert "manual drag requires streamed MIT torque-only targets" in scene.state.error
-
-
-@pytest.mark.parametrize("scene", [{
-    "calibration": {"max_speed": 1.0, "max_travel": 0.7, "max_torque": 0.4,
-                    "amplitude": 0.4, "frequency": 0.06},
-    "driver": {"host_protection_enabled": True, "position_min": -10.0, "position_max": 10.0,
-               "position_limit": 0.0, "velocity_limit": 5.0, "measured_velocity_limit": 0.0},
-}], indirect=True)
-def test_missing_driver_speed_protection_is_rejected_before_enable(scene):
-    web = start_dashboard(scene)
-    model = saved_model(scene)
-    original = web.current["state"]["calibration_configuration"]
-    phases = []
-    subscription = scene.node.create_subscription(MotorState, scene.motor + "/state",
-                                                  lambda state: phases.append(state.phase), 100)
+    force = scene.node.create_publisher(ExternalTorque, scene.motor + "/simulation/external_torque", 1)
+    sequence = 0
+    def drive():
+        nonlocal sequence
+        assert scene.state.simulated
+        sequence += 1
+        force_message = ExternalTorque(source="ordinary_motion_test", sequence=sequence, valid_for=.2,
+                                       torque=.657 + .2 * (16. - scene.state.velocity))
+        force_message.header.stamp = scene.node.get_clock().now().to_msg()
+        force.publish(force_message)
+        target = MotorSetpoint(sequence=sequence, valid_for=.1, target=MotorTarget(mode=MotorTarget.MIT))
+        target.header.stamp = scene.node.get_clock().now().to_msg()
+        topics.publish_target(target)
     try:
-        body = web.body({"calibration_file": str(model), "compensation_fraction": 0.5}, start=True)
-        code, result = web.request("/api/drag/start", body)
-        assert code == 200, result
-        web.wait(lambda data: data["state"]["phase"] == "failed" and data["state"]["stop_confirmed"])
-        state = web.current["state"]
-        assert "enabled driver measured-speed protection" in state["error"]
-        assert state["driver_motion_limits"]["speed_stop"] == 0
-        assert state["samples"] == 0 and state["calibration_configuration"] == original
-        assert phases and all(phase == MotorState.DISABLED for phase in phases)
+        scene.wait(lambda: force.get_subscription_count() > 0)
+        scene.wait(lambda: scene.state.velocity > 14., timeout=4, action=drive)
+        assert scene.state.phase == MotorState.ENABLED and not scene.state.host_fault
+        scene.call(endpoint, MotorRequest(operation=MotorRequest.NEUTRAL))
+        scene.wait(lambda: scene.state.output_inhibited and not scene.state.target_active)
+        assert scene.state.phase == MotorState.ENABLED and scene.state.status == 1
+        scene.call(endpoint, MotorRequest(operation=MotorRequest.DISABLE))
+        scene.wait(lambda: scene.state.phase == MotorState.DISABLED and scene.state.status == 0)
     finally:
-        scene.node.destroy_subscription(subscription)
+        scene.node.destroy_publisher(force)

@@ -1,0 +1,28 @@
+{
+  "sources": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/phase-executor/first-negative-tail-diagnostic/analysis001/RESULT.json",
+      "sha256": "cf70b57b0938d8d61a295a6d9c533e29726af26d2fd35ae1aa152c8838acb903"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/spring-passivity-diagnostic/RESULT001.json",
+      "sha256": "48455695c43e7b47e367b4b0275c75e9d44449cc6098f29ce6ef2d4476046368"
+    }
+  ],
+  "RMS_windows": [
+    "release_early",
+    "release_late",
+    "after_last_DISABLE_TX"
+  ],
+  "RMS_mrad": [
+    1.5586647450359699,
+    1.526804433404207,
+    0.12899248372602232
+  ],
+  "ideal_impedance_Nms_per_rad": [
+    -2.4270697995440638,
+    0.6401514805053155,
+    0.6621111252186841
+  ],
+  "scope": "Display of existing saved descriptive/algebraic results only. Different observation durations; ideal damping branches are hypotheses, not measured physical damping or a robot stability proof."
+}

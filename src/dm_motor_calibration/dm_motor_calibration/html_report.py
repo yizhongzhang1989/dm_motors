@@ -888,8 +888,8 @@ def render_html(data: ReportData, generated: str) -> str:
             table(("本段相对时间 / s", "来源", "类型", "阶段", "完整附加字段"), event_rows))
     body += section("events", "9. 完整事件与阶段", event_content)
     configuration = ('<p>本次为手动拖动，不设额外速度 / 相对行程门限；配置中的 null 表示未设置，'
-                     '不表示关闭驱动保护。力矩、温度和反馈保护保留。</p>'
-                     if (data.report.get("configuration") or {}).get("drag_motion_policy") == "driver_only" else
+                     '温度阈值由电机驱动统一执行。数据无效时撤销本实验输出并报告失败，保持使能状态。</p>'
+                     if (data.report.get("configuration") or {}).get("drag_motion_policy") in ("thermal_only", "driver_only") else
                      '<p>本精密流程实际使用 precision settings；完整节点参数中同名的通用 max_speed 等字段不应误认为本流程的保护值。</p>')
     if sweep is not None:
         configuration = "<p>独立轴高速协议使用本实验保存的速度、时窗和保护边界；原始轴身份、分离拓扑及带宽见配置和源记录。滑动候选尚未自动写入生产注册表。</p>"

@@ -1,0 +1,8 @@
+# Generated plot coordinates are reviewed as figures, not million-line text diffs.
+docs/assets/**/*.svg -diff linguist-generated=true
+docs/figures/*.svg -diff linguist-generated=true
+docs/*20??????*.svg -diff linguist-generated=true
+
+# A blank context line in a unified patch contains a required leading space.
+# Preserve these input artifacts byte-for-byte; source files keep normal checks.
+tools/physical_rig/**/*.patch whitespace=-blank-at-eol

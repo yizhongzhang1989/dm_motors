@@ -1,0 +1,168 @@
+--- /dev/null
++++ b/include/native_pilot.hpp
+@@ -0,0 +1,49 @@
++#pragma once
++#include <cmath>
++#include <cstdint>
++#include <string>
++namespace native_pilot {
++inline bool broker_address(const std::string &domain,const std::string &backend,
++    const std::string &space,const std::string &port,int bitrate,bool fd,double rate,
++    int timeout,int duration) {
++  return domain=="0" && backend=="serial" && space=="/can/main" &&
++    port=="/dev/serial/by-id/usb-HDSC_CDC_Device_00000000050C-if00" &&
++    bitrate==1000000 && !fd && rate==1000 && timeout==20 && duration==16000;
++}
++inline bool driver_address(const std::string &domain,const std::string &space,
++    const std::string &bus,double rate,int axis) {
++  return domain=="0" && space=="/motor_3" && bus=="/can/main" && rate==500 && axis==3;
++}
++inline bool driver_transport(const std::string &backend,bool simulated) {
++  return backend=="serial" && !simulated;
++}
++enum class Arm {Wait, Accepted, Expired};
++inline Arm arm_result(uint64_t now,uint64_t start,bool armed) {
++  if(!start || now<start || now-start>=20000000)return Arm::Expired;
++  return armed?Arm::Accepted:Arm::Wait;
++}
++// Applied to both the private and hardware candidate ordinary TX path. Device
++// queries/register transactions keep their registered route checks. B never
++// receives an enable or motion target. A's only active target is its fixed
++// hold; C's non-neutral force is possible only after the raw guard is armed.
++template<class Frame> bool command_allowed(const Frame &f,bool armed) {
++  if(f.channel || f.extended || f.rtr || f.error || f.fd || f.brs)return false;
++  if(f.id==2047)return true;
++  const unsigned axis=f.id&255;
++  if(f.id>771 || axis<1 || axis>3)return false;
++  bool special=f.length==8;
++  for(unsigned i=0;i<7 && special;++i)special=f.data[i]==255;
++  if(special && f.data[7]==0xfd)return true;
++  if(axis==2)return false;
++  if(special && f.data[7]==0xfc)return f.id==axis;
++  if(f.id!=axis || f.length!=8 || f.data[0]!=0x7f || f.data[1]!=0xff ||
++     f.data[2]!=0x7f || f.data[3]!=0xf0 || f.data[4]!=0)return false;
++  const unsigned kd=(unsigned(f.data[5])<<4)|(f.data[6]>>4);
++  const unsigned ff=((unsigned(f.data[6])&15)<<8)|f.data[7];
++  if(kd==0 && ff==2047)return true; // Existing runtime's neutral enabled idle.
++  if(axis==1)return kd==819 && ff==2050;
++  if(kd<164 || kd>491)return false;
++  const unsigned baseline=unsigned(std::floor(2047.5+2.5*kd*5./4095.+.5));
++  return ff<=baseline && baseline-ff<=133 && (armed || ff==baseline);
++}
++}
+--- a/broker/source/can_bus/src/bus_node.cpp
++++ b/broker/source/can_bus/src/bus_node.cpp
+@@ -3,6 +3,7 @@
+ #include "can_bus/msg/tx_completion.hpp"
+ #include "can_bus/router.hpp"
+ #include "can_bus/finite_supervision.hpp"
++#include "native_pilot.hpp"
+ #include "can_bus/finite_native_recovery.hpp"
+ #include <std_msgs/msg/u_int64_multi_array.hpp>
+ #include "common/config.hpp"
+@@ -522,6 +523,8 @@
+           if ((m->frame.header.stamp.sec == 0 && m->frame.header.stamp.nanosec == 0) ||
+             age < -.01 || age >= ttl) {throw std::invalid_argument("stale or unstamped TX");}
+           const auto f = decode(m->frame);
++          if(recovery_enabled_ && !native_pilot::command_allowed(f,recovery_.phase()==can_bus::FiniteNativeRecovery::Phase::Armed))
++            throw std::invalid_argument("Frame outside finite native pilot command envelope");
+           if(recovery_enabled_ && recovery_.recovering() && m->priority==1) {
+             const auto client=router_.clients.find(m->token);
+             if(m->active || m->epoch!=router_.epoch || client==router_.clients.end() ||
+@@ -616,12 +619,18 @@
+       }
+     }
+ 
+-    recovery_enabled_=declare_parameter<bool>("private_finite_native_recovery",false,rcl_interfaces::msg::ParameterDescriptor{}.set__read_only(true));
++    recovery_enabled_=declare_parameter<bool>("private_finite_native_recovery",false,startup);
++    const bool hardware_recovery=declare_parameter<bool>("hardware_finite_native_recovery",false,startup);
++    if(recovery_enabled_ && hardware_recovery)throw std::invalid_argument("Choose one finite recovery endpoint");
++    if(hardware_recovery && !native_pilot::broker_address(domain?domain:"",backend_,get_namespace(),port,bitrate,router_.allow_fd,rate,
++       get_parameter("supervision_timeout_ms").as_int(),get_parameter("supervision_duration_ms").as_int()))
++      throw std::invalid_argument("Finite native hardware pilot requires exact serial endpoint and20ms supervision");
++    if(recovery_enabled_ && (!domain || std::string(domain)!="209" || backend_!="sim" ||
++         std::string(get_namespace()).rfind("/dwell_relative_private418_",0)!=0))
++      throw std::invalid_argument("Finite native recovery requires isolated domain209 simulation");
++    recovery_enabled_=recovery_enabled_ || hardware_recovery;
+     if(recovery_enabled_) {
+-      const auto domain=std::getenv("ROS_DOMAIN_ID");
+-      if(!domain || std::string(domain)!="209" || backend_!="sim" || !supervision_.enabled() ||
+-         std::string(get_namespace()).rfind("/dwell_relative_private418_",0)!=0)
+-        throw std::invalid_argument("Finite native recovery requires isolated domain209 simulation and supervision");
++      if(!supervision_.enabled())throw std::invalid_argument("Finite native recovery requires supervision");
+       recovery_status_=create_publisher<std_msgs::msg::UInt64MultiArray>("finite_recovery_status",rclcpp::QoS(16).reliable());
+       recovery_requests_=create_subscription<std_msgs::msg::UInt64MultiArray>("finite_recovery_request",rclcpp::QoS(16).reliable(),
+         [this](std_msgs::msg::UInt64MultiArray::ConstSharedPtr request) {
+--- a/driver/source/dm_motor_control/src/motor_node.cpp
++++ b/driver/source/dm_motor_control/src/motor_node.cpp
+@@ -1,6 +1,7 @@
+ #include "dm_motor_control/finite_mit_sequence.hpp"
+ #include "dm_motor_control/native_mit_adaptive.hpp"
+ #include "dm_motor_control/native_start_gate.hpp"
++#include "native_pilot.hpp"
+ #include <can_bus/msg/frame.hpp>
+ #include <std_msgs/msg/float64_multi_array.hpp>
+ #include <std_msgs/msg/u_int64_multi_array.hpp>
+@@ -317,11 +318,15 @@
+       private_mit_sequence_.configure(std::move(points));
+     }
+     private_native_enabled_=declare_parameter<bool>("private_native_mit_adaptive",false,startup_only);
++    hardware_native_enabled_=declare_parameter<bool>("hardware_native_mit_pilot",false,startup_only);
++    if(private_native_enabled_ && hardware_native_enabled_)
++      throw std::invalid_argument("Choose one native task endpoint");
+     if(private_native_enabled_) {
+       const auto domain=std::getenv("ROS_DOMAIN_ID");
+       if(!domain||std::string(domain)!="209"||rate_!=500)
+         throw std::invalid_argument("Private native adaptive task requires domain209 and500Hz");
+     }
++    private_native_enabled_=private_native_enabled_ || hardware_native_enabled_;
+     configure_single();
+     if (event_driven_feedback_) {
+       for (auto & axis : axes_) {
+@@ -337,8 +342,13 @@
+     for (auto & axis : axes_) {create_axis_interfaces(*axis, state_qos);}
+     if(private_native_enabled_) {
+       const auto bus=get_parameter("can_bus_namespace").as_string();
+-      if(bus.rfind("/dwell_relative_private418_",0)!=0 || axes_.size()!=1 || axes_[0]->config.id!=3)
+-        throw std::invalid_argument("Private native adaptive fixture namespace/axis required");
++      const auto domain=std::getenv("ROS_DOMAIN_ID");
++      if(axes_.size()!=1 || axes_[0]->config.id!=3 ||
++         (hardware_native_enabled_ ? !native_pilot::driver_address(domain?domain:"",get_namespace(),bus,rate_,axes_[0]->config.id)
++                                  : bus.rfind("/dwell_relative_private418_",0)!=0))
++        throw std::invalid_argument("Native adaptive endpoint/axis required");
++      if(hardware_native_enabled_ && (axes_[0]->profile!="j4310_v12" || axes_[0]->direction!=1 || axes_[0]->offset!=0))
++        throw std::invalid_argument("Native hardware pilot requires unchanged C profile and position convention");
+       rclcpp::SubscriptionOptions peer_options;peer_options.callback_group=target_callback_group_;
+       native_peer_=create_subscription<can_bus::msg::Frame>(bus+"/rx",rclcpp::QoS(512).reliable(),
+         [this](can_bus::msg::Frame::ConstSharedPtr message) {
+@@ -1493,7 +1503,9 @@
+       throw std::runtime_error("task requires confirmed enabled, fresh motor feedback");
+     }
+     if(goal.kind==9) {
+-      if(!private_native_enabled_||!axis.transport->simulated()||axis.transport->backend()!="sim"||
++      const bool endpoint=hardware_native_enabled_ ? native_pilot::driver_transport(axis.transport->backend(),axis.transport->simulated())
++        : axis.transport->simulated() && axis.transport->backend()=="sim";
++      if(!private_native_enabled_||!endpoint||
+         axis.config.id!=3||state.mode!=Mode::Mit||state.mapping.p!=12.5||state.mapping.v!=50||state.mapping.t!=10||
+         std::abs(goal.duration-6.)>1e-9||goal.target.mode!=1||goal.target.position!=0||goal.target.velocity!=0||
+         goal.target.kp!=0||goal.target.kd!=0||goal.target.torque!=0||goal.target.velocity_limit!=0||
+@@ -1717,6 +1729,10 @@
+     if(native_request_operation_<0)return false;
+     if(axis.task->is_canceling()) {stop_axis(axis,"Native task canceled during handoff");return true;}
+     if(native_request_operation_==0) {
++      // A late Armed status cannot win over the original handoff deadline.
++      if(native_pilot::arm_result(uint64_t(time*1e9),uint64_t(native_handoff_at_*1e9),current && status[3]==1)==native_pilot::Arm::Expired) {
++        stop_axis(axis,"Native arm confirmation exceeded20ms deadline");return true;
++      }
+       std::string startup_error;
+       {std::lock_guard<std::mutex> guard(native_mutex_);
+         startup_error=native_error_;
+@@ -2369,7 +2385,7 @@
+     diagnostics_pub_->publish(array);
+   }
+ 
+-  bool private_native_enabled_{false},native_running_{false};
++  bool private_native_enabled_{false},hardware_native_enabled_{false},native_running_{false};
+   bool native_warming_{false},native_start_ready_{false};
+   dm_motor_control::NativeStartGate native_start_gate_;
+   bool native_task_started_{false},native_remote_owned_{false},native_normal_finish_{false};

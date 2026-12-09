@@ -48,7 +48,7 @@ def configure_test_environment(directory):
 
 
 class FakeAxes:
-    def __init__(self, node, directory, binary, overrides=None, feedback_transform=None):
+    def __init__(self, node, directory, binary, overrides=None, feedback_transform=None, kd_limit=1.):
         self.node = node
         self.directory = directory
         directory.mkdir()
@@ -57,6 +57,7 @@ class FakeAxes:
         self.enabled = [False, False]
         self.leased = [False, False]
         self.source = ['', '']
+        self.positions = [0., 0.]
         self.count = 0
         self.feedback = True
         self.fault = False
@@ -64,6 +65,7 @@ class FakeAxes:
         self.targets = []
         self.full_targets = []
         self.feedback_transform = feedback_transform
+        self.kd_limit = kd_limit
         self.requests = []
         self.next_feedback = self.next_state = 0.
         self.reliable = QoSProfile(depth=256, reliability=ReliabilityPolicy.RELIABLE)
@@ -133,6 +135,9 @@ class FakeAxes:
             self.enabled[axis] = request.operation == MotorRequest.ENABLE
             if not self.enabled[axis]:
                 self.source[axis] = ''
+        elif request.kind == MotorRequest.OPERATION and request.operation == MotorRequest.NEUTRAL:
+            if self.source[axis] == request.client_id:
+                self.source[axis] = ''
         else:
             raise AssertionError(f'Unexpected fake-driver request: {request}')
         self.reply_pub[axis].publish(reply)
@@ -159,6 +164,7 @@ class FakeAxes:
                         message = self.feedback_transform(i, message)
                         if message is None:
                             continue
+                    self.positions[i] = message.position
                     publisher.publish(message)
         if now >= self.next_state:
             self.next_state = now + .020  # Legal 50Hz state, independent of 500Hz compact.
@@ -170,17 +176,20 @@ class FakeAxes:
                 message.phase = MotorState.ENABLED if self.enabled[i] else MotorState.DISABLED
                 message.status = int(self.enabled[i])
                 message.feedback_count = self.count
+                message.position = self.positions[i]
                 # Combined state age routinely exceeds 20ms but remains <80ms.
                 message.feedback_age, message.feedback_receive_time = .015, now-.015
                 message.pmax = message.position_limit = 12.5
                 message.vmax = message.velocity_limit = 50.
                 message.tmax = message.torque_limit = 10.
-                message.kp_limit, message.kd_limit = 500., 1.
+                message.kp_limit, message.kd_limit = 500., self.kd_limit
                 message.direction, message.position_min, message.position_max = 1., -12.5, 12.5
                 message.control_rate = message.actual_control_rate = 500.
                 message.mos_temperature = message.rotor_temperature = 25
                 message.active_source = self.source[i]
                 message.target_active = bool(self.source[i]) and self.enabled[i]
+                message.output_inhibited = self.enabled[i] and not self.source[i]
+                message.error = "Source requested neutral output" if message.output_inhibited else ""
                 # Production active_session is empty for a non-held stream,
                 # despite the controller owning/renewing a nonempty local token.
                 message.lease_remaining = 0.

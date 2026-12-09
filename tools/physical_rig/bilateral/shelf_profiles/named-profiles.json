@@ -1,0 +1,49 @@
+{
+  "parent": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/ordinary-k20-research-node-build002/source",
+  "parent_sha256": {
+    "include/dm_motor_bilateral_control/spring_response.hpp": "fda4710221c437f55ccf673e6d268bb4207cdbb5911572f97ef7c5c508a30d10",
+    "include/dm_motor_bilateral_control/ordinary_k20_research_profile.hpp": "411ecb2fd663686357cf53a435aa91976b6617f7f7117e4c5888833f4973fcb5",
+    "src/bilateral_control_node.cpp": "4288f92eb6ddd1e029e4cb48947218ac47b220d83f9e18fd6f47b6f2eaef8c00"
+  },
+  "result": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/shelf-range-node-v2/source",
+  "result_sha256": {
+    "include/dm_motor_bilateral_control/spring_response.hpp": "55ce18f6177e1cbd0351d30e7823f8df85235b50585a61031452151a583b881d",
+    "include/dm_motor_bilateral_control/ordinary_k20_research_profile.hpp": "6a1aa655835b59e662426ef068c9a5e1a1d6be802b1c4b98972906fd55ce4af6",
+    "src/bilateral_control_node.cpp": "0c9fa930c11f6f87826f3c87f8dbcc8d876fd02f865b9d03d8b5ce5d7ae67506"
+  },
+  "scope": "Only these three source files differ in the frozen package. Direct K20/T7/default remain available; named shelf profiles enforce exact K/HF/tau and retain the whole-pair native torque check.",
+  "named": {
+    "K50": [
+      35,
+      0.5
+    ],
+    "K75": [
+      35,
+      0.5
+    ],
+    "K100": [
+      35,
+      0.5
+    ],
+    "K200": [
+      35,
+      0.5
+    ],
+    "K300": [
+      35,
+      0.5
+    ],
+    "K500": [
+      50,
+      0.5
+    ],
+    "K750": [
+      50,
+      1.0
+    ],
+    "K1000": [
+      50,
+      1.5
+    ]
+  }
+}

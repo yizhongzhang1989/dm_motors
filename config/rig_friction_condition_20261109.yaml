@@ -1,0 +1,107 @@
+schema_version: 1
+date: '2026-11-09'
+status: measured_rig_friction_condition
+scope: Free B, mechanically attached opposite1:1 A/C at the recorded operating condition.
+  Explicit offline override; not a causal temperature model and not new control compensation.
+temperature_degrees_C:
+  A:
+    mos:
+    - 26
+    - 26
+    rotor:
+    - 25
+    - 26
+  B:
+    mos:
+    - 25
+    - 26
+    rotor:
+    - 24
+    - 24
+  C:
+    mos:
+    - 31
+    - 31
+    rotor:
+    - 29
+    - 30
+simulation_overrides:
+  motor_1:
+    coulomb_friction: 0.14135033449868242
+    viscous_friction: 0.008740913970716632
+    viscous_saturation_velocity: 13.424376605400166
+  motor_2:
+    coulomb_friction: 0.10103302533619565
+    viscous_friction: 0.015886121546728173
+    viscous_saturation_velocity: 7.882397622415337
+  motor_3:
+    coulomb_friction: 0.10533170532628405
+    viscous_friction: 0.015484930509887179
+    viscous_saturation_velocity: 13.424376605400166
+motor_evidence:
+  motor_1:
+    status: assumed
+    parameters: &id001
+    - coulomb_friction
+    - viscous_friction
+    - viscous_saturation_velocity
+    note: Only total A/C Coulomb and viscous drag are measured. Individual split retains
+      prior Coulomb/viscous shares; coupled-rig assumption, not individual re-identification.
+  motor_2:
+    status: measured
+    parameters: *id001
+    note: Independent B steady-platform identification with different-speed validation.
+  motor_3:
+    status: assumed
+    parameters: *id001
+    note: Only total A/C Coulomb and viscous drag are measured. Individual split retains
+      prior Coulomb/viscous shares; coupled-rig assumption, not individual re-identification.
+aggregate_AC:
+  status: measured
+  coulomb_friction: 0.24668203982496648
+  viscous_friction: 0.02422584448060381
+  viscous_saturation_velocity: 13.424376605400166
+validation:
+  B_heldout_reported_torque_rmse_Nm:
+    old: 0.049822671194009335
+    new_without_fit_bias: 0.0041955251496683995
+  AC_heldout_reported_torque_rmse_Nm:
+    old: 0.04341218573164907
+    new_without_fit_bias: 0.003827496552938566
+  release_coast:
+  - speed: 0.3
+    predicted_max_coast: 0.00882162203402781
+    physical_max_coast: 0.0129472585449113
+    coast_relative_error: -0.3186494265618107
+  - speed: 1.5
+    predicted_max_coast: 0.15087357900358556
+    physical_max_coast: 0.16170952958412954
+    coast_relative_error: -0.06700873231411242
+  - speed: 6.0
+    predicted_max_coast: 2.0317387655451276
+    physical_max_coast: 2.141617836293989
+    coast_relative_error: -0.0513065724830738
+  - speed: 13.2
+    predicted_max_coast: 8.637130922407874
+    physical_max_coast: 9.358355148094645
+    coast_relative_error: -0.07706741347955925
+limitations:
+- Motor-reported torque scale, no independent torque transducer.
+- Fitted constant torque biases are retained in analyses but not applied as physical
+  torque or friction.
+- Static friction, inertia, internal dynamics and thermal constants are unchanged.
+- Temperature and operating history covary; no automatic temperature interpolation.
+- Low-speed coast remains underpredicted; individual A/C friction split is not identified.
+evidence:
+  B-friction-stage13-reviewed.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/B-friction-stage13-reviewed.json
+    sha256: 1003d07d8bdab21287a7a6579cc97f8a6b0e686c97129db44b36784a791de000
+  AC-friction-stage13.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/AC-friction-stage13.json
+    sha256: 90786dd1bd053d03ec64ebc504c5bf52a695df6c4140bd597a83c954091555a0
+  conditioned-release-stage13/RESULTS.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/conditioned-release-stage13/RESULTS.json
+    sha256: 3c479642fd313a5302601a048e3b62a5fda25622c3131efaf4123c3dd76b1984
+  release-balance-stage13/RESULTS.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/release-balance-stage13/RESULTS.json
+    sha256: 709c4fc101036ca3d1b1178b2e94e04a68f18ad3b0df04351cea28f53192b6a1

@@ -1,7 +1,7 @@
 """Pure startup gates for finite coupled sweeps; no ROS or hardware access."""
 import math
 
-STAGES = ('prestart', 'ab_starting', 'ab_active', 'c_enabling', 'active')
+STAGES = ('prestart', 'ab_starting', 'ab_active', 'c_enabling', 'active', 'finishing')
 
 
 def discovery_deadline(launched, observed):
@@ -14,7 +14,7 @@ def discovery_deadline(launched, observed):
 def native_deadline(protocol, launched):
     # Legacy release/long startup timing is unchanged. The short sweep is the
     # protocol independently validated with the additional DDS discovery gate.
-    return launched + 10. if protocol == 'sweep' else None
+    return launched + 10. if protocol in ('sweep', 'stiffness_probe', 'torque_probe', 'modal_probe', 'sliding_modal_probe') else None
 
 
 def check_deadline(deadline, now):
@@ -26,7 +26,7 @@ def native_ready(protocol, launched, now):
     if not all(math.isfinite(v) for v in (launched, now)) or now < launched:
         raise ValueError('Invalid native discovery clock')
     check_deadline(native_deadline(protocol, launched), now)
-    return protocol != 'sweep' or now >= launched + 8.
+    return protocol not in ('sweep', 'stiffness_probe', 'torque_probe', 'modal_probe', 'sliding_modal_probe') or now >= launched + 8.
 
 
 def observations_after_fence(states, feedback, arrivals, controller, bus, *, fence, now):
@@ -75,13 +75,16 @@ def wait_fresh_observations(check, pump, clock, emit):
 
 
 def check_stage(controller, states, *, stage, passive, controller_source, driver_source,
-                enable_source, idle_command_count):
+                enable_source, idle_command_count, allowed_disturbance=None):
     """Distinguish disabled devices, controller activation and C source handoff."""
     if stage not in STAGES:
         raise ValueError('Unknown coupled startup stage')
     if controller.controller_source != controller_source:
         raise RuntimeError('Bilateral controller instance changed')
-    if (controller.disturbance_active or controller.angle_offset_active or controller.angle_offset_ramping or
+    planned = (allowed_disturbance is not None and controller.disturbance_active and
+               (controller.disturbance_axis, controller.disturbance_torque, controller.disturbance_id) ==
+               tuple(allowed_disturbance))
+    if ((controller.disturbance_active and not planned) or controller.angle_offset_active or controller.angle_offset_ramping or
             controller.angle_offset_applied != 0):
         raise RuntimeError('Unplanned bilateral injection')
     if stage == 'prestart' or passive:
@@ -96,16 +99,24 @@ def check_stage(controller, states, *, stage, passive, controller_source, driver
     elif (controller.phase != 3 or controller.quality != 0 or not controller.operator_guarded or
           controller.recovery_scale != 1.):
         raise RuntimeError('Bilateral control is not fully ACTIVE/NORMAL')
-    if not passive and stage in ('ab_active', 'c_enabling', 'active') and abs(controller.position_error) > .15:
-        raise RuntimeError('Bilateral relative error >.15 rad')
+    if not math.isfinite(controller.position_error):
+        raise RuntimeError('Nonfinite bilateral relative error')
     for axis in (1, 2, 3):
         state = states[axis]
         if axis in (1, 2):
             transition = stage == 'ab_starting' and not passive
-            active = not passive and stage in ('ab_active', 'c_enabling', 'active')
+            active = not passive and stage in ('ab_active', 'c_enabling', 'active', 'finishing')
             permitted_sources = ('', controller_source)
             expected_source = controller_source
         else:
+            if stage == 'finishing':
+                # After the planned deadline, C may withdraw its source before
+                # the completed producer has flushed its log and reported DONE.
+                running = state.active_source == driver_source and state.target_active
+                withdrawn = not state.active_source and not state.target_active and state.output_inhibited
+                if state.phase != 2 or state.status != 1 or not (running or withdrawn):
+                    raise RuntimeError('Axis 3 unexpected completion phase/source')
+                continue
             transition = stage == 'c_enabling'
             active = stage == 'active'
             permitted_sources = ('', enable_source, driver_source)

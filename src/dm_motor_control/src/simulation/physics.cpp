@@ -61,11 +61,11 @@ double time_to_zero(double velocity, double inertia, double force, double dampin
 
 void PhysicsParameters::validate() const
 {
-  for (double value : {inertia, viscous_friction, coulomb_friction, static_friction,
+  for (double value : {inertia, viscous_friction, viscous_saturation_velocity, coulomb_friction, static_friction,
       stribeck_velocity, friction_negative_scale, friction_displacement_scale,
       initial_bristle_displacement, joint_stiffness, load_torque,
       gravity_torque, gravity_offset, max_torque, no_load_speed, torque_time_constant,
-      constant_torque_speed,
+      constant_torque_speed, actuator_gain,
       lower_limit, upper_limit, contact_stiffness, contact_damping, ambient_temperature,
       heat_capacity, thermal_resistance, winding_resistance, torque_constant,
       initial_position, initial_velocity})
@@ -73,9 +73,10 @@ void PhysicsParameters::validate() const
     if (!std::isfinite(value)) {throw std::invalid_argument("Physics parameters must be finite");}
   }
   if (inertia < 1e-5 || inertia > 1e4 || max_torque <= 0 || max_torque > 1000 ||
-    no_load_speed <= 0 || torque_time_constant < 0 ||
+    no_load_speed <= 0 || torque_time_constant < 0 || actuator_gain <= 0 ||
     constant_torque_speed < 0 || constant_torque_speed >= no_load_speed ||
-    viscous_friction < 0 || coulomb_friction < 0 || static_friction < coulomb_friction ||
+    viscous_friction < 0 || viscous_saturation_velocity < 0 ||
+    coulomb_friction < 0 || static_friction < coulomb_friction ||
     stribeck_velocity <= 0 || friction_negative_scale <= 0 || joint_stiffness < 0 ||
     gravity_torque < 0 || lower_limit >= upper_limit || contact_stiffness < 0 || contact_damping < 0 ||
     heat_capacity <= 0 || thermal_resistance <= 0 || winding_resistance < 0 || torque_constant <= 0 ||
@@ -94,7 +95,7 @@ void PhysicsParameters::validate() const
     if (!std::isfinite(friction_displacement_scale) || friction_displacement_scale <= 0 ||
       !std::isfinite(initial_bristle_displacement) ||
       std::abs(initial_bristle_displacement) > friction_displacement_scale ||
-      coulomb_friction <= 0 || friction_negative_scale != 1 ||
+      coulomb_friction <= 0 || friction_negative_scale != 1 || viscous_saturation_velocity != 0 ||
       gravity_torque != 0 || joint_stiffness != 0 ||
       initial_position <= lower_limit || initial_position >= upper_limit ||
       !std::isfinite(stiffness) || stiffness <= 0 ||
@@ -150,7 +151,7 @@ void JointPhysics::step(double dt, double requested, double external, bool enabl
         (speed - p.constant_torque_speed) / (p.no_load_speed - p.constant_torque_speed));
     }
   }
-  const double command = enabled ? std::clamp(requested, -limit, limit) : 0;
+  const double command = enabled ? std::clamp(requested * p.actuator_gain, -limit, limit) : 0;
   if (!enabled) {s.motor_torque = 0;}
   else {
     const double response = p.torque_time_constant == 0 ? 1 : -std::expm1(-dt / p.torque_time_constant);
@@ -181,8 +182,13 @@ void JointPhysics::step(double dt, double requested, double external, bool enabl
         dry += (p.static_friction - p.coulomb_friction) *
           std::exp(-std::pow(velocity / p.stribeck_velocity, 2));
       }
+      // Freeze the positive effective viscosity over this physical substep.
+      // It approaches b at rest and remains dissipative at every speed.
+      const double ratio = p.viscous_saturation_velocity > 0 ?
+        velocity / p.viscous_saturation_velocity : 0;
+      const double viscosity = p.viscous_friction * (ratio == 0 ? 1 : std::tanh(ratio) / ratio);
       return std::pair<double, double>{drive - scale * dry * std::copysign(1.0, direction),
-        scale * p.viscous_friction};
+        scale * viscosity};
     };
     double remaining = dt;
     if (old_velocity != 0) {

@@ -1,0 +1,152 @@
+{
+  "wire_supplement": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/return-execution-preparation/c-first-cause-preparation/WIRE-SUPPLEMENT-001.json",
+    "sha256": "88933e79c6a462b7040d9acdfc8b7b02fa16dd0d0e401dcb9939a5c7fda2cb1f"
+  },
+  "local_diagnosis": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/return-execution-preparation/c-first-cause-preparation/analysis001/RESULT.json",
+    "sha256": "9f837b295311986fdbed0591cda0b4cfa0856454bd3c69e2f9ceb1e29f3929a4"
+  },
+  "scope": "Rendering saved results only; host timing, not device generation time or a unique causal attribution",
+  "guard": 2553162.347104169,
+  "rows": [
+    {
+      "feedback_count": 331307,
+      "host_RX": 2553162.322975335,
+      "wire_observer": 2553162.3231528644,
+      "feedback_recorder": 2553162.323356252,
+      "controller_consume": 2553162.323074954
+    },
+    {
+      "feedback_count": 331308,
+      "host_RX": 2553162.326995065,
+      "wire_observer": 2553162.327436164,
+      "feedback_recorder": 2553162.327862372,
+      "controller_consume": 2553162.327184392
+    },
+    {
+      "feedback_count": 331309,
+      "host_RX": 2553162.326995116,
+      "wire_observer": 2553162.327446979,
+      "feedback_recorder": 2553162.328058605,
+      "controller_consume": 2553162.327231471
+    },
+    {
+      "feedback_count": 331310,
+      "host_RX": 2553162.329973265,
+      "wire_observer": 2553162.330056604,
+      "feedback_recorder": 2553162.330237358,
+      "controller_consume": 2553162.330069346
+    },
+    {
+      "feedback_count": 331311,
+      "host_RX": 2553162.33216622,
+      "wire_observer": 2553162.3324405313,
+      "feedback_recorder": 2553162.332864757,
+      "controller_consume": 2553162.332805138
+    },
+    {
+      "feedback_count": 331312,
+      "host_RX": 2553162.3329730863,
+      "wire_observer": 2553162.3338541123,
+      "feedback_recorder": 2553162.333453065,
+      "controller_consume": 2553162.333144023
+    },
+    {
+      "feedback_count": 331313,
+      "host_RX": 2553162.336052299,
+      "wire_observer": 2553162.336116819,
+      "feedback_recorder": 2553162.336240986,
+      "controller_consume": 2553162.33620096
+    },
+    {
+      "feedback_count": 331314,
+      "host_RX": 2553162.3427423113,
+      "wire_observer": 2553162.3430434703,
+      "feedback_recorder": 2553162.346407244,
+      "controller_consume": 2553162.347697542
+    },
+    {
+      "feedback_count": 331315,
+      "host_RX": 2553162.344015744,
+      "wire_observer": 2553162.3443853813,
+      "feedback_recorder": 2553162.347129884,
+      "controller_consume": 2553162.348902864
+    },
+    {
+      "feedback_count": 331316,
+      "host_RX": 2553162.3450042023,
+      "wire_observer": 2553162.346182675,
+      "feedback_recorder": 2553162.348246786,
+      "controller_consume": 2553162.34892696
+    },
+    {
+      "feedback_count": 331317,
+      "host_RX": 2553162.345982416,
+      "wire_observer": 2553162.346275348,
+      "feedback_recorder": 2553162.34947174,
+      "controller_consume": 2553162.348941971
+    },
+    {
+      "feedback_count": 331318,
+      "host_RX": 2553162.347987572,
+      "wire_observer": 2553162.348648239,
+      "feedback_recorder": 2553162.351400807,
+      "controller_consume": 2553162.349951376
+    },
+    {
+      "feedback_count": 331319,
+      "host_RX": 2553162.351455294,
+      "wire_observer": 2553162.351556843,
+      "feedback_recorder": 2553162.352002666,
+      "controller_consume": 2553162.351598369
+    },
+    {
+      "feedback_count": 331320,
+      "host_RX": 2553162.353972272,
+      "wire_observer": 2553162.357688155,
+      "feedback_recorder": 2553162.358404284,
+      "controller_consume": 2553162.357765599
+    },
+    {
+      "feedback_count": 331321,
+      "host_RX": 2553162.357684865,
+      "wire_observer": 2553162.3585821884,
+      "feedback_recorder": 2553162.359046814,
+      "controller_consume": 2553162.358562189
+    },
+    {
+      "feedback_count": 331322,
+      "host_RX": 2553162.35900419,
+      "wire_observer": 2553162.359156398,
+      "feedback_recorder": 2553162.359300929,
+      "controller_consume": 2553162.359186689
+    }
+  ],
+  "false_takes": [
+    {
+      "tick": 5543,
+      "time": 2553162.337169683
+    },
+    {
+      "tick": 5544,
+      "time": 2553162.339102024
+    },
+    {
+      "tick": 5545,
+      "time": 2553162.34110679
+    },
+    {
+      "tick": 5546,
+      "time": 2553162.343104037
+    },
+    {
+      "tick": 5547,
+      "time": 2553162.345104452
+    },
+    {
+      "tick": 5548,
+      "time": 2553162.347103898
+    }
+  ]
+}

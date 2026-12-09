@@ -1,0 +1,397 @@
+# All SI units: rad, s, Nm, kg m^2, degrees C; evidence is not a controller calibration.
+schema_version: 1
+description: Physical plant model shared by sim_motor_node and offline fixtures. Separate
+  from system_parameters.yaml control compensation calibrations.
+baseline:
+  fixture_source: three_motor_identified_simulation_20261105.json
+  fixture_source_sha256: f41f216637f39acdf3d4dc500b8d73be373df8eaae9236ac457b3bb9f287fff8
+  independent_source: independent_axis_friction_20261106.yaml
+  independent_source_sha256: fd2b26cfe4fbaa27e3b50f46b81017c68e44dd02e801adc4fc6c5067bd4f818c
+  ros_default_migration: Replaces illustrative ROS defaults (J=.01, Fc=.03, b=.02,
+    ideal reports) with this explicit identified-fixture baseline and independent
+    A/C sliding-friction update. Explicit node/device simulation overrides still win.
+  not_identified:
+  - absolute torque scale
+  - static friction
+  - dynamic shaft damping and load-history hysteresis
+  - thermal constants
+  - unique actuator/sensing/transport decomposition
+  - global dynamic shaft model across preload, unloading and hysteretic reversals
+defaults:
+  parameters:
+    physics_rate: 1000.0
+    state_rate: 500.0
+    integration_step: 3.125e-05
+    mapping_position: 12.5
+    mapping_velocity: 50.0
+    mapping_torque: 10.0
+    inertia: 0.0038742723463633427
+    viscous_friction: 0.022644601530092873
+    viscous_saturation_velocity: 0.0
+    coulomb_friction: 0.14348220567596776
+    static_friction: 0.1700257965153954
+    friction_model: coulomb_viscous
+    stribeck_velocity: 0.15
+    friction_negative_scale: 1.0
+    gravity_torque: 0.0
+    gravity_offset: 0.0
+    joint_stiffness: 0.0
+    load_torque: 0.0
+    max_torque: 7.87
+    no_load_speed: 50.0
+    torque_time_constant: 0.002
+    velocity_time_constant: 0.0
+    feedback_velocity_source: physical
+    feedback_velocity_time_constant: 0.0045
+    feedback_velocity_delay: 0.0015
+    feedback_torque_time_constant: 0.012
+    feedback_torque_delay: 0.002
+    lower_limit: -1000000.0
+    upper_limit: 1000000.0
+    contact_stiffness: 200.0
+    contact_damping: 2.0
+    ambient_temperature: 25.0
+    heat_capacity: 100.0
+    thermal_resistance: 1.0
+    winding_resistance: 0.8
+    torque_constant: 1.0
+    initial_position: 0.0
+    initial_velocity: 0.0
+    bus_voltage: 48.0
+    velocity_kp: 1.0
+    velocity_ki: 0.0
+    position_kp: 8.0
+    position_ki: 0.0
+    anchor_stiffness: 0.5
+    persistence_file: ''
+    constant_torque_speed: 8.0
+    actuator_gain: 1.0
+    encoder_resolution: 0.0
+    encoder_noise_stddev: 0.0
+    encoder_sample_period: 0.0
+    encoder_noise_seed: 1
+    command_delay: 0.001
+    feedback_delay: 0.001
+    friction_displacement_scale: 0.001
+    initial_bristle_displacement: 0.0
+    velocity_delay: 0.0
+  evidence:
+    inherited_baseline:
+      parameters:
+      - physics_rate
+      - state_rate
+      - integration_step
+      - mapping_position
+      - mapping_velocity
+      - mapping_torque
+      - inertia
+      - viscous_friction
+      - viscous_saturation_velocity
+      - coulomb_friction
+      - static_friction
+      - friction_model
+      - stribeck_velocity
+      - friction_negative_scale
+      - gravity_torque
+      - gravity_offset
+      - joint_stiffness
+      - load_torque
+      - max_torque
+      - no_load_speed
+      - lower_limit
+      - upper_limit
+      - contact_stiffness
+      - contact_damping
+      - initial_position
+      - initial_velocity
+      - bus_voltage
+      - velocity_kp
+      - velocity_ki
+      - position_kp
+      - position_ki
+      - anchor_stiffness
+      - persistence_file
+      - constant_torque_speed
+      - friction_displacement_scale
+      - initial_bristle_displacement
+      status: assumed
+      source: three_motor_identified_simulation_20261105.json
+      note: Inherited fixture baseline. Inertia, static friction and torque-speed
+        envelope are priors, not newly identified.
+    actuation_and_reporting:
+      parameters:
+      - actuator_gain
+      - torque_time_constant
+      - velocity_time_constant
+      - feedback_velocity_source
+      - feedback_velocity_time_constant
+      - feedback_velocity_delay
+      - feedback_torque_time_constant
+      - feedback_torque_delay
+      - velocity_delay
+      status: unidentified
+      source: three_motor_identified_simulation_20261105.json
+      note: Reporting lags are effective baseline hypotheses, not a unique decomposition
+        of actuator, firmware estimator and transport. V_BW register alone does not
+        determine these values.
+    encoder:
+      parameters:
+      - encoder_resolution
+      - encoder_noise_stddev
+      - encoder_sample_period
+      - encoder_noise_seed
+      status: unidentified
+      source: Legacy ideal encoder; sensor-specific noise, quantization and sampling
+        not identified.
+      note: Zero means ideal; compact MIT feedback still receives protocol quantization
+        independently.
+    transport:
+      parameters:
+      - command_delay
+      - feedback_delay
+      status: assumed
+      source: three_motor_rig fixture baseline
+      note: Each direction 1 ms effective pipeline delay. Does not claim measured
+        physical bus delay.
+    thermal:
+      parameters:
+      - ambient_temperature
+      - heat_capacity
+      - thermal_resistance
+      - winding_resistance
+      - torque_constant
+      status: unidentified
+      source: three_motor_identified_simulation_20261105.json
+      note: Generic RC/current constants; hardware heating and torque scale have not
+        been independently identified.
+motors:
+  motor_1:
+    parameters:
+      encoder_noise_seed: 1
+      coulomb_friction: 0.1470528020277679
+      viscous_friction: 0.009665463671690223
+      inertia: 0.00321590732034782
+      torque_time_constant: 0.0021096443438962955
+      velocity_time_constant: 0.0
+      velocity_delay: 0.00202197605782063
+      feedback_velocity_source: physical
+      feedback_velocity_time_constant: 0.0017926698208485348
+      feedback_velocity_delay: 0.0008393766969621499
+    evidence:
+      sliding_friction:
+        parameters:
+        - coulomb_friction
+        - viscous_friction
+        status: measured
+        source: independent_axis_friction_20261106.yaml#axes.A
+        source_report: /home/robot/.ros/dm_motor_calibration/independent-ac-20261106/analyses/A-v1/report.json
+        source_report_sha256: 4910ab0209b6b5fc39765bba49eca74625cf894f477943f968d507033819445f
+        domain:
+          velocity_min: -13.185140257981443
+          velocity_max: 13.226780210901058
+          lowest_measured_sliding_speed: 0.5983865872496166
+          lowest_independent_validation_speed: 1.49909821629182
+          temperature_min: 20.0
+          temperature_max: 21.0
+        validation_rmse_Nm: 0.008194525997694366
+        velocity_bandwidth_hz: 100
+        note: Conditional on motor-reported current-derived torque scale. Fit bias
+          is not applied as physical load or friction feedforward. Static friction
+          remains a prior; effective inertia and dynamic response have separate evidence
+          below.
+      effective_dynamics:
+        parameters:
+        - inertia
+        - torque_time_constant
+        - velocity_delay
+        - feedback_velocity_time_constant
+        - feedback_velocity_delay
+        status: measured
+        source: ac_native_dynamics_20261109.yaml
+        source_sha256: d40f039e9afb6c8514cc33d573ed22215264eea0b33dccafb85a9fd5854f87e5
+        domain:
+          frequency_min_hz: 6
+          frequency_max_hz: 47
+          native_kd:
+          - 0.0
+          - 0.8
+          preload_each_axis_Nm: 1.2
+          velocity_bandwidth_hz: 100
+        note: Conditional effective parameters from independent A/C excitation and
+          held-out frequency replay. Pure internal delay approximates the native loop;
+          high-Kd use and unloaded shaft response require separate verification.
+      effective_model_form:
+        parameters: &id001
+        - velocity_time_constant
+        - feedback_velocity_source
+        status: assumed
+        source: ac_native_dynamics_20261109.yaml
+        note: Zero additional internal low-pass and separate physical-velocity reporting
+          are model-form choices, not uniquely measured firmware structure.
+  motor_2:
+    parameters:
+      inertia: 0.0034545330159885504
+      viscous_friction: 0.031541024144438254
+      coulomb_friction: 0.09361019947440641
+      static_friction: 0.1219746772486483
+      max_torque: 7.84
+      encoder_noise_seed: 2
+      viscous_saturation_velocity: 6.190194929358001
+      torque_time_constant: 0.003324352149283479
+      velocity_time_constant: 0.0
+      velocity_delay: 0.0016766905614831332
+      feedback_velocity_source: physical
+      feedback_velocity_time_constant: 0.0014899380360790095
+      feedback_velocity_delay: 0.001013687421799013
+    evidence:
+      sliding_friction:
+        parameters:
+        - coulomb_friction
+        - viscous_friction
+        - viscous_saturation_velocity
+        status: measured
+        source: b_motor_identification_20261109.yaml
+        source_sha256: bedae9e524b5a07b825cd7321367d49fe489dbd9e49f05ba1c21adb6f60c92b1
+        validation_rmse_Nm: 0.012684187647718163
+        note: Saturating viscosity from independent velocity platforms; torque scale
+          is motor-reported. Fitted constant bias is not applied. Training |v|=0.779..12.557
+          rad/s; independent validation uses different speeds and reverse order.
+      effective_inertia:
+        parameters:
+        - inertia
+        status: measured
+        source: b_motor_identification_20261109.yaml
+        validation_momentum_rmse_Nm: 0.020125943826597135
+        note: Conditional on fixed measured friction and nominal MIT torque scale,
+          using two independent multisine plans. Effective timing fit is not a unique
+          decomposition of physical actuator and sensing delay.
+      remaining_prior:
+        parameters:
+        - static_friction
+        - max_torque
+        status: assumed
+        source: three_motor_identified_simulation_20261105.json#motor_2
+        note: Neither static friction nor maximum physical torque was identified in
+          these experiments.
+      effective_dynamics:
+        parameters:
+        - torque_time_constant
+        - velocity_delay
+        - feedback_velocity_time_constant
+        - feedback_velocity_delay
+        status: measured
+        source: b_motor_dynamics_20261109.yaml
+        source_sha256: 9803ace929a4a1e396dfade3e5d69463254a3b1994df0e0f7135d360b6aa6909
+        domain:
+          frequency_min_hz: 8
+          frequency_max_hz: 47
+          velocity_bandwidth_hz: 100
+          native_kd:
+          - 0.0
+          - 0.8
+        note: Effective fitted response, conditional on measured inertia/friction
+          and an assumed split of the small raw-CAN pure delay. Native-loop validation
+          complex position-response error .402 -> .116; A/C and outer transport remain
+          separate priors.
+        identification: effective_response
+      effective_dynamics_model_form:
+        parameters:
+        - velocity_time_constant
+        - feedback_velocity_source
+        status: assumed
+        source: b_motor_dynamics_20261109.yaml
+        note: Pure internal delay with no additional internal low-pass; velocity reporting
+          modeled independently from physical velocity. Model-form choices validated
+          against the independent response, not uniquely measured firmware structure.
+  motor_3:
+    parameters:
+      encoder_noise_seed: 3
+      coulomb_friction: 0.10958108069236736
+      viscous_friction: 0.017122812763445072
+      inertia: 0.0029449522510387725
+      torque_time_constant: 0.0024039328376061855
+      velocity_time_constant: 0.0
+      velocity_delay: 0.0033787506877225606
+      feedback_velocity_source: physical
+      feedback_velocity_time_constant: 0.004173080867046775
+      feedback_velocity_delay: 0.000663184336661815
+    evidence:
+      sliding_friction:
+        parameters:
+        - coulomb_friction
+        - viscous_friction
+        status: measured
+        source: independent_axis_friction_20261106.yaml#axes.C
+        source_report: /home/robot/.ros/dm_motor_calibration/independent-ac-20261106/analyses/C-v1/report.json
+        source_report_sha256: 368d91f584f0a6a7ea06daeedfe106ecb89c67ff1fff08c464ffa00e7d1a4d2c
+        domain:
+          velocity_min: -13.194674212661853
+          velocity_max: 13.206931326339781
+          lowest_measured_sliding_speed: 0.5977785403494249
+          lowest_independent_validation_speed: 1.499361911646083
+          temperature_min: 25.0
+          temperature_max: 26.0
+        validation_rmse_Nm: 0.014161694194882545
+        velocity_bandwidth_hz: 40
+        note: Conditional on motor-reported current-derived torque scale. Fit bias
+          is not applied as physical load or friction feedforward. Static friction
+          remains a prior; effective inertia and dynamic response have separate evidence
+          below.
+      effective_dynamics:
+        parameters:
+        - inertia
+        - torque_time_constant
+        - velocity_delay
+        - feedback_velocity_time_constant
+        - feedback_velocity_delay
+        status: measured
+        source: ac_native_dynamics_20261109.yaml
+        source_sha256: d40f039e9afb6c8514cc33d573ed22215264eea0b33dccafb85a9fd5854f87e5
+        domain:
+          frequency_min_hz: 6
+          frequency_max_hz: 47
+          native_kd:
+          - 0.0
+          - 0.8
+          preload_each_axis_Nm: 1.2
+          velocity_bandwidth_hz: 40
+        note: Conditional effective parameters from independent A/C excitation and
+          held-out frequency replay. Pure internal delay approximates the native loop;
+          high-Kd use and unloaded shaft response require separate verification.
+      effective_model_form:
+        parameters: *id001
+        status: assumed
+        source: ac_native_dynamics_20261109.yaml
+        note: Zero additional internal low-pass and separate physical-velocity reporting
+          are model-form choices, not uniquely measured firmware structure.
+couplings:
+  ac:
+    axes:
+    - motor_1
+    - motor_3
+    direction: -1.0
+    stiffness: 165.52459908484067
+    damping: 0.02
+    half_gap: 0.010704476340886311
+    evidence:
+      quasistatic_shaft:
+        parameters:
+        - stiffness
+        - half_gap
+        status: measured
+        source: ac_shaft_refixed_20261110.yaml
+        note: After the user refixed the coupling, two C-held training loops up to
+          +/-3 Nm and two independent A-held validation loops up to +/-2.5 Nm give
+          validation RMSE 0.379108 Nm and worst error 0.942712 Nm on motor-reported
+          torque scale. Load-history hysteresis remains. An extra memory element
+          did not consistently improve independent dynamic replay and is not used.
+          Not an absolute shaft-rigidity calibration.
+      shaft_damping:
+        parameters:
+        - damping
+        status: unidentified
+        source: three_motor_rig legacy assumed compliant coupling
+        note: D=0.02 remains a prior; static platform measurements cannot identify
+          damping.
+    consumer: three_motor_rig fixture; independent ROS sim_motor_node instances do
+      not implement a cross-axis shaft

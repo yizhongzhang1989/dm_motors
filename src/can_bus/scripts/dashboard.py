@@ -173,6 +173,7 @@ class Dashboard(Node):
         self.deadline = 0.0
         self.expiry_until = 0.0
         self.active_sent = False
+        self.stop_frames = []
         self.client_name = "can_bus_dashboard"
         self.last_send = 0.0
         self.notice = "Monitor only. Debugging can activate or damage arbitrary devices."
@@ -235,6 +236,7 @@ class Dashboard(Node):
         self.session = None
         self.token = ""
         self.heartbeat_confirmed = False
+        self.stop_frames = []
         self.notice = reason
 
     def require_session(self, body):
@@ -374,6 +376,7 @@ class Dashboard(Node):
                 self.tx_sequence = self.hb_sequence = 0
                 self.heartbeat_confirmed = False
                 self.active_sent = False
+                self.stop_frames = req.stop_frames
                 self.last_browser = time.monotonic()
                 self.deadline = self.last_browser + duration
                 self.session = {"id": secrets.token_urlsafe(24), "owner": owner,
@@ -393,9 +396,22 @@ class Dashboard(Node):
                 self.last_browser = time.monotonic()
                 return {"ok": True}
             if path == "/api/release":
+                stop_requested = boolean(body, "stop")
+                if stop_requested:
+                    for frame in self.stop_frames:
+                        self.tx_sequence += 1
+                        tx = TxFrame(token=self.token, epoch=self.epoch, sequence=self.tx_sequence,
+                                     priority=1, active=False, sent_steady=time.monotonic_ns(), frame=frame)
+                        tx.valid_for.nanosec = 200000000
+                        tx.frame.header.stamp = self.get_clock().now().to_msg()
+                        self.tx.publish(tx)
+                        self.history.add("submitted", observed(tx.frame))
                 expiry = 0.3 if self.heartbeat_confirmed else 2.0
-                self.clear_session(f"Released locally; broker expires within {expiry:g}s and sends opaque stops.")
-                return {"ok": True, "immediate": False, "lease_expiry_seconds": expiry}
+                self.clear_session(f"Released locally; broker expires within {expiry:g}s. " +
+                                   ("Operator stop frames submitted; check observed TX." if stop_requested else
+                                    "No stop frames requested."))
+                return {"ok": True, "immediate": False, "lease_expiry_seconds": expiry,
+                        "stop_submitted": stop_requested, "written": False}
             if path != "/api/send":
                 raise ApiError(404, "Unknown endpoint")
             self.confirm(body)

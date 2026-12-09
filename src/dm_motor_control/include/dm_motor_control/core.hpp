@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -10,7 +11,9 @@
 
 namespace dm_motor
 {
-constexpr double max_kd = 1.0;
+// Wire-format limit. Operating gains belong to the controller configuration,
+// not a second, smaller protocol limit hidden in the driver.
+constexpr double max_kd = 5.0;
 struct Frame
 {
   uint16_t id{0};
@@ -21,6 +24,15 @@ struct Frame
   bool brs{false};
   uint64_t received_steady{0};
 };
+// Narrow optional-observation lane. This cannot encode writes, ENABLE, generic
+// maintenance, other motor routes, or an additional reader on the same slot.
+inline bool position_observation_request_allowed(const Frame & f, uint8_t motor)
+{
+  return motor && f.id == 0x7ff && f.length == 8 && !f.channel && !f.brs && !f.fd &&
+         f.data[0] == motor && f.data[1] == 0 && f.data[2] == 0x33 &&
+         (f.data[3] == 80 || f.data[3] == 81) &&
+         std::all_of(f.data.begin() + 4, f.data.end(), [](uint8_t b) {return b == 0;});
+}
 struct Mapping {double p{12.5}, v{30.0}, t{10.0};};
 struct Command {double p{0}, v{0}, kp{0}, kd{0}, t{0};};
 struct Feedback
@@ -63,7 +75,7 @@ struct PositionReadDispatch
   bool ambiguous{false};
 };
 // Exact broker request identity has already been checked by the transport.
-// This proves only that a queued native80 read was erased by a registered STOP.
+// This proves only that a queued position80/output81 read was erased by a registered STOP.
 struct PositionReadRemoval
 {
   uint64_t read_id{0}, removed_steady{0};
@@ -74,12 +86,20 @@ class Transport
 public:
   virtual ~Transport() = default;
   virtual void send(const Frame & frame) = 0;
+  // Synchronous transports retain their ordered sends. Remote transports must
+  // preserve the initial-target/ENABLE boundary across their queues.
+  virtual void send_enable(const Frame & initial, const Frame & enable)
+  {send(initial); send(enable);}
   virtual std::vector<Frame> receive() = 0;
   virtual bool maintenance_available() const {return true;}
   virtual bool activity_available() const {return true;}
   virtual bool prepare_maintenance() {return true;}
   virtual bool maintenance_blocked() const {return false;}
-  // Independent default-off native MIT telemetry: only own read-only register80,
+  // Bind only after mode and mapping are confirmed. A missing frame withdraws
+  // the fallback during uncertain mode changes. Remote transports acknowledge
+  // this binding before allowing a new enable request.
+  virtual void set_neutral_frame(const std::optional<Frame> &) {}
+  // Default-off native MIT telemetry: only own selected read-only register80/81,
   // broker priority3. Existing transports retain their send/receive behavior.
   virtual bool native_position_observation_supported() const {return false;}
   virtual bool try_send_native_position_read(const Frame &, uint64_t, uint64_t) {return false;}
@@ -87,64 +107,6 @@ public:
   virtual std::vector<PositionReadRemoval> take_position_read_removals() {return {};}
   virtual void cancel_position_read(uint64_t) {}
 };
-class SerialTransport final : public Transport
-{
-public:
-  explicit SerialTransport(const std::string & port);
-  ~SerialTransport() override;
-  void send(const Frame & frame) override;
-  std::vector<Frame> receive() override;
-private:
-  std::unique_ptr<can_bus::Transport> transport_;
-};
-class SimTransport final : public Transport
-{
-public:
-  SimTransport(uint8_t id, uint16_t master, Mapping mapping);
-  void send(const Frame & frame) override;
-  std::vector<Frame> receive() override;
-private:
-  uint8_t id_;
-  uint16_t master_;
-  Mapping mapping_;
-  Feedback feedback_;
-  std::vector<Frame> pending_;
-  double last_time_{0};
-};
-// Hardware initialization is performed only while disabled, outside the control loop.
-Mapping initialize_serial(Transport & transport, uint8_t id, uint16_t master);
 enum class Phase : uint8_t {Disabled, Enabling, Enabled, Stopping, Fault};
-class Controller
-{
-public:
-  Controller(Transport & transport, uint8_t id, uint16_t master, Mapping mapping,
-    Limits limits, double command_timeout, double feedback_timeout);
-  void tick(double now);
-  void enable(double now);
-  void disable(double now);
-  void reset(double now);
-  void command(const Command & command, double now);
-  void fail(const std::string & reason);
-  Phase phase() const {return phase_;}
-  const Feedback & feedback() const {return feedback_;}
-  const std::string & error() const {return error_;}
-  const Limits & limits() const {return limits_;}
-  bool fresh(double now) const;
-  double age(double now) const;
-  uint64_t feedback_count() const {return feedback_count_;}
-private:
-  Transport & transport_;
-  uint8_t id_;
-  uint16_t master_;
-  Mapping mapping_;
-  Limits limits_;
-  double command_timeout_, feedback_timeout_;
-  Phase phase_{Phase::Disabled};
-  Feedback feedback_;
-  Command target_;
-  double last_feedback_{-1}, last_command_{-1}, transition_{0}, last_stop_{-1};
-  uint64_t feedback_count_{0};
-  std::string error_;
-};
 double steady_seconds();
 }  // namespace dm_motor

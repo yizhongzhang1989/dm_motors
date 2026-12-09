@@ -7,17 +7,15 @@ from dm_motor_interfaces.msg import LeadFollowState
 from dm_motor_interfaces.srv import LeadFollowControl
 
 
-FLOAT_FIELDS = ("kp", "kd", "target_speed", "max_error", "max_travel",
-                "max_speed", "max_torque", "max_temperature")
-EDITABLE = ("swap_roles", "direction", "motion_limits_enabled", *FLOAT_FIELDS)
-PARAMETERS = (*EDITABLE, "leader", "follower", "rate", "feedback_timeout",
-              "target_validity", "operator_timeout")
+FLOAT_FIELDS = ("kp", "kd")
+EDITABLE = ("swap_roles", "direction", *FLOAT_FIELDS)
+PARAMETERS = (*EDITABLE, "leader", "follower", "rate", "feedback_timeout", "target_validity")
 
 
 def validate_settings(settings):
     if not isinstance(settings, dict) or set(settings) != set(EDITABLE):
         raise ApiError(400, "settings must contain exactly the editable follow parameters")
-    for name in ("swap_roles", "motion_limits_enabled"):
+    for name in ("swap_roles",):
         if type(settings[name]) is not bool:
             raise ApiError(400, f"{name} must be boolean")
     if type(settings["direction"]) is not int or settings["direction"] not in (-1, 1):
@@ -34,13 +32,8 @@ def validate_settings(settings):
         if not math.isfinite(value):
             raise ApiError(400, f"{name} must be finite")
         result[name] = value
-    if not 0.1 <= result["kp"] <= 500 or not 0 <= result["kd"] <= 5:
-        raise ApiError(400, "kp must be 0.1..500; kd must be 0..5")
-    if any(result[name] <= 0 for name in FLOAT_FIELDS if name not in ("kp", "kd")):
-        raise ApiError(400, "Motion limits must be positive")
-    if result["motion_limits_enabled"] and (
-            result["target_speed"] > result["max_speed"] or result["max_error"] > result["max_travel"]):
-        raise ApiError(400, "target_speed <= max_speed and max_error <= max_travel required")
+    if result["kp"] < 0 or not 0 <= result["kd"] <= 5:
+        raise ApiError(400, "Host kp must be nonnegative; native kd must be 0..5")
     return result
 
 

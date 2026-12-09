@@ -1,0 +1,86 @@
+{
+  "scope": "Saved model terminal errors only; not real actual common. v1 retained; one explicit additional21knots/.042s geometric correction, no parameter-search loop.",
+  "data": [
+    {
+      "version": "v1：11.850 s 归零",
+      "case": "nominal-zero-negative",
+      "errors_rad": {
+        "A": 0.012787367964238072,
+        "B": 0.01316351267570326,
+        "C": -0.01300911805363425
+      },
+      "boxes": {
+        "A": true,
+        "B": true,
+        "C": false
+      },
+      "risk_passed": true,
+      "source": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/remaining-return-model-preparation/model-preparation/model-run001/RESULTS.json",
+        "sha256": "e319c4f45bfd802ab315d6296c4f9ddbf110372c93badbcd1c9e670a057adceb"
+      }
+    },
+    {
+      "version": "v1：11.850 s 归零",
+      "case": "native_D_lag_1p158ms-zero-negative",
+      "errors_rad": {
+        "A": 0.010507889171270435,
+        "B": 0.012383833963042434,
+        "C": -0.011842615129401324
+      },
+      "boxes": {
+        "A": true,
+        "B": true,
+        "C": false
+      },
+      "risk_passed": true,
+      "source": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/remaining-return-model-preparation/model-preparation/model-run001/RESULTS.json",
+        "sha256": "e319c4f45bfd802ab315d6296c4f9ddbf110372c93badbcd1c9e670a057adceb"
+      }
+    },
+    {
+      "version": "v2：11.808 s 归零",
+      "case": "nominal-zero-negative",
+      "errors_rad": {
+        "A": -0.000926541331272901,
+        "B": -0.0005353678235451298,
+        "C": 0.0004974901896606099
+      },
+      "boxes": {
+        "A": true,
+        "B": true,
+        "C": true
+      },
+      "risk_passed": true,
+      "source": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/remaining-return-model-preparation/model-preparation-v2/model-run001/RESULTS.json",
+        "sha256": "b121e38dc1b27b91d322078cf3266bf6661819f4e8d6e0ec8f0c89d53b9e706a"
+      }
+    },
+    {
+      "version": "v2：11.808 s 归零",
+      "case": "native_D_lag_1p158ms-zero-negative",
+      "errors_rad": {
+        "A": -0.0012694025235155948,
+        "B": 0.0005871381724773528,
+        "C": -0.0002892093762350001
+      },
+      "boxes": {
+        "A": true,
+        "B": true,
+        "C": true
+      },
+      "risk_passed": true,
+      "source": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/remaining-return-model-preparation/model-preparation-v2/model-run001/RESULTS.json",
+        "sha256": "b121e38dc1b27b91d322078cf3266bf6661819f4e8d6e0ec8f0c89d53b9e706a"
+      }
+    }
+  ],
+  "tolerances_rad": {
+    "A": 0.02,
+    "B": 0.02,
+    "C": 0.01
+  }
+}

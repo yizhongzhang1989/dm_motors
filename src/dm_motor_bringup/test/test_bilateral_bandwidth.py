@@ -59,7 +59,7 @@ def generate_launch_description():
 
 class BilateralBandwidthIntegration(_shared.BilateralSharedReferenceIntegration):
     test_positive_30_whole_motion_both_axes_and_fresh_stop = None
-    test_driver_capability_rejects_unscaled_native_gain_before_enable = None
+    test_driver_capability_ignores_legacy_gain_limit_and_uses_full_protocol = None
     test_shared_angle_expiry_and_explicit_stop_never_replay = None
 
     def configure_scene(self, document, profile):

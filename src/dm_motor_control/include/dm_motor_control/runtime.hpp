@@ -55,7 +55,11 @@ struct MotorSnapshot
   std::string error;
   bool host_fault{false};
   bool device_fault{false};
+  // Output has been replaced by the mode-specific neutral command. In MIT
+  // this means zero gains and feedforward; it does not mean motor disabled.
+  bool output_inhibited{false};
 };
+enum class DisableReason : uint8_t {Operator, Overtemperature};
 std::string motor_status_text(uint8_t status);
 enum class OperationState : uint8_t {Pending, Confirmed, Rejected, Unknown};
 struct RegisterOperation
@@ -79,6 +83,8 @@ struct PositionObservationContext
 {
   uint64_t observation_epoch{0}, bus_epoch{0}, task_id{0};
   std::string source_id;
+  // Fixed scheduler sensor identity, never an arbitrary online register read.
+  uint8_t register_address{80};
 };
 struct PositionObservation
 {
@@ -114,7 +120,9 @@ public:
   void set_feedback_callback(
     std::function<void(const std::string &, const MotorSnapshot &, double)> callback);
   void enable(const std::string & name, double now);
-  void disable(const std::string & name, double now);
+  void disable(const std::string & name, double now,
+    DisableReason reason = DisableReason::Operator, const std::string & detail = {});
+  void neutralize(const std::string & name, const std::string & reason);
   void reset(const std::string & name, double now);
   void fail(const std::string & name, const std::string & reason);
   void transport_failed(const std::string & reason);

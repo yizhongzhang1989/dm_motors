@@ -221,6 +221,23 @@ def discontinuity(path,result,feedback,states,commands):
         out[str(axis)]={'last_callback_before_stop_s':b['host_time']-stop,'last_receive_before_stop_s':b['receive_time']-stop,'first_callback_after_stop_s':a['host_time']-stop,'first_receive_after_stop_s':a['receive_time']-stop,'feedback_count_advance':a['feedback_count']-b['feedback_count'],'receive_timestamp_advance_s':a['receive_time']-b['receive_time'],'position_change_rad':a['position']-b['position']}
     return out
 
+def bilateral_protocol_audit(bilateral, start, end):
+    """Plateau windows cannot hide saturation or loss of control during a reversal."""
+    observed = [v for v in bilateral if start <= v['host_time'] < end]
+    reasons = []
+    if not coverage(bilateral, 'host_time', start, end, .05) or not observed:
+        reasons.append('Incomplete bilateral coverage across the planned protocol')
+    saturated = sum(bool(v.get('protocol_saturated_a') or v.get('protocol_saturated_b'))
+                    for v in observed)
+    if saturated:
+        reasons.append('Protocol torque saturation outside or inside scoring windows')
+    if any(v.get('phase') != 3 or v.get('quality') != 0 or
+           not v.get('operator_guarded') or v.get('recovery_scale') != 1. or
+           v.get('output_inhibited', False) for v in observed):
+        reasons.append('Bilateral control not continuously ACTIVE/NORMAL')
+    return dict(valid=not reasons, reasons=reasons, samples=len(observed),
+                saturated_samples=saturated)
+
 def feedback_audit(feedback,start,end):
     out={}
     for axis in (1,2,3):
@@ -250,15 +267,23 @@ def score(path, cohort_map=None):
     result=json.loads((path/'result.json').read_text())
     cohort=trial_cohort(result,path,cohort_map)
     missing=[f for f in ['feedback.jsonl','state.jsonl','bilateral.jsonl','commands.jsonl','wire.jsonl'] if not (path/f).is_file()]
+    stop_requested = result.get('stop_request_time') is not None
+    withdrawal_time = result.get('stop_request_time') if stop_requested else result.get('neutral_request_time')
+    if result.get('started') is not None and (type(withdrawal_time) not in (int, float) or not math.isfinite(withdrawal_time)):
+        missing.append('finite output withdrawal timestamp')
     if result.get('started') is None or missing:
         return {'trial':path.name,'cohort':cohort,'path':str(path),'status':'not_started' if result.get('started') is None else 'incomplete_artifacts','result_success':result.get('success',False),'error':result.get('error',''),'condition':result.get('condition'),'requested_speed_rad_s':result.get('requested_speed'),'qualifies_for_comparison':False,'windows':[],'aggregate':{},'missing_artifacts':missing,'stop_confirmed':result.get('stop_confirmed',False),'configuration_restored':result.get('configuration_restored',False),'effective_configuration':result.get('effective_configuration',{}),'registry_sha256':result.get('registry_sha256'),'script_sha256':result.get('script_sha256')}
     feedback=rows(path/'feedback.jsonl');states=rows(path/'state.jsonl');bilateral=rows(path/'bilateral.jsonl');commands=rows(path/'commands.jsonl')
-    start=result['started'];stop=result['stop_request_time'];duration=result['geometry']['duration'];data={a:unique_feedback(feedback,a) for a in (1,2,3)}
+    start=result['started'];stop=withdrawal_time;duration=result['geometry']['duration'];data={a:unique_feedback(feedback,a) for a in (1,2,3)}
     last_cmd=max(v['elapsed'] for v in commands) if commands else -1
     full=stop-start>=duration-.005 and last_cmd>=duration-.005
     err=result['error'];cleanup_only=bool(full and err.startswith('; restore:'))
     protocol_success=bool(full and result.get('success') and not err and result.get('stop_confirmed') and result.get('configuration_restored'))
     status='protocol_complete' if protocol_success else 'motion_complete_cleanup_failed' if cleanup_only else 'incomplete_or_faulted_protocol'
+    protocol_audit=bilateral_protocol_audit(bilateral,start,start+duration)
+    if result.get('research_pair_pulse_plan') or result.get('protocol')=='torque_probe':
+        protocol_audit['valid']=False
+        protocol_audit['reasons'].append('Research torque-pulse cohort is not a formal trajectory trial')
     windows=[]
     offset=result['origins']['1']+result['origins']['3']
     for lo,hi in result['geometry']['windows']:
@@ -266,8 +291,8 @@ def score(path, cohort_map=None):
             windows.append({'relative_window_s':[lo,hi],'before_stop':False,'window_valid':False,'invalid_reasons':['Window extends beyond STOP; stopped samples excluded'],'axes':{},'qualifies_for_comparison':False,'usage':'diagnostic unavailable after STOP'})
             continue
         w=window(data,states,bilateral,start+lo,start+hi,offset);w['relative_window_s']=[lo,hi]
-        w['before_stop']=start+hi<=stop
-        w['qualifies_for_comparison']=protocol_success and w['before_stop'] and w['window_valid']
+        w['before_stop']=stop_requested and start+hi<=stop
+        w['qualifies_for_comparison']=protocol_success and protocol_audit['valid'] and w['before_stop'] and w['window_valid']
         if not w['qualifies_for_comparison']:w['usage']='diagnostic only; not included in comparison'
         windows.append(w)
     qualifies=bool(windows) and all(w['qualifies_for_comparison'] for w in windows)
@@ -281,7 +306,7 @@ def score(path, cohort_map=None):
         rr=data[a];before=[v for v in rr if v['receive_time']<=stop];after=[v for v in rr if v['receive_time']>=stop]
         if before and after:post[str(a)]={'max_displacement_from_last_pre_stop_rad':max(abs(v['position']-before[-1]['position']) for v in after),'last_pre_stop_age_s':stop-before[-1]['receive_time']}
     files=['result.json','feedback.jsonl','state.jsonl','bilateral.jsonl','commands.jsonl','wire.jsonl']
-    return {'trial':path.name,'cohort':cohort,'path':str(path),'status':status,'result_success':result['success'],'error':err,'condition':result['condition'],'requested_speed_rad_s':result['requested_speed'],'planned_duration_s':duration,'stop_elapsed_s':stop-start,'last_command_elapsed_s':last_cmd,'full_protocol_duration_reached':full,'protocol_success':protocol_success,'qualifies_for_comparison':qualifies,'windows':windows,'aggregate':aggregate,'active_reported_abs_velocity_rad_s':active,'stop_confirmed':result['stop_confirmed'],'configuration_restored':result['configuration_restored'],'independent_guard':result.get('independent_guard'),'post_stop':post,'callback_stop_discontinuity':discontinuity(path,result,feedback,states,commands),'recording_audit':{'active_feedback':feedback_audit(feedback,start,stop),'full_feedback':feedback_audit(feedback,-math.inf,math.inf),'active_wire':wire_audit(path,start,stop,feedback)},'effective_configuration':result.get('effective_configuration',{}),'registry_sha256':result.get('registry_sha256'),'script_sha256':result.get('script_sha256'),'sha256':{f:hashlib.sha256((path/f).read_bytes()).hexdigest() for f in files}}
+    return {'trial':path.name,'cohort':cohort,'path':str(path),'status':status,'result_success':result['success'],'error':err,'condition':result['condition'],'requested_speed_rad_s':result['requested_speed'],'planned_duration_s':duration,'stop_elapsed_s':stop-start if stop_requested else None,'withdrawal_elapsed_s':stop-start,'neutral_confirmed':result.get('neutral_confirmed',False),'last_command_elapsed_s':last_cmd,'full_protocol_duration_reached':full,'protocol_success':protocol_success,'bilateral_protocol_audit':protocol_audit,'qualifies_for_comparison':qualifies,'windows':windows,'aggregate':aggregate,'active_reported_abs_velocity_rad_s':active,'stop_confirmed':result['stop_confirmed'],'configuration_restored':result['configuration_restored'],'independent_guard':result.get('independent_guard'),'post_stop':post if stop_requested else {},'post_withdrawal':post,'callback_stop_discontinuity':discontinuity(path,result,feedback,states,commands) if stop_requested else {},'recording_audit':{'active_feedback':feedback_audit(feedback,start,stop),'full_feedback':feedback_audit(feedback,-math.inf,math.inf),'active_wire':wire_audit(path,start,stop,feedback)},'effective_configuration':result.get('effective_configuration',{}),'registry_sha256':result.get('registry_sha256'),'script_sha256':result.get('script_sha256'),'sha256':{f:hashlib.sha256((path/f).read_bytes()).hexdigest() for f in files}}
 
 def paired_comparisons(scores):
     pairs = []

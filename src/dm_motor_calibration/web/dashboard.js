@@ -288,8 +288,8 @@ if (typeof document !== "undefined") (() => {
     populateDL("stage-parameter-limits", [
       ["力矩预算", `${config[`${prefix}max_torque`] ?? config.max_torque} Nm`],
       ["行程预算", `±${config[`${prefix}max_travel`] ?? config.max_travel} rad`],
-      ["速度停止", `${config[`${prefix}max_speed`] ?? config.precision_max_speed} rad/s`],
-      ["温度停止", `${prepared ? config.precision_max_temperature : config.max_temperature} °C`],
+      ["计划速度上限", `${config[`${prefix}max_speed`] ?? config.precision_max_speed} rad/s`],
+      ["温度停止", "由电机面板设置 MOS / 转子阈值"],
       ["反馈新鲜度上限", `${prepared ? config.precision_feedback_timeout : config.feedback_timeout} s`],
       ["原始记录目录", config.output_directory],
       ["验证 RMS 门限", `${experiment === "fourier" ? config.fourier_rmse_limit : prepared ? config.precision_rmse_limit : config.max_rmse} Nm`],
@@ -398,15 +398,12 @@ if (typeof document !== "undefined") (() => {
     $("drag-hardware-confirmation").hidden = !state?.motor || state.motor.simulated;
     const model = runs.find(run => run.eligible && run.calibration_file === dragElements.model.value);
     const config = state ? calibrationConfig(state) : {};
-    const driver = state?.driver_motion_limits;
     if (state && dragController !== state.controller_id) {
       dragController = state.controller_id;
       $("drag-confirm-hardware").checked = false;
       $("fault-reset-confirm").checked = false;
     }
-    const driverBlocked = driver && (!driver.enabled || !V.finite(driver.position_min) ||
-      !V.finite(driver.position_max) || driver.verified && !(driver.speed_stop > 0));
-    text("drag-motion-note", "拖动速度和行程由操作者控制，不再设置额外软件门限；独立拖动也不使用驱动的实测速度停机门限。绝对位置、力矩、温度和失联保护仍有效。");
+    text("drag-motion-note", "拖动速度和行程由操作者控制。温度阈值由电机面板设置；采集或反馈异常会撤销本实验输出并保留使能，需失能时点击停止。");
     if (!state?.motor?.host_fault) $("fault-reset-confirm").checked = false;
     $("fault-reset-panel").hidden = !state?.motor?.host_fault && state?.phase !== "resetting";
     const resetHardware = state?.motor?.simulated === false;
@@ -421,7 +418,7 @@ if (typeof document !== "undefined") (() => {
     const hardwareBlocked = state?.motor?.simulated === false && !config.allow_hardware;
     if (dragWasRunning && !(dragRun && running)) $("drag-confirm-hardware").checked = false;
     dragWasRunning = dragRun && running;
-    $("drag-start").disabled = locked || driverBlocked || !model || !snapshot?.services_ready || !state?.commands_ready ||
+    $("drag-start").disabled = locked || !model || !snapshot?.services_ready || !state?.commands_ready ||
       state?.motor_ready === false || state?.motor?.host_fault || state?.motor?.device_fault || hardwareBlocked ||
       (state?.motor?.simulated === false && !$("drag-confirm-hardware").checked);
     const shared = V.sharedRanges(model?.shared_ranges);
@@ -456,7 +453,6 @@ if (typeof document !== "undefined") (() => {
       : !state?.stop_confirmed ? "失能尚未确认，禁止开始。"
       : !snapshot.services_ready || !state.commands_ready ? "控制服务或电机命令通道尚未就绪，不能开始拖动。"
       : hardwareBlocked ? "真机门禁未解锁，不能开始拖动。"
-      : driverBlocked ? "驱动的速度 / 绝对位置保护未正确配置，不能开始拖动。"
       : state.motor_ready === false || state.motor?.host_fault || state.motor?.device_fault
         ? `电机未就绪或存在故障：${V.reason(state.motor?.error || state.blocked_reason || "请检查反馈与驱动故障状态")}`
       : dragRun && V.terminal.has(state.phase)
@@ -468,12 +464,10 @@ if (typeof document !== "undefined") (() => {
     text("drag-velocity", V.number(connected ? state?.motor?.velocity : null));
     text("drag-output", V.number(connected && dragRun && state.phase === "running" ? state.target?.feedforward : null));
     if (state) populateDL("drag-limits", [
-      ["补偿力矩上限", `${config.max_torque} Nm`], ["实测力矩停止", `>${V.number(config.max_torque * 1.25, 3)} Nm`],
+      ["补偿力矩上限", `${config.max_torque} Nm`],
       ["拖动速度 / 相对行程", "操作者控制，无额外软件门限"],
-      ["驱动速度门限", supported ? `独立拖动不启用；自动任务${driver?.verified ? `保留 ${V.number(driver.speed_stop, 3)} rad/s` : "保留原配置"}`
-        : driver?.verified ? `${V.number(driver.speed_stop, 3)} rad/s` : "开始前回读确认"],
-      ["驱动绝对位置边界", driver ? `${V.number(driver.position_min, 3)}～${V.number(driver.position_max, 3)} rad` : "等待反馈"],
-      ["温度停止", `${config.max_temperature} °C`], ["反馈超时", `${config.feedback_timeout} s`],
+      ["温度停止", "由电机面板设置 MOS / 转子阈值"],
+      ["反馈超时", `${config.feedback_timeout} s；撤销输出并保留使能`],
       ["速度死区", `${config.compensation_deadband} rad/s`], ["补偿变化率", `${config.compensation_slew} Nm/s`],
     ]);
   }

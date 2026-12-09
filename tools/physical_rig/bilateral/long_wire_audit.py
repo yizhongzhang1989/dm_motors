@@ -1,5 +1,6 @@
 """Linear, bounded-memory native CAN audit for the long/pilot protocols."""
 from collections import Counter, deque
+import math
 import struct
 from long_audit_core import Coverage, stamp_ns
 
@@ -24,7 +25,58 @@ def mit_codes(row):
             ((data[6] & 15) << 8) | data[7])
 
 
-def audit_wire(path, commands_path, plan, start, bus_brackets, audit, rx_indices):
+class NativePositionReads:
+    """Only paired, finite, read-only register80 exchanges can bypass the MIT audit."""
+    def __init__(self, lo, hi, audit):
+        self.lo, self.hi, self.audit = lo, hi, audit
+        self.requests = {a: deque() for a in (1, 2, 3)}
+        self.replies = {a: deque() for a in (1, 2, 3)}
+        self.counts = Counter()
+
+    def consume(self, row, data, stamp):
+        if len(data) != 8 or row['length'] != 8 or data[0] not in self.requests or data[1:4] != b'\x00\x33\x50':
+            return False
+        request = row['kind'] == 'TX' and row['can_id'] == 0x7ff and data[4:] == b'\x00'*4
+        reply = row['kind'] == 'RX' and row['can_id'] == 0
+        if not request and not reply:
+            return False
+        active = self.lo <= stamp <= self.hi
+        axis = data[0]
+        if reply and active:
+            self.audit.require(math.isfinite(struct.unpack('<f', data[4:])[0]), 'native_position_nonfinite', axis)
+        queue = self.requests[axis] if request else self.replies[axis]
+        queue.append((stamp, active))
+        self.counts['requests' if request else 'replies'] += int(active)
+        # TX and RX arrive on separate recorder subscriptions. Pair their own
+        # monotonic timestamps, regardless of cross-topic callback ordering.
+        requests, replies = self.requests[axis], self.replies[axis]
+        while requests and replies:
+            sent, required = requests[0]
+            received, observed = replies[0]
+            if received < sent:
+                self.audit.require(not observed, 'unsolicited_native_position_reply', axis)
+                replies.popleft()
+            elif received - sent > .1:
+                self.audit.require(not required, 'native_position_read_timeout', axis)
+                requests.popleft()
+            else:
+                requests.popleft(); replies.popleft()
+                self.counts['paired_requests'] += int(required)
+                self.counts['paired_replies'] += int(observed)
+        if len(queue) > 64:
+            self.audit.require(False, 'native_position_exchange_backlog', axis)
+            queue.popleft()
+        return True
+
+    def finish(self):
+        for axis in self.requests:
+            self.audit.require(not any(active for _, active in self.requests[axis]), 'unanswered_native_position_read', axis)
+            self.audit.require(not any(active for _, active in self.replies[axis]), 'unsolicited_native_position_reply', axis)
+        return dict(self.counts)
+
+
+def audit_wire(path, commands_path, plan, start, bus_brackets, audit, rx_indices,
+               *, ab_native_gains=(0., 1.), allow_native_position_reads=False):
     lo, hi = start + plan.motion_start, start + plan.motion_end
     counter_lo, counter_hi = (stamp_ns(row) for row in bus_brackets)
     expected_counts = {kind: bus_brackets[1][name] - bus_brackets[0][name]
@@ -44,6 +96,8 @@ def audit_wire(path, commands_path, plan, start, bus_brackets, audit, rx_indices
     previous_c = None
     c_frames = matched_frames = 0
     last_applied = 0
+    native = NativePositionReads(lo, hi, audit) if allow_native_position_reads else None
+    gain_codes = (int(ab_native_gains[0] / 500. * 4095), int(ab_native_gains[1] / 5. * 4095))
     try:
         for row in audit.rows(path):
             kind = row['kind']
@@ -65,6 +119,8 @@ def audit_wire(path, commands_path, plan, start, bus_brackets, audit, rx_indices
             if active:
                 audit.require(not any(row.get(k, False) for k in ('fd', 'extended', 'rtr', 'error')), 'unexpected_wire_flags')
             data = bytes.fromhex(row['data_hex'])
+            if native and native.consume(row, data, stamp):
+                continue
             if kind == 'RX' and row['can_id'] == 0 and row['length'] == 8 and len(data) == 8:
                 axis = data[0] & 15
                 if axis in indices:
@@ -84,7 +140,7 @@ def audit_wire(path, commands_path, plan, start, bus_brackets, audit, rx_indices
                 continue
             tx_coverage[axis].add(stamp)
             if active and axis in (1, 2):
-                audit.require(codes[2] == 0 and codes[3] == 819, 'AB_native_PD_changed', dict(axis=axis, codes=codes))
+                audit.require(codes[2:4] == gain_codes, 'AB_native_PD_changed', dict(axis=axis, codes=codes, expected=gain_codes))
             if axis != 3:
                 continue
             while lookahead is not None and lookahead['time'] <= stamp + 1e-6:
@@ -141,4 +197,5 @@ def audit_wire(path, commands_path, plan, start, bus_brackets, audit, rx_indices
                 tx_coverage={a: c.report() for a, c in tx_coverage.items()},
                 rx_coverage={a: c.report() for a, c in rx_coverage.items()},
                 C_motion_frames=c_frames, C_source_matched_frames=matched_frames, steps=actual_steps,
+                native_position_reads=native.finish() if native else None,
                 note='Source publication, CAN send-return observation and feedback application are separate evidence channels.')

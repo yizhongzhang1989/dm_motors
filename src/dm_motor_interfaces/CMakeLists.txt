@@ -8,6 +8,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/MotorSetpoint.msg" "msg/RegisterDescriptor.msg"
   "msg/MotorFeedback.msg"
   "msg/MotorPositionObservation.msg"
+  "msg/MotorOutputPositionObservation.msg"
   "msg/MotorRequest.msg" "msg/MotorReply.msg"
   "msg/MotorConfiguration.msg"
   "msg/LeadFollowState.msg"

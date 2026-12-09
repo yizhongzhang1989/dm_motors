@@ -58,7 +58,7 @@ class LowSpeedSettings:
                 raise CalibrationError(f"Low-speed {field.name} must be finite and {requirement}")
         if self.position_kp > 100 or (self.position_kp > 0 and self.velocity_ki != 0):
             raise CalibrationError("Low-speed position Kp must be in 0..100 and requires velocity Ki=0 when enabled")
-        if (self.velocity_kd > 1 or self.control_window < 0.05 or
+        if (self.velocity_kd > 5 or self.control_window < 0.05 or
                 self.velocity_window < self.control_window or self.velocity_window < 0.4 or
                 self.settle_time < self.velocity_window or self.sample_time < self.velocity_window or
                 self.time_budget > 600 or self.max_gap > 0.08):
@@ -266,8 +266,8 @@ class LowSpeedSweep:
         if sample.time < self.epoch:
             self._fail("Low-speed feedback predates this experiment")
         if (abs(sample.velocity) >= self.limits.max_speed or abs(sample.torque) > self.limits.max_torque * 1.25 or
-                abs(sample.position - self.origin) >= self.limits.max_travel or sample.temperature >= self.limits.max_temperature):
-            self._fail("Low-speed observed motion/torque/temperature protection")
+                abs(sample.position - self.origin) >= self.limits.max_travel):
+            self._issue("Observed motion exceeded planned excitation range; samples retained")
         previous = self.latest
         if previous is not None:
             gap = sample.time - previous.time

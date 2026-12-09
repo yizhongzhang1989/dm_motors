@@ -22,11 +22,7 @@ from common.dashboard import check_endpoints, dashboard_arguments
 from dm_motor_lead_follow.dashboard import Dashboard, DashboardServer, ApiError, validate_settings
 
 
-SETTINGS = {
-    "swap_roles": False, "direction": 1, "kp": 8.0, "kd": 0.5,
-    "motion_limits_enabled": False, "target_speed": 0.5, "max_error": 0.5,
-    "max_travel": 2.0, "max_speed": 2.0, "max_torque": 3.0, "max_temperature": 55.0,
-}
+SETTINGS = {"swap_roles": False, "direction": 1, "kp": 8.0, "kd": .5}
 
 
 class Controller(Node):
@@ -76,7 +72,7 @@ class Controller(Node):
         state = LeadFollowState(
             phase=self.phase, leader=names[0], follower=names[1], direction=self.get_parameter("direction").value,
             stop_confirmed=self.phase == LeadFollowState.IDLE, operator_guarded=self.guarded,
-            motion_limits_enabled=self.get_parameter("motion_limits_enabled").value,
+            motion_limits_enabled=False,
             message="Following" if self.guarded else "Stopped")
         state.header.stamp = self.get_clock().now().to_msg()
         self.publisher.publish(state)
@@ -232,14 +228,17 @@ def test_sessions_configuration_start_and_stop(harness):
     assert not harness.request("/api/state")["has_owner"]
 
 
-def test_browser_heartbeat_expiry_requests_stop(harness):
+def test_browser_heartbeat_expiry_does_not_stop_controller(harness):
     harness.claim()
     harness.request("/api/start", {"settings": SETTINGS, "confirm_hardware": False})
-    harness.wait(lambda: LeadFollowControl.Request.HEARTBEAT in harness.controller.calls)
-    harness.wait(lambda: LeadFollowControl.Request.STOP in harness.controller.calls)
+    harness.wait(lambda: not harness.request("/api/state")["has_owner"])
     snapshot = harness.request("/api/state")
-    assert not snapshot["has_owner"]
-    assert any("heartbeat lost" in event["message"] for event in snapshot["events"])
+    assert snapshot["state"]["phase"] == LeadFollowState.FOLLOWING
+    assert LeadFollowControl.Request.STOP not in harness.controller.calls
+    assert LeadFollowControl.Request.HEARTBEAT not in harness.controller.calls
+    assert any("session expired" in event["message"] for event in snapshot["events"])
+    harness.request("/api/stop", {}, session="")
+    harness.wait(lambda: harness.request("/api/state")["state"]["stop_confirmed"])
 
 
 def test_cross_origin_and_invalid_configuration_never_start(harness):
@@ -329,3 +328,17 @@ def test_dedicated_port_collision_and_planned_overlap_are_rejected():
     with pytest.raises(ValueError, match="unique"):
         check_endpoints("127.0.0.1", [8081, 8081])
     assert check_endpoints("127.0.0.1", []) is None
+
+
+def test_active_browser_release_keeps_following_until_explicit_stop(harness):
+    harness.claim()
+    harness.request("/api/start", {"settings": SETTINGS, "confirm_hardware": False})
+    harness.wait(lambda: harness.request("/api/state")["state"]["phase"] == LeadFollowState.FOLLOWING,
+                 heartbeat=True)
+    harness.request("/api/release", {})
+    snapshot = harness.request("/api/state")
+    assert not snapshot["has_owner"]
+    assert snapshot["state"]["phase"] == LeadFollowState.FOLLOWING
+    assert LeadFollowControl.Request.STOP not in harness.controller.calls
+    harness.request("/api/stop", {}, session="")
+    harness.wait(lambda: harness.request("/api/state")["state"]["stop_confirmed"])

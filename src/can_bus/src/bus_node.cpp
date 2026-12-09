@@ -217,7 +217,7 @@ class BusNode final : public rclcpp::Node
   }
   void fail_bus(const std::exception & error)
   {
-    error_ = error.what(); ready_ = false; router_.shutdown();
+    error_ = error.what(); ready_ = false; router_.withdraw();
     RCLCPP_ERROR(get_logger(), "CAN bus stopped: %s", error.what());
     for (const auto & frame : router_.drain(can_bus::steady_seconds())) {
       try {transmit(frame);}
@@ -334,7 +334,8 @@ public:
             throw std::invalid_argument("missing or stale heartbeat timestamp");
           }
           router_.heartbeat(m->token, m->epoch, m->sequence,
-            m->quiet, m->fault, clock, m->sent_steady);
+            m->quiet, m->fault, clock, m->sent_steady,
+            m->neutral_frame_valid ? std::optional<can_bus::Frame>{decode(m->neutral_frame)} : std::nullopt);
           flush_transmit();
         }
         catch (...) {++router_.rejected;}

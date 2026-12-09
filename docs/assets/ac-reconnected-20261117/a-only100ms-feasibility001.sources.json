@@ -1,0 +1,28 @@
+{
+  "script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/root_review_aonly100ms.py",
+    "sha256": "0f760e3d31ed6d128f85b7c18cd6138a9334e47887c4668e7d7819e1dbf91742"
+  },
+  "results": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-a-only100ms-feasibility-results001/RESULTS.json",
+    "sha256": "9910fe9771eeb5f9ae286e0fd92267ad02e7cf9aa1221af2c0952c9a43e46a0d"
+  },
+  "traces": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-a-only100ms-feasibility-results001/J1-original-phase-1/trace.csv",
+      "sha256": "9df99f7133ccd6e8b18acc6dfd59f1a1d04cd64df1f4d4b5ca2fbad27811c534"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-a-only100ms-feasibility-results001/J1-zero-phase1/trace.csv",
+      "sha256": "907a49f2389ed6bc657a3c63859ee534952cb3a0ff55a1a0734763d061c3a925"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-a-only100ms-feasibility-results001/J4-zero-phase1/trace.csv",
+      "sha256": "db8cd0881c6b152b1114628cd76adbe03717431a4ed182ad82b947b8b4862186"
+    }
+  ],
+  "interpretation": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/ROOT-AONLY100MS-INTERPRETATION-001.json",
+    "sha256": "84a07a414bdc3065a1f12d159868dd5ccd07444ad063dd9ae542a85749039c67"
+  }
+}

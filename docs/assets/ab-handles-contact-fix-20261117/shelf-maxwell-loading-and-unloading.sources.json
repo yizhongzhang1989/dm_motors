@@ -1,0 +1,40 @@
+{
+  "scope": "Independent provenance for the copied fixed shelf-plus-Maxwell figure. Existing figure and source files are unchanged. Static copying and metadata only; no new numerical analysis.",
+  "figure": {
+    "source_path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/comparison003/loading-and-unloading.png",
+    "copied_path": "docs/assets/ab-handles-contact-fix-20261117/shelf-maxwell-loading-and-unloading.png",
+    "sha256": "d95b5d916a0a19a58a96b68b5123540d26b772611e137a70f94b95cf5233f6ff"
+  },
+  "plot_source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/root/compare_models_with_shelf.py",
+    "sha256": "046d464811594664802f0fef85f171187e81e2c8e46ba04233a952805e362f6e"
+  },
+  "selection": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/ROOT-SHELF-MAXWELL-SELECTION-001.json",
+    "sha256": "1702ce74009bd095a4b9c7ca3dbf8b091d2a814e41f06b10898756986dc13d76"
+  },
+  "comparison": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/comparison003/SUMMARY.json",
+    "sha256": "c7a31720a4238305f7bf16dd718ce81a54b21805cf7930638741681cbcc98bc8"
+  },
+  "criteria": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/ROOT-COMPARATIVE-CRITERIA-001.json",
+    "sha256": "8268db94d35428b68b06598a445dfc14340260f13c90746d04724539ea454655"
+  },
+  "plotted_traces": [
+    {
+      "label": "Original shelf",
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/baseline001/analysis002/selected-traces.npz",
+      "sha256": "6c364dfe042262824e6db5bea20151f1168db6c73b863ea13327aba57c82dd73"
+    },
+    {
+      "label": "Original shelf plus Maxwell60 T20ms",
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/shelf-maxwell001/analysis001/selected-traces.npz",
+      "sha256": "1f668f15270a8710031727d8d78b3ae8dda5ba58953cfce4f47ef42f519f887f"
+    }
+  ],
+  "plotted_cases": ["J1-wall1-F3", "J1-wall2-F3"],
+  "plotted_quantity": "1000*(q_truth1-q_truth2), model physical A-B error in mrad",
+  "plotted_windows_s": [[2, 3], [3, 4.5]],
+  "limitations": "Retained-grip synthetic environment and hand parameters are assumptions. No fitted replay, measured contact-force reconstruction, global stability proof, or hardware qualification. J4 results are in the comparison summary, not in this figure."
+}

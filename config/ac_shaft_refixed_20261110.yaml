@@ -1,0 +1,131 @@
+schema_version: 1
+measured_on: '2026-11-10'
+apparatus: A/id1 and C/id3 opposite-direction coaxial connection after user refixed
+  coupling; B disabled during static identification.
+model: torque = stiffness * sign(qA+qC-offset) * max(abs(qA+qC-offset)-half_gap,0)
+parameters:
+  stiffness: 165.52459908484067
+  half_gap: 0.010704476340886311
+coordinate_fit_offset: -2.5812158218509147
+units:
+  stiffness: Nm/rad
+  half_gap: rad
+  coordinate_fit_offset: rad
+  torque_error: Nm
+method: Refixed AC effective quasistatic model on motor-reported torque scale. Two
+  C-held training loops up to+/-1 and+/-3Nm; two A-held reversed/different-level validation
+  loops up to+/-0.9 and+/-2.5Nm. First plateau excluded from each metric. Gap-spring
+  representation retained from baseline, no trajectory-based fitting. No external
+  torque calibration; direction/load history remains visible; damping not identified.
+training_domain:
+  command_torque_Nm:
+  - -3.0
+  - 3.0
+  held_axis: 3
+  held_kp: 150.0
+  held_kd: 0.8
+  step_duration_s: 0.8
+validation_domain:
+  command_torque_Nm:
+  - -2.5
+  - 2.5
+  held_axis: 1
+  held_kp: 150.0
+  held_kd: 0.8
+  step_duration_s: 0.9
+metrics:
+  parameters:
+  - 165.52459908484067
+  - -2.5812158218509147
+  - 0.010704476340886311
+  train_rmse: 0.3398199317380318
+  validation_rmse: 0.37910763927960145
+  validation_max_error: 0.9427119684053873
+linear_comparison:
+  parameters:
+  - 63.99333881366202
+  - -2.581265347927628
+  train_rmse: 0.5427666084381711
+  validation_rmse: 0.5087286375345701
+  validation_max_error: 1.1189254472826304
+low_load_fit:
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/shaft-refixed-stage17-analysis.json
+  sha256: 1b108fe22766a3c84f4706d1df7507d9e65b0775be136e6a4acb7ad69ef35545
+expanded_load_fit:
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/shaft-refixed-domain-stage17-analysis.json
+  sha256: 9175a482256cdfdf0023f91f1ba0546cd4a591d9dc2d1f4a12d0d4134773ed5e
+plot:
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/shaft-refixed-stage17.png
+  sha256: e65688f197ad6d5a4f40f6d5ad13e7c922f5688dcefc51807f7cfb7cf74469ac
+user_setup_and_disabled_preflight:
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/repaired-coupling-stage17-preflight.json
+  sha256: 208818a52aa021e80f10653273019d43709b5cef56bdfd1a3e872f9c30b913eb
+runs:
+- name: shaft-c-hold-refixed-stage17
+  role: train
+  held_axis: 3
+  peak_velocity:
+    '1': 0.9157509157509125
+    '3': 0.30525030525030417
+  raw_directory: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/shaft-c-hold-refixed-stage17
+  source_files:
+    plan.csv: e0bbfbcab34339586895034f1350f2ff1694951c4c1a0208028960ed5b1b8f13
+    observations.jsonl: d166708f6d6132c0d0bfffc53c6d55fd5e722382c0a99623a3e2de1ae94f484b
+    feedback.jsonl: a4d31eec419ce4fc8797dee7de13f2ee9e2d7681f4d613cfcd6b3b57beb21d55
+    result.json: 24b50705b4ec507ab53524c5772fbef226d58533f9d454f0fd565b34e96f33b6
+- name: shaft-c-hold-refixed-high-stage17
+  role: train
+  held_axis: 3
+  peak_velocity:
+    '1': 1.5750915750915766
+    '3': 0.7203907203907178
+  raw_directory: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/shaft-c-hold-refixed-high-stage17
+  source_files:
+    plan.csv: 5068657ee2bc7e046714024a338043f4aeb5ba55bcd7ddf5846fd17cf2d333e2
+    observations.jsonl: 3609cd2c2f72d42b7c4965f4b064607f82d4a7df93c2d4bf82b9a3c3b774c6f9
+    feedback.jsonl: 3ecce4a454b46743db0f05d275957dfad880c5f8bb72eff9437f995313ee9fcd
+    result.json: dd3b234d86491dde2014b8546a608b68a9141dda854f22cc8dafd9b1e7db0ea9
+- name: shaft-a-hold-refixed-validation-stage17
+  role: validation
+  held_axis: 1
+  peak_velocity:
+    '1': 0.3296703296703285
+    '3': 0.7203907203907178
+  raw_directory: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/shaft-a-hold-refixed-validation-stage17
+  source_files:
+    plan.csv: 43c4dbcb884645fb625970469440f2b7c9d0905e7debf95409d4daad6afb2c6d
+    observations.jsonl: 6b9832df7d8b227dbae8d7557e9b3414a84bdc873f297f2780e60dd99bc7505e
+    feedback.jsonl: d137f7a591d4070386487e7241f660065e58948ed154eacb44ff7776f8cb1585
+    result.json: 75c7287b36ef2e806de55e932a226da7ac6bbece985f4112633a10feea43e371
+- name: shaft-a-hold-refixed-high-validation-stage17
+  role: validation
+  held_axis: 1
+  peak_velocity:
+    '1': 0.9890109890109855
+    '3': 1.1843711843711873
+  raw_directory: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/shaft-a-hold-refixed-high-validation-stage17
+  source_files:
+    plan.csv: b0381a86bc74755793c624d3d015fa4db93d85a26cef6d2397c33246bb4242aa
+    observations.jsonl: 710598d4d0aea9f518617a69230ccc6093cffd22fa9c4aeb8a914182a7ff67f4
+    feedback.jsonl: 556a69d627bbdd87aab2f260bcb17c26094a15a1146265870133651fc12e0f8e
+    result.json: 93d7890e047ba280a177b8cc0941e4d0f66e45b86ec2aed7f537e9768671b404
+limitations:
+- Equivalent quasistatic model on reported torque scale; no external torque-sensor
+  calibration.
+- Load-history hysteresis remains; dynamic damping is not identified and retains the0.02
+  prior.
+- High-load fit differs from low-only stiffness183.17; total gap remainsabout0.0214rad.
+- Original unstable-loose connection results are separate history; no physical hard-contact
+  qualification.
+- An exploratory parallel memory fit exists separately and is not promoted by this
+  static evidence alone.
+hysteresis_exploration:
+  promoted: false
+  analysis:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/shaft-refixed-hysteresis-stage17.json
+    sha256: caeb3901aa1647875f90bc35c47d046a6fa138699964295e4bdcf7d128f59a9e
+  independent_dynamic_comparison:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/memory-comparison-stage17.json
+    sha256: 04125987cfee029d716ff27a0359a70f17982393d2a2d2a501c8c706a33ba052
+  reason: Static validation improved, but dynamic C velocity RMSE worsened by about16-26%;
+    no consistent held-out dynamic improvement.

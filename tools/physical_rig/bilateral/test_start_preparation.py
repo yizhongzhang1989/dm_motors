@@ -167,9 +167,12 @@ def test_actual_runner_submit_rechecks_deadline_after_preparation(slow_stage):
             now[0] = 2.
         return object()
     namespace = dict(operator=SimpleNamespace(service_is_ready=ready, call_async=calls.append),
-                     time=SimpleNamespace(monotonic=lambda: now[0]), request=request,
+                     time=SimpleNamespace(monotonic=lambda: now[0]), request=request, monitor=None,
                      BilateralControl=SimpleNamespace(Request=SimpleNamespace(START=1)))
-    exec(compile(ast.Module(body=[function], type_ignores=[]), 'actual_runner_submit', 'exec'), namespace)
+    factory = ast.parse('def factory():\n    bilateral_requested = False\n    return submit_prepared_start\n').body[0]
+    factory.body.insert(1, function)
+    module = ast.fix_missing_locations(ast.Module(body=[factory], type_ignores=[]))
+    exec(compile(module, 'actual_runner_submit', 'exec'), namespace)
     with pytest.raises(TimeoutError):
-        namespace['submit_prepared_start'](2.)
+        namespace['factory']()(2.)
     assert not calls

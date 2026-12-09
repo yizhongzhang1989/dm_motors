@@ -1,0 +1,11 @@
+--- a/plan_stream.cpp
++++ b/plan_stream.cpp
+@@ -306,7 +306,7 @@
+     feedback_delivery=mono();
+   };
+   const auto feedback_sub=node->create_subscription<Feedback>(config.topic_prefix+"/motor_3/feedback",
+-    rclcpp::QoS(8).best_effort(),accept_feedback);
++    rclcpp::QoS(8).reliable().durability_volatile(),accept_feedback);
+   const auto drain_guard_feedback=[&] {
+     // The main executor may have finished before a newer sample arrived.
+     // Visit the actual C queue immediately before the unchanged guard. This

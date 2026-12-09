@@ -5,6 +5,41 @@ and `FrictionCompensator`. The existing benchmark's `controller.hpp` remains the
 controller boundary. Generated ROS message headers are required by the shared
 compensator header at compile time; the executable links no ROS runtime library.
 
+The production fixture accepts `spring_high_frequency_ratio` (default 1) and
+`spring_transition_time` (default 0.04 s) in its case JSON. Enabling shaping requires
+`position_feedback_mode="synchronized"` and bilateral differential torque control.
+`scan_stiffness.py` carries these values from its controller configuration; the
+current physical profile uses 0.375/0.04 s, so its scan is frequency-shaped.
+Use a fixture built from current sources and retain its binary/source identity.
+The legacy `compare_identified.py` rejects shaped acquisitions rather than silently
+replaying them without the filter. The 340 research cases, nine production parity
+cases and one profile integration regression are documented in the
+[K200 report](../../../../docs/shaped-stiffness-200-20261110.md).
+
+For a stiffness/damping matrix with driven sweeps, a C-axis torque pulse followed by free
+release and an assumed hard wall at B, use the same CMake-built fixture:
+
+```bash
+python3 src/dm_motor_bilateral_control/test/three_motor_rig/scan_stiffness.py \
+  --binary /absolute/build/dm_motor_bilateral_control/three_motor_fixture \
+  --output /absolute/empty/directory
+```
+
+The scanner reads `measured_motor_models.yaml` and the assistance settings from
+`bilateral_physical_rig.yaml`; its separate simulation compensation registry is
+recorded explicitly. `--stiffness`, `--damping`, and `--fraction` accept lists.
+`--scenarios trajectory release wall` selects the scenarios (all three by default).
+`--ac-dynamics config/ac_motor_dynamics_20261109.yaml` explicitly applies the
+measured A/C preloaded linearization for sensitivity analysis. Its zero-gap
+approximation describes an engaged operating point; unloaded motion and reversals
+are extrapolations. The default retains the shared quasistatic backlash model.
+Driven sweeps use common-time position alignment; pulse release and wall response
+alone do not establish stability with an active C position servo.
+It retains every trace, case, input hash and CAN timing audit. Residual motion and
+static apparent stiffness are measurements, not automatic hardware qualification.
+See [the November 9 scan](../../../../config/bilateral_stiffness_scan_20261109.yaml)
+and [model limitations](../../../../docs/measured-simulation-model.md).
+
 Run from the repository root:
 
 ```bash
@@ -63,16 +98,18 @@ There are three independent `VirtualMotor` objects. A/id1 and B/id2 use their ow
 profile parameters. `--models PATH` supplies a complete `motor_1`, `motor_2`, and
 optional `motor_3` JSON snapshot. **Without `motor_3`, C/id3 copies A's model as an
 assumption**. Explicit C parameters can likewise be an allocation assumption;
-their presence does not establish independent identification. All states advance in 31.25 us
-steps. At each step the fixture snapshots A and C, computes both coupling torques,
+their presence does not establish independent identification. The default 32000-Hz build advances states in 31.25 us
+steps; the explicit 64000-Hz research build uses 15.625 us. At each step the fixture snapshots A and C, computes both coupling torques,
 sets all external torques, and only then advances all three motors. It never
 recomputes the force after advancing just one axis.
 
 The link is a passive effective compliant path with optional backlash:
 `delta = q1 + q3 - offset`, `tau1 = tau3 = -K*extension - D*(v1+v3)` outside
 the gap. The torque signs are equal because the two native encoders have opposite
-directions. Defaults are K40 Nm/rad, D.02 Nm s/rad, zero gap. These are scenario
-parameters, **not identified shaft rigidity**. The preexisting `test_coupling.cpp`
+directions. The shared model supplies the measured quasistatic K157 Nm/rad and
+0.00950 rad half-gap; D.02 Nm s/rad remains a prior. Historical models without a
+coupling block retain the K40/D.02/zero-gap fallback. These are effective path
+parameters, **not independently calibrated shaft rigidity**. The preexisting `test_coupling.cpp`
 checks the passive link law. Change the scenario with `--shaft-stiffness`,
 `--shaft-damping`, and `--shaft-half-gap`.
 
@@ -97,7 +134,16 @@ The controller and per-axis command transmissions are 500 Hz with held targets.
 Commands take 1 ms to reach a motor; its raw MIT reply is encoded at device
 receipt and takes 1 ms to reach the controller. B's transmission/sampling phase
 is offset by 1 ms. Direct CASE files can vary `command_delay`, `feedback_delay`
-and `b_phase` on the 31.25 us grid; delays must be positive and B phase <2 ms.
+and `b_phase` on the selected physics grid (31.25 us by default); delays must be positive and B phase <2 ms.
+Optional `application_feedback_delay` (default0, up to20 ms on that same grid)
+delays application delivery after transport receipt. It preserves the original
+wire receive timestamp, payload and Bus count, so controller-visible sample age
+increases. It is separate from CAN transport latency and native sensing dynamics;
+changing it is a timing sensitivity case, not an identified hardware parameter.
+`application_feedback_delay_a`, `_b`, and `_c` may independently override that
+shared default. They use the same grid and bounds. These fields allow measured
+per-axis callback medians to be compared without changing CAN timestamps or
+claiming that a constant delay reproduces the observed scheduling distribution.
 The plant's own velocity and torque reporting dynamics are
 preserved. Only decoded feedback populates `latest`; only that feedback and
 startup feedback origins enter `bench_control::compute`. Physics truth is used
@@ -118,7 +164,7 @@ stages. `plant_frictionN` is the physical signed friction torque.
 The trace also records reference, link extension/energy/dissipation/torque,
 filtered speeds, A/B relative error, and clipping. The event file records raw
 command/reply hex and all source/controller/send/sample/delivery integer ticks.
-Multiply ticks by 1/32000 seconds.
+Multiply ticks by 1/PHYSICS_HZ seconds (1/32000 in the default build).
 
 `RESULTS.json` reports both steady cruise windows, peak physical speed/torque,
 final state, and basic physical invariants. These runs are model predictions.
@@ -153,6 +199,14 @@ position-derived velocity and detrended ripple. No fitted time shift is used.
 The optional direct CASE `scenario` values are:
 
 - `trajectory`: the original C P20/D.6 trajectory and A/C link.
+- `c_neutral_release`: .3 s baseline, cosine acceleration, then a constant-speed
+  preparation (`release_plateau`, default .6 s, range .6–5 s). At
+  `.3 + max(.25,speed/15) + release_plateau`, C begins sending zero position,
+  velocity, P, D and feedforward fields. C stays enabled and mechanically attached;
+  A/B remain under bilateral control. Duration must include at least another5.05 s
+  for the complete5 s observation after command delivery. This matches the physical
+  rig's release mechanism; its decoded MIT zero-torque bias is retained. The centered
+  initial angles remain a model assumption, and simulated agreement is not hardware qualification.
 - `touch`: zero C P/D/feedforward, a finite external C torque pulse, then release
   while A/C remain coupled.
 - `touch_pair`: C disconnected throughout; a finite external A pulse and then
@@ -173,35 +227,35 @@ simulated register32 while disabled; **VirtualMotor stores that register without
 changing dynamics**. A separate MODELS C `velocity_time_constant` override is
 therefore an explicit model assumption, not identified firmware behavior.
 
-`position_feedback_mode=common_time` is a position-only diagnostic against the
-default `latest`: interpolate delivered decoded position histories at the older
-latest receive timestamp, with no extrapolation or physical truth. Raw velocity,
-velocity filtering, torque and friction remain on their latest feedback path.
-`control_positionN` and `control_position_timeN` expose the exact positions used.
-This diagnostic alone is not a production synchronization implementation.
+`position_feedback_mode=common_time` is a historical alias for `synchronized`.
+Both use production history selection without extrapolation or physical truth.
+Raw velocity, velocity filtering, torque and friction retain their latest feedback
+path. `control_positionN` and `control_position_timeN` expose the exact positions used.
 
 `feedback_pause_axis` (0 disables,1/2 selects A/B), `feedback_pause_start`, and
 `feedback_pause_duration` can delay one application subscription while preserving
 every physical sample, encoded frame and original transport receive timestamp.
 Other axes continue normally. Delayed frames drain in timestamp order when the
-pause ends. Event `feedback_delivery_tick` remains transport arrival;
+pause ends. With a constant application delay, the pause acts on the already
+delayed application-ready time. Event `feedback_delivery_tick` remains transport arrival;
 `application_delivery_tick` and trace `application_delivery_timeN` separately
 record consumption by the controller. This finite schedule is a sensitivity
 case, not a replay of real host scheduling.
 
 `position_feedback_mode=synchronized` consumes the production
-`FeedbackPairs::common_time_positions(now,.020,.005)` result in
+`FeedbackPairs::common_time_positions(now,.020,.008)` result in
 `symmetric_targets`' optional spring-position input. It preserves the latest
 velocity/damping path. Missing or stale brackets abort the offline run as
-STOP-required; there is no latest-position fallback. CASE
+neutral-output-required; there is no latest-position fallback. CASE
 `synchronization_max_age` and `synchronization_max_bracket_gap` expose those bounds.
-The fixture's default bracket limit is 5 ms; the later 8 ms cases set `.008`
-explicitly and retain the same 20 ms age limit.
+The fixture's default bracket limit is 8 ms, matching the production 500 Hz
+controller, with a separate 20 ms age limit.
 
 CASE `extra_viscous_1`, `extra_viscous_2`, and `extra_viscous_velocity_limit`
-default to0 and call the actual production compensator's explicit additional
-viscous term. Its calibrated domain remains unchanged; cap, filter, reversal
-reset and slew are shared.
+default to0 and use the actual production compensator's explicit additional
+viscous term. A zero friction_fraction skips the entire compensator call, including
+this extra term, matching the deployed S19 branch. Its calibrated domain remains
+unchanged; cap, filter, reversal reset and slew are shared.
 
 Feedback positions now use the **production Bus absolute-position path**.
 `feedback_runtime.hpp` provides an in-memory Transport only: startup Bus queries,
@@ -209,7 +263,8 @@ including register80 anchoring and enable, go to the same three VirtualMotors
 while their physical clock remains0. During motion the Bus receives each original
 MIT frame at its transport receive timestamp and applies its real rollover/gap
 validation. No Bus-generated motion commands are allowed after startup. The
-fixture's existing delayed wire-command path still drives all three plants.
+fixture's existing delayed wire-command path drives all three plants in the
+historical scenes; the AB contact scene below leaves C disabled.
 
 The Bus snapshot enters a separate application-delivery queue. Pausing an
 application subscriber therefore does not pause driver unwrapping or rewrite
@@ -275,9 +330,78 @@ control phase lets a B collection flush coincide with a control tick whose
 latest A sample falls inside B's wide gap. Before the first valid synchronized
 bracket, A/B retain neutral MIT targets for at most20 ms, matching the production
 startup wait. After activation, any missing valid common-time evidence still
-aborts as STOP-required. `.control.csv` records each active helper result and
+aborts as neutral-output-required. `.control.csv` records each active helper result and
 the rejection that ends a case. No interruption during active control is treated
 as a new startup period.
 
 A receive timestamp can be substantially newer than its payload's sample.
 The traces record both ages without correcting that uncertainty from physical truth.
+
+CASE `shaft_initial_delta` sets the starting value of `qA + qC - offset` without
+changing encoder coordinates. The default0 retains the relaxed clearance center.
+Use a measured initial relative angle when validating a run that began near one
+side of a backlash gap; a reversal can then traverse almost twice the half-gap.
+This is scenario initial state, separate from the fitted shaft coefficients.
+
+`run_fixture.py` and `scan_stiffness.py` accept an optional
+`--friction-condition config/rig_friction_condition_20261109.yaml`. This applies
+the independently validated operating-condition sliding friction to a copy of
+the measured model. It does not change control compensation or the shared model
+file. B friction and aggregate A/C friction are measured; the individual A/C
+split remains explicitly assumed. Replaced evidence is archived, and the
+condition path and hash are recorded in the output manifest. This is not a
+temperature interpolation model. See the [model report](../../../../docs/measured-simulation-model.md).
+
+
+## AB handle contact and reduced-effort research scene
+
+`scenario="ab_contact_release"` is an offline research scene. All initial positions/velocities are zero, A/C are mechanically disconnected for the whole run, and C is not configured in the feedback Bus, enabled, or sent MIT targets. There is no prescribed A/B position trajectory. `wall_axis` is 0, 1 or 2; positive hand_sign chooses the selected wall's upper limit zero, negative sign its lower limit zero. The original unilateral contact model remains responsible for force and penetration. Do not substitute the LuGre model, which does not support this contact configuration.
+
+The hand has an assumed raised-cosine drive: start, rise, hold, then decrease over hand_fall to hand_remaining_fraction of its peak. `keep_grip=true` retains passive hand_damping after effort reduction; this models a still-held handle rather than claiming the operator let go. Hand force, grip damping, effective inertia and wall compliance are not identified by agreement with a trace. `hand_axis` is 1/2, sign is +/-1, peak drive is finite in (0,8] Nm, remaining fraction is [0,1], and damping is nonnegative. The wall stays after drive reduction.
+
+From the repository root, an example case matching the selected J1/wall-A/3-Nm baseline configuration is:
+
+```bash
+contact_out=$(mktemp -d /tmp/dm-ab-contact.XXXXXX)
+cat > "$contact_out/case.json" <<'JSON'
+{
+  "scenario": "ab_contact_release", "contact_spring_variant": "legacy",
+  "speed": 0.3, "duration": 10.0, "trace_rate": 2000,
+  "position_feedback_mode": "synchronized",
+  "control_mode": "differential_torque", "coupling_mode": "bilateral",
+  "stiffness": 500.0, "coupling_damping": 0.65, "local_damping": 0.005,
+  "spring_high_frequency_ratio": 0.025, "spring_transition_time": 0.5,
+  "common_velocity_high_frequency_ratio": 1.0,
+  "friction_fraction": 0.0, "friction_torque_limit": 0.4,
+  "extra_viscous_1": 0.0, "extra_viscous_2": 0.0,
+  "calibration_file": "config/bilateral_optimized_parameters_20261104.yaml",
+  "calibration_namespace": "bilateral_optimized_simulation",
+  "wall_axis": 1, "hand_axis": 2, "hand_sign": -1,
+  "hand_amplitude": 3.0, "hand_start": 0.5, "hand_rise": 0.5,
+  "hand_release": 3.0, "hand_fall": 0.02,
+  "keep_grip": true, "hand_damping": 0.15, "hand_remaining_fraction": 0.0,
+  "wall_stiffness": 20000.0, "wall_damping": 2.0
+}
+JSON
+timeout 90 build/dm_motor_bilateral_control/three_motor_fixture \
+  config/measured_motor_models.yaml "$contact_out/case.json" "$contact_out/trace.csv" \
+  > "$contact_out/stdout.log" 2> "$contact_out/stderr.log"
+```
+
+The case's calibration path is relative to the repository working directory. Use a fresh output directory and retain the case, model/config hashes, actual build identity, return code, logs, trace and `.events.csv`, `.rx.csv`, `.control.csv` files, including prefixes when the run rejects. The binary itself accepts an output filename and does not provide exclusive-directory or timeout management. For the selected 64-kHz comparison use the separately built `three_motor_fixture_64k`, a new output directory and the same case/model. Event integer ticks must be converted with that binary's PHYSICS_HZ, not unconditionally divided by 32000.
+
+The default `contact_spring_variant="legacy"` retains the original shaped spring. The optional `unload_tracking`, `unload_guard`, and `energy_limited_stiffness` selectors are research comparisons valid only in this scene. They do not update a physical controller profile. The energy candidate starts with a declared finite virtual budget and can reject a real deficit; it is not a proven physical passivity layer. A pure-check pass or a complete model trace is not a deployment approval.
+
+The trace preserves all original protocol, native-estimate and clipping fields and appends hand/contact, shaped-state and physical-energy/work diagnostics. Candidate traces additionally separate the common-coordinate virtual ledger, the delayed per-axis nominal spring hold work, the decoded applied FF work, and physical motor work. The candidate never reads hand/release/physical-truth signals. A complete run with native torque estimates above 10 Nm remains flagged and is not a torque-limit PASS. The offline |q|<=12 rad, |v|<=26 rad/s termination envelope is not a hardware safety limit.
+
+
+`unload_guard` uses a fixed half-state/zero-crossing event rule. Its event count
+counts proposed updates, not physical applications; force jumps are pre-codec
+nominal diagnostics. None of these research selectors is enabled in the live ROS
+node. The contact research [report](../../../../docs/ab-handles-contact-release-fix-20261117.md)
+records their measured simulation outcomes and limits.
+
+Build the optional 64-kHz fixture and bounded candidate checks with
+`-DBUILD_TESTING=ON -DDM_BUILD_CONTACT_RESEARCH_CHECKS=ON`. The default fixture
+remains 32 kHz. `test_contact_spring_response` checks state, commit and rejection
+invariants; it does not certify motor passivity or K500 performance.

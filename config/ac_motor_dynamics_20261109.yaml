@@ -1,0 +1,254 @@
+schema_version: 1
+date: '2026-11-09'
+status: measured_effective_preloaded_response
+scope: A/C opposite-direction mechanical connection, each axis at 1.2 Nm preload,
+  native Kp=Kd=0. B disabled.
+fit_parameters:
+  inertia_a: 0.00321590732034782
+  inertia_c: 0.0029449522510387725
+  stiffness: 467.67647379149156
+  damping: 0.8239557108551756
+  torque_tau_a: 0.0021096443438962955
+  torque_tau_c: 0.0024039328376061855
+  delay_a: 9.809994405440236e-05
+  delay_c: 0.00015006101389476403
+fit_window_seconds:
+- 3.0
+- 9.0
+training_frequencies_hz:
+- 6
+- 11
+- 19
+- 29
+- 43
+validation_frequencies_hz:
+- 8
+- 14
+- 23
+- 35
+- 47
+simulation_overrides:
+  motors:
+    motor_1:
+      inertia: 0.00321590732034782
+      torque_time_constant: 0.0021096443438962955
+    motor_3:
+      inertia: 0.0029449522510387725
+      torque_time_constant: 0.0024039328376061855
+  couplings:
+    ac:
+      stiffness: 467.67647379149156
+      damping: 0.8239557108551756
+      half_gap: 0.0
+limitations:
+- Conditional on nominal MIT torque scale and earlier sliding-friction fit; no independent
+  torque sensor.
+- Small-signal stiffness around a preload differs from the quasistatic backlash model.
+  Do not replace the global shaft model with these values or infer unloaded contact
+  stiffness.
+- Full nonlinear trajectory and reversal hysteresis are not validated by excited-frequency
+  response errors.
+- A/C native internal velocity delay and feedback dynamics remain priors. Kp=Kd=0
+  tests do not identify their servo-loop response.
+- Reported wire-to-observation pure delays are effective values; a half-input/half-observation
+  split is an assumption used for replay, not an identified transport model.
+- No physical B hard-stop contact was tested.
+fit_quality:
+  train_relative_residual_rms: 0.07188993793435233
+  validation_relative_residual_rms: 0.09309552329089534
+  jacobian_condition: 127369.64969818994
+production_replay:
+  scope: Production JointPhysics and passive Coupling, driven by decoded actual CAN
+    torque. Pure delay split equally before/after plant is an assumption. Validation
+    uses excited-frequency complex position response, not full trajectory RMSE. The
+    fitted constant shaft applies only to this preloaded small-signal experiment.
+  binary_sha256: 8205721d8596bd63d7505583efb0a90c5000e036d62089710f8f709babe60fc8
+  source_sha256:
+    /home/robot/.ros/dm_motor_optimization/20261109-resume/ac_replay.cpp: d66455b915ac1464af0b22c6f09973e509f7f8ac87da9d4918d35efe3f9ba1da
+    /home/robot/Documents/dm_motors/src/dm_motor_control/src/simulation/physics.cpp: 6ec2a1fb94f1109491a8ce6ed4f1dff02479bfc0fd2cdbfbdc910d8e215d359e
+    /home/robot/Documents/dm_motors/src/dm_motor_control/include/dm_motor_control/simulation/physics.hpp: 3f4ff8a336957f7caca2e964eee48582a831cd71d911421284c78c61d9653ecb
+    /home/robot/Documents/dm_motors/src/dm_motor_bilateral_control/test/three_motor_rig/coupling.hpp: ac062117f726ca1e5127f73e0fd7987f8311c489ddd0a08efa5e6cbdda4dfcf3
+    /home/robot/.ros/dm_motor_optimization/20261109-resume/replay_ac_dynamics.py: 52303de939473cf4648c3e1347c4441d68eba402aaedcf485e81d6521398966f
+  runs:
+    AC-dynamic-axis1:
+      prior:
+        '1':
+          complex_position_relative_rms: 2.681361020654765
+        '3':
+          complex_position_relative_rms: 1.796678008060209
+      motor_dynamics:
+        '1':
+          complex_position_relative_rms: 1.0307973156314485
+        '3':
+          complex_position_relative_rms: 0.7602583971682966
+      preloaded_linearization:
+        '1':
+          complex_position_relative_rms: 0.06063000800253673
+        '3':
+          complex_position_relative_rms: 0.07495314080367702
+    AC-dynamic-axis3:
+      prior:
+        '1':
+          complex_position_relative_rms: 1.7081448877998708
+        '3':
+          complex_position_relative_rms: 2.462665812735453
+      motor_dynamics:
+        '1':
+          complex_position_relative_rms: 0.7078996681122509
+        '3':
+          complex_position_relative_rms: 1.1146844164995262
+      preloaded_linearization:
+        '1':
+          complex_position_relative_rms: 0.10978589705435651
+        '3':
+          complex_position_relative_rms: 0.1318325181853243
+    AC-dynamic-axis1-validation:
+      prior:
+        '1':
+          complex_position_relative_rms: 2.4548500345450943
+        '3':
+          complex_position_relative_rms: 1.815746062733096
+      motor_dynamics:
+        '1':
+          complex_position_relative_rms: 2.1128397969120454
+        '3':
+          complex_position_relative_rms: 1.6152920682057723
+      preloaded_linearization:
+        '1':
+          complex_position_relative_rms: 0.11266455019596291
+        '3':
+          complex_position_relative_rms: 0.1264930498861189
+    AC-dynamic-axis3-validation:
+      prior:
+        '1':
+          complex_position_relative_rms: 1.8916343540044775
+        '3':
+          complex_position_relative_rms: 3.4660523052693786
+      motor_dynamics:
+        '1':
+          complex_position_relative_rms: 1.6453891124228999
+        '3':
+          complex_position_relative_rms: 3.293300288393874
+      preloaded_linearization:
+        '1':
+          complex_position_relative_rms: 0.10820571955520725
+        '3':
+          complex_position_relative_rms: 0.11136428507504079
+raw_runs:
+- name: AC-dynamic-axis1
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/AC-dynamic-axis1
+  role: training
+  driven_axis: 1
+  stop_confirmed: true
+  recording_qualified: true
+  recording_issues: []
+  diagnostics:
+    '1':
+      residual: 0.004427675945826275
+      vres: 0.07670560309224712
+      tres: 0.02887587649307071
+      q_range: 0.2540627145799945
+      peak_speed: 2.771672771672769
+    '3':
+      residual: 0.0044192748398213366
+      vres: 0.06326910060045766
+      tres: 0.010923831642515588
+      q_range: 0.25558861676966416
+      peak_speed: 2.7960927960927933
+  files:
+    result.json: d5ce84b1c626944cd35c9cfa94bb6b122acea5b7dd54a3398bc4daa582061b13
+    feedback.jsonl: 90a578cb2b4c31b0113327e74ea2a964cbf010af3c132448a348f3fb909f846c
+    observations.jsonl: 780278ee65abe15536d911e1d1b53e907b6e5e4eaa026714a7785122d72f73aa
+    wire.jsonl: 2996e064827b742690d9a530f2389225968b7a8c7adacec5a7a023ffe3a4a59c
+    plan.csv: a3420c5b54240f1480b1b35f1805db0bf8e997aadea03bed274c79dc138f8078
+- name: AC-dynamic-axis3
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/AC-dynamic-axis3
+  role: training
+  driven_axis: 3
+  stop_confirmed: true
+  recording_qualified: true
+  recording_issues: []
+  diagnostics:
+    '1':
+      residual: 0.004245928858497586
+      vres: 0.08772008954998736
+      tres: 0.01958387448783838
+      q_range: 1.4271000228885349
+      peak_speed: 2.625152625152623
+    '3':
+      residual: 0.004219571515505736
+      vres: 0.07258710890738035
+      tres: 0.026067782412512463
+      q_range: 1.4255741206988581
+      peak_speed: 2.55189255189255
+  files:
+    result.json: 51bafdecde6c288969050ca74733dc221ea5f3f2f98fc2c5ddaa45ea1e651f21
+    feedback.jsonl: ca707029bb4496b9eaf93fccfbc1bfc4cbdca663dfbf3441c9e3c0dd160b5dca
+    observations.jsonl: f742e94e45450d4919f9e1907dc4f48ba7c684b323a18c08d0cccef5af22f598
+    wire.jsonl: 6d651a570899079cd1100a8282444c1ac6987473d80f2644d50f37e5e1fd252c
+    plan.csv: ed4f972898d03fd3428c67faf0e549d61cc95af9730433f609ac45a079d145e6
+- name: AC-dynamic-axis1-validation
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/AC-dynamic-axis1-validation
+  role: independent_validation
+  driven_axis: 1
+  stop_confirmed: true
+  recording_qualified: true
+  recording_issues: []
+  diagnostics:
+    '1':
+      residual: 0.0030598499273738326
+      vres: 0.07312148684610763
+      tres: 0.026034268013472858
+      q_range: 0.20523384451056614
+      peak_speed: 2.1611721611721606
+    '3':
+      residual: 0.0030741483833576825
+      vres: 0.06521434590683732
+      tres: 0.01137927007787058
+      q_range: 0.20599679560540096
+      peak_speed: 2.112332112332112
+  files:
+    result.json: 85a971c8492cd45776c2c7b11a3c683e1d4421c8b23c0c039a9f2894fd1fccd8
+    feedback.jsonl: 50f17a9f33f9c657c224e198edfb03899ad9a2b916ad4246afdae573e9085f34
+    observations.jsonl: 3300b4abfae6ba8d692a3be1d5bc3728826e39816e2832eaadc95f558f33c3b1
+    wire.jsonl: 58776bd5099673e4322f6683bf9b0f73fb6049e807dbec2b3ab8b07c57427555
+    plan.csv: 7335a7b5d19075bb689ce125909018783bc3b9a82113fb62137d4f238538f0f5
+- name: AC-dynamic-axis3-validation
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/AC-dynamic-axis3-validation
+  role: independent_validation
+  driven_axis: 3
+  stop_confirmed: true
+  recording_qualified: true
+  recording_issues: []
+  diagnostics:
+    '1':
+      residual: 0.003321614738306036
+      vres: 0.07634812985313386
+      tres: 0.018963685683461545
+      q_range: 0.6916151674677664
+      peak_speed: 2.2100122100122093
+    '3':
+      residual: 0.0033591343005172263
+      vres: 0.06618936597405203
+      tres: 0.023150175872680742
+      q_range: 0.6904707408255106
+      peak_speed: 2.039072039072039
+  files:
+    result.json: 626172c0ccd24a8a175432f2efe661eb8ae0103df8608d02043f37f3a835bb9c
+    feedback.jsonl: 3b39b76eea00b5c45c6c94081154c43bffd679499df3a0b4f54824abab2c5e09
+    observations.jsonl: 550bf132337ee8c79ca2b99be8f5c4856c8c7b483b7d34d147477efe5ca8c250
+    wire.jsonl: 1c7ff0765d88475884cc2b838ef898b16cb4b5d63df3efd0aed2c2797478347e
+    plan.csv: 9590336ed9ae06976148fdd13565dcafb6401fe53860899ba079448220ab587b
+artifacts:
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/ac-dynamic-analysis.json: 8eae888f5d0215b42c94180fdcc51375e0d068f92db65ee3305f741ec87dffc6
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/ac-dynamic-cpp-validation.json: 9253aafacf811bb2f9064b1eb3e1ca05ee35f5ebe779bf9d76c5096f7534a964
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/analyze_ac_dynamics.py: 55f758e082d239dc2da3cfdb0c73064e24c191d7aa5fad941748b4f8f1fb277f
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/replay_ac_dynamics.py: 52303de939473cf4648c3e1347c4441d68eba402aaedcf485e81d6521398966f
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/pipeline-timing.json: e4cff66517ae0614c79ebc17f05162ba8d7e3baf5c518ab8216a4571f3740182
+  /home/robot/.ros/dm_motor_optimization/20261109-resume/analyze_pipeline.py: 7694fd31d667b7c0844d2d88b5077061e9e72809c40145ef72a30eca834b3c93
+linearization_assumptions:
+  half_gap:
+    value: 0.0
+    status: assumed
+    reason: Local model around an already engaged preload; does not identify zero
+      physical backlash.

@@ -144,10 +144,10 @@ protected:
     torque.kp = 100; torque.kd = 1; torque.velocity = .2;
     bus->command("axis", torque, now);
   }
-  bool native_request(uint64_t id = 1)
+  bool native_request(uint64_t id = 1, uint8_t rid = 80)
   {
     return bus->request_position_observation("axis", id, now,
-      PositionObservationContext{3, 5, 7, "source"}, [this] {return task_alive;},
+      PositionObservationContext{3, 5, 7, "source", rid}, [this] {return task_alive;},
       [this] {return lineage_alive;});
   }
   std::unique_ptr<Bus> bus;
@@ -447,7 +447,7 @@ TEST_F(PositionObservationRuntime, RetiringLineageLossFaultAndHardCancelNeverBec
     bus->retire_position_observation("axis", "normal end"); task_alive = false;
     if (variant == 0) {lineage_alive = false;}  // Broker epoch/route predicate.
     if (variant == 1) {transport->activity = false;}
-    if (variant == 2) {bus->fail("axis", "real fault");}
+    if (variant == 2) {bus->transport_failed("real transport fault");}
     if (variant == 3) {bus->cancel_position_observation("axis", "hard boundary");}
     transport->observe(0); transport->reply(0, .25f); poll();
     ASSERT_EQ(observations.size(), 1u); EXPECT_EQ(observations[0].state, PositionObservationState::Cancelled);
@@ -504,6 +504,147 @@ TEST(PositionObservationSchedule, SameIdentityKeepsEpochAndLateSlotsNeverBurst)
   schedule.clear(); EXPECT_FALSE(schedule.take_slot(1040000000));
   schedule.bind(identity, 1040000000); EXPECT_EQ(schedule.epoch(), 2u);
   EXPECT_EQ(schedule.missed_slots(), 4u); EXPECT_EQ(schedule.completed_count(), 1u);
+}
+
+TEST(PositionObservationSchedule, SensorIsAnExplicitFixedIdentityAndSharesOneCadence)
+{
+  EXPECT_EQ(position_observation_register("motor"), 80);
+  EXPECT_EQ(position_observation_register("output"), 81);
+  for (const auto & bad : {"", "81", "both", "OUTPUT", "xout"}) {
+    EXPECT_THROW(position_observation_register(bad), std::invalid_argument);
+  }
+  PositionObservationSchedule schedule;
+  PositionObservationIdentity identity{"stream", "lease", 1, 2, 3};
+  schedule.bind(identity, 1000000000); EXPECT_TRUE(schedule.take_slot(1000000000));
+  identity.register_address = 81;
+  EXPECT_FALSE(schedule.matches(identity));
+  schedule.bind(identity, 1001000000); EXPECT_EQ(schedule.epoch(), 2u);
+  EXPECT_TRUE(schedule.take_slot(1001000000));
+  EXPECT_FALSE(schedule.take_slot(1008999999));
+  EXPECT_TRUE(schedule.take_slot(1009000000));
+  EXPECT_FALSE(schedule.take_slot(1009000000));
+  identity.register_address = 82; schedule.bind(identity, 1017000000);
+  EXPECT_FALSE(schedule.active()); EXPECT_FALSE(schedule.take_slot(1017000000));
+}
+
+TEST(PositionObservationWire, OnlyOwnedReadonly80Or81AreAdmitted)
+{
+  Frame f; f.id = 0x7ff; f.data[0] = 2; f.data[2] = 0x33;
+  for (const uint8_t rid : {80, 81}) {
+    f.data[3] = rid;
+    EXPECT_TRUE(position_observation_request_allowed(f, 2));
+    EXPECT_FALSE(position_observation_request_allowed(f, 1));
+    EXPECT_FALSE(position_observation_request_allowed(f, 0));
+    for (unsigned variant = 0; variant < 11; ++variant) {
+      auto bad = f;
+      if (variant == 0) {bad.data[2] = 0x55;}
+      if (variant == 1) {bad.data[3] = 82;}
+      if (variant == 2) {bad.length = 7;}
+      if (variant == 3) {bad.fd = true;}
+      if (variant == 4) {bad.brs = true;}
+      if (variant == 5) {bad.channel = 1;}
+      if (variant == 6) {bad.id = 2;}
+      if (variant >= 7) {bad.data[variant - 3] = 1;}
+      EXPECT_FALSE(position_observation_request_allowed(bad, 2)) << variant;
+    }
+  }
+}
+
+TEST_F(PositionObservationRuntime, Output81RequiresExactRidAndNeverReanchorsCompactPosition)
+{
+  native_setup(); ASSERT_TRUE(native_request(1, 81)); tick(); transport->observe(0);
+  ASSERT_EQ(transport->reads.size(), 1u);
+  EXPECT_EQ(transport->reads[0].frame.data[3], 81);
+  EXPECT_FALSE(native_request(2, 80));  // One pending across both sensors.
+  transport->reply(0, 100.f, 80); transport->reply(0, 101.f, 81, 7);
+  transport->reply(0, 102.f, 81, 0, 50000); poll();
+  EXPECT_TRUE(observations.empty());
+  const auto before = bus->snapshot("axis", now);
+  transport->reply(0, -305.28057861328125f); poll();
+  const auto after = bus->snapshot("axis", now);
+  ASSERT_EQ(observations.size(), 1u);
+  const auto & sample = observations[0];
+  EXPECT_EQ(sample.context.register_address, 81); EXPECT_EQ(sample.context.source_id, "source");
+  EXPECT_EQ(sample.context.observation_epoch, 3u); EXPECT_EQ(sample.context.bus_epoch, 5u);
+  EXPECT_EQ(sample.context.task_id, 7u); EXPECT_TRUE(sample.point.valid);
+  EXPECT_DOUBLE_EQ(sample.point.radians, -305.28057861328125);
+  EXPECT_EQ(sample.message, "81 confirmed by observed TX then RX; device sample time unknown");
+  EXPECT_EQ(after.absolute_position_valid, before.absolute_position_valid);
+  EXPECT_DOUBLE_EQ(after.absolute_position, before.absolute_position);
+  EXPECT_DOUBLE_EQ(after.feedback.p, before.feedback.p);
+  EXPECT_EQ(after.phase, Phase::Enabled);
+  // Only scheduler-specific reads may use81; startup/ordinary traffic stays80.
+  for (const auto & frame : transport->normal) {
+    EXPECT_FALSE(frame.id == 0x7ff && frame.data[2] == 0x33 && frame.data[3] == 81);
+  }
+}
+
+TEST_F(PositionObservationRuntime, Output81TimeoutDoesNotRetryOrFaultControl)
+{
+  native_setup(); ASSERT_TRUE(native_request(1, 81)); tick(); transport->observe(0);
+  transport->reply(0, 1.f, 80); poll(.021);
+  ASSERT_EQ(observations.size(), 1u);
+  EXPECT_EQ(observations[0].state, PositionObservationState::Timeout);
+  EXPECT_TRUE(observations[0].session_locked); EXPECT_FALSE(observations[0].point.valid);
+  EXPECT_FALSE(native_request(2, 81)); EXPECT_FALSE(native_request(3, 80));
+  EXPECT_EQ(transport->reads.size(), 1u); EXPECT_EQ(bus->snapshot("axis", now).phase, Phase::Enabled);
+}
+
+TEST_F(PositionObservationRuntime, Output81AmbiguousOrNonfiniteReplyLocksOnlyObservation)
+{
+  for (const bool duplicate : {false, true}) {
+    native_setup(); ASSERT_TRUE(native_request(1, 81)); tick(); transport->observe(0);
+    transport->reply(0, duplicate ? .25f : std::numeric_limits<float>::quiet_NaN());
+    if (duplicate) {transport->reply(0, .26f);}
+    poll(); ASSERT_EQ(observations.size(), 1u);
+    EXPECT_EQ(observations[0].state, PositionObservationState::Ambiguous);
+    EXPECT_FALSE(observations[0].point.valid); EXPECT_TRUE(observations[0].session_locked);
+    EXPECT_EQ(bus->snapshot("axis", now).phase, Phase::Enabled);
+  }
+}
+
+TEST_F(PositionObservationRuntime, Output81SourceRetirementCannotRefreshNewSourceWithLate80)
+{
+  native_setup(); ASSERT_TRUE(native_request(1, 81)); tick(); transport->observe(0);
+  bus->retire_position_observation("axis", "source ended"); task_alive = false;
+  transport->reply(0, 1.f, 80); poll(); EXPECT_TRUE(observations.empty());
+  transport->reply(0, 2.f, 81); poll(); ASSERT_EQ(observations.size(), 1u);
+  EXPECT_EQ(observations[0].state, PositionObservationState::Cancelled);
+  EXPECT_FALSE(observations[0].point.valid); EXPECT_FALSE(observations[0].session_locked);
+  task_alive = true;
+  ASSERT_TRUE(bus->request_position_observation("axis", 2, now,
+    PositionObservationContext{4, 5, 8, "new-source", 81}, [] {return true;}, [] {return true;}));
+  tick(); transport->observe(1); transport->reply(1, 5.f, 80); poll();
+  EXPECT_EQ(observations.size(), 1u);
+  transport->reply(1, 3.f, 81); poll(); ASSERT_EQ(observations.size(), 2u);
+  EXPECT_TRUE(observations[1].point.valid); EXPECT_EQ(observations[1].context.source_id, "new-source");
+  EXPECT_EQ(observations[1].context.observation_epoch, 4u);
+}
+
+TEST_F(PositionObservationRuntime, Output81LineageLossAndStopKeepFailClosedContracts)
+{
+  native_setup(); ASSERT_TRUE(native_request(1, 81)); tick();
+  lineage_alive = false; transport->observe(0); transport->reply(0, .5f); poll();
+  ASSERT_EQ(observations.size(), 1u); EXPECT_FALSE(observations[0].point.valid);
+  EXPECT_TRUE(observations[0].session_locked);
+  lineage_alive = true; native_setup(); ASSERT_TRUE(native_request(1, 81)); tick();
+  const auto read = transport->reads[0]; bus->disable("axis", now); task_alive = false;
+  ASSERT_TRUE(is_stop(transport->normal.back()));
+  transport->removals.push_back({read.id, read.submitted + 100000, false}); poll();
+  ASSERT_EQ(observations.size(), 1u); EXPECT_EQ(observations[0].state, PositionObservationState::Cancelled);
+  EXPECT_FALSE(observations[0].point.valid); EXPECT_FALSE(observations[0].session_locked);
+  EXPECT_EQ(observations[0].context.register_address, 81);
+}
+
+TEST_F(PositionObservationRuntime, Output81CannotBroadenGenericMaintenanceOrRegisterWhitelist)
+{
+  native_setup();
+  for (const uint8_t rid : {0, 79, 82, 255}) {
+    EXPECT_THROW(native_request(1, rid), std::invalid_argument);
+  }
+  const auto operation = bus->read_register("axis", 81, now);
+  EXPECT_EQ(bus->operation(operation).state, OperationState::Rejected);
+  EXPECT_TRUE(transport->reads.empty());
 }
 
 TEST_F(PositionObservationRuntime, NativeCloseDeadlineSkipsSlotWithoutSubmitting)

@@ -1,4 +1,4 @@
-"""A transient frame must trip even when a state snapshot or fit excludes it."""
+"""Capture finite excursions without motion trips; reject invalid observations before fit exclusions."""
 
 import json
 from types import SimpleNamespace
@@ -31,18 +31,23 @@ def collector(monkeypatch, *, experiment="calibrate"):
     return node, sample, failures
 
 
-@pytest.mark.parametrize("field,value,reason", [
-    ("velocity", 1., "Speed limit"), ("position", -.7, "Travel limit"),
-    ("torque", -.501, "Measured torque limit"),
-    ("mos_temperature", 48, "Temperature limit"),
-    ("rotor_temperature", 48, "Temperature limit"),
-    ("velocity", float("nan"), "Nonfinite"),
+@pytest.mark.parametrize("field,value", [
+    ("velocity", 40.), ("position", -150.), ("torque", -9.5),
+    ("mos_temperature", 80), ("rotor_temperature", 80),
 ])
-def test_excursion_is_checked_before_inactive_target_exclusion(monkeypatch, field, value, reason):
+def test_finite_excursion_is_retained_without_application_trip(monkeypatch, field, value):
     node, sample, failures = collector(monkeypatch)
     setattr(sample, field, value)
     CalibrationNode.on_feedback(node, sample)
-    assert len(failures) == 1 and reason in failures[0]
+    assert not failures and node.feedback_guard_violation is None
+    assert getattr(node.feedback, field) == value
+
+
+def test_nonfinite_frame_is_rejected_before_target_exclusion(monkeypatch):
+    node, sample, failures = collector(monkeypatch)
+    sample.velocity = float("nan")
+    CalibrationNode.on_feedback(node, sample)
+    assert len(failures) == 1 and "Nonfinite" in failures[0]
     assert node.feedback_guard_violation["feedback"]["feedback_count"] == 5
     json.dumps(node.feedback_guard_violation, allow_nan=False)
 
@@ -52,19 +57,19 @@ def test_coalesced_new_frame_is_still_checked(monkeypatch):
     sample.receive_time = node.last_feedback_time
     sample.velocity = 1.1
     CalibrationNode.on_feedback(node, sample)
-    assert failures and "Speed limit" in failures[0]
+    assert not failures
 
 
-def test_unknown_target_cannot_hide_motion_excursion(monkeypatch):
+def test_unknown_target_preserves_finite_excursion_without_tripping(monkeypatch):
     node, sample, failures = collector(monkeypatch)
     sample.target_active = True
     sample.applied_target_sequence = 999
     sample.position = .8
     CalibrationNode.on_feedback(node, sample)
-    assert failures and "Travel limit" in failures[0]
+    assert not failures
 
 
-def test_manual_drag_keeps_its_explicit_driver_motion_policy(monkeypatch):
+def test_manual_drag_uses_the_same_unrestricted_observation_policy(monkeypatch):
     node, sample, failures = collector(monkeypatch, experiment="compensate")
     sample.position, sample.velocity = 2., 2.
     CalibrationNode.on_feedback(node, sample)
@@ -73,7 +78,7 @@ def test_manual_drag_keeps_its_explicit_driver_motion_policy(monkeypatch):
     sample.receive_time += .002
     sample.torque = .6
     CalibrationNode.on_feedback(node, sample)
-    assert failures and "Measured torque limit" in failures[0]
+    assert not failures
 
 
 def test_duplicate_old_frame_cannot_retrigger_current_run(monkeypatch):
@@ -102,9 +107,9 @@ def test_short_run_raw_journal_preserves_trigger_and_duplicates(monkeypatch, tmp
     sample.velocity = 1.1
     CalibrationNode.on_feedback(node, sample)
     CalibrationNode.on_feedback(node, sample)
-    metadata = journal.finalize(stop_confirmed=True, acquisition_error=failures[0])
+    metadata = journal.finalize(stop_confirmed=True, acquisition_error="")
     rows = list(csv.DictReader((tmp_path / "feedback.csv").open()))
-    assert len(failures) == 1 and "Speed limit" in failures[0]
+    assert not failures
     assert len(rows) == metadata["files"]["feedback.csv"]["rows"] == 2
     assert all(float(row["velocity"]) == 1.1 for row in rows)
     assert metadata["recording_complete"]
@@ -134,3 +139,36 @@ def test_neutral_callback_attributes_identical_target_without_rewriting_feedback
     assert node.breakaway_neutral.unique_samples == 1
     assert node.breakaway_neutral.equivalent_command_samples == 1
     assert node.breakaway_neutral.excluded_ineligible == 0
+
+
+def test_acquisition_failure_withdraws_source_without_disabling(monkeypatch):
+    from dm_motor_interfaces.msg import MotorRequest, MotorState
+
+    monkeypatch.setattr("dm_motor_calibration.ros_node.time.monotonic", lambda: 10.)
+    requests, events, finished = [], [], []
+    state = MotorState(phase=MotorState.ENABLED, status=1, feedback_fresh=True,
+                       target_active=True, feedback_receive_time=9.998)
+    node = SimpleNamespace(error="", failure_stage="", phase="running", stopping=False,
+        motion_requested=True, state=state, stop_confirmed=False, quick_review_future=None,
+        fourier_static_future=None, precision_resume=False, pending=None, quick_adaptation=None,
+        motion_limits=lambda: SimpleNamespace(feedback_timeout=.08),
+        get_logger=lambda: SimpleNamespace(error=lambda *a: None), record_event=events.append,
+        topics=SimpleNamespace(endpoint=lambda name: SimpleNamespace(call_async=requests.append)),
+        finish=lambda: finished.append(True))
+    node.neutralize_output = lambda reason: CalibrationNode.neutralize_output(node, reason)
+    CalibrationNode.fail(node, "Raw feedback stream lost")
+    assert [r.operation for r in requests] == [MotorRequest.NEUTRAL]
+    assert MotorRequest.DISABLE not in [r.operation for r in requests]
+    assert state.phase == MotorState.ENABLED and state.status == 1
+    assert node.phase == "failed" and not node.stop_confirmed and finished
+    assert any(e.get("operation") == "neutral_requested" for e in events)
+
+
+def test_existing_explicit_stop_survives_recording_failure():
+    neutral, finished = [], []
+    node = SimpleNamespace(error="", failure_stage="", phase="stopping", stopping=True,
+        motion_requested=True, quick_adaptation=None, get_logger=lambda: SimpleNamespace(error=lambda *a: None),
+        record_event=lambda event: None, neutralize_output=neutral.append,
+        finish=lambda: finished.append(True))
+    CalibrationNode.fail(node, "Disk write failed after requested STOP")
+    assert node.stopping and node.finish_pending and not neutral and not finished

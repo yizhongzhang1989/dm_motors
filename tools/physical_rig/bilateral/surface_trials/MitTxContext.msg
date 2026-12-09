@@ -1,0 +1,27 @@
+# Source and native MIT request/sample context; not device execution or authorization.
+bool present
+bool held
+string source_id
+string session_id
+uint64 lifecycle
+uint64 source_sequence
+uint64 accepted_steady
+uint64 valid_until_steady
+int64 source_stamp_ns
+uint8 motor_id
+float64 mapping_p
+float64 mapping_v
+float64 mapping_t
+float64 position
+float64 velocity
+float64 kp
+float64 kd
+float64 feedforward
+uint64 feedback_received_steady
+uint64 feedback_count
+uint64 prepared_steady
+float64 feedback_position
+float64 feedback_absolute_position
+float64 feedback_velocity
+bool absolute_position_valid
+string publisher_id

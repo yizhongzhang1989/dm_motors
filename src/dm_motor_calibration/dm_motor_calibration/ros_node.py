@@ -75,25 +75,11 @@ def disabled_feedback(state: MotorState) -> bool:
             state.phase in (MotorState.DISABLED, MotorState.FAULT) and not state.target_active)
 
 
-def driver_motion_bounds(state: MotorState, configuration: MotorConfiguration | None = None) -> tuple[float, float]:
-    # These are resolved joint bounds; do not reapply the separate native command limit.
-    lower, upper = state.position_min, state.position_max
-    if configuration is not None:
-        lower = max(lower, configuration.position_min)
-        upper = min(upper, configuration.position_max)
-    return lower, upper
-
-
-def require_drag_protection(state: MotorState, configuration: MotorConfiguration | None = None) -> None:
-    if not state.host_protection_enabled or (configuration is not None and not configuration.host_protection_enabled):
-        raise CalibrationError("Manual drag requires enabled driver position/speed protection")
-    lower, upper = driver_motion_bounds(state, configuration)
-    if (not all(math.isfinite(value) and abs(value) < sys.float_info.max for value in (lower, upper)) or
-            not lower < state.position < upper):
-        raise CalibrationError("Manual drag requires a position inside configured driver absolute boundaries")
-    if configuration is not None and (not math.isfinite(configuration.measured_velocity_limit) or
-                                       configuration.measured_velocity_limit <= 0):
-        raise CalibrationError("Manual drag requires an enabled driver measured-speed protection limit")
+def require_drag_capability(state: MotorState, configuration: MotorConfiguration | None = None) -> None:
+    """Torque-only drag needs valid identity and encoding, not host motion trip limits."""
+    if (state.mode != MotorTarget.MIT or not state.ready or not state.absolute_position_valid or
+            not all(math.isfinite(value) and value > 0 for value in (state.pmax, state.vmax, state.tmax))):
+        raise CalibrationError("Manual drag requires ready MIT mode and finite motor encoding ranges")
 
 
 def require_fault_reset(state: MotorState, allow_hardware: bool, settings: MotionLimits) -> None:
@@ -103,7 +89,7 @@ def require_fault_reset(state: MotorState, allow_hardware: bool, settings: Motio
             state.phase != MotorState.FAULT or not state.host_fault or state.device_fault or
             state.task_active or abs(state.velocity) > 0.05):
         raise CalibrationError("Host fault reset requires fresh stationary disabled feedback, no device fault and no active task")
-    guard(0, state.velocity, state.torque, max(state.mos_temperature, state.rotor_temperature), settings)
+    guard(0, state.velocity, state.torque, max(state.mos_temperature, state.rotor_temperature))
 
 
 def require_start(state: MotorState, allow_hardware: bool, settings: MotionLimits, rate: float, *,
@@ -120,7 +106,7 @@ def require_start(state: MotorState, allow_hardware: bool, settings: MotionLimit
         raise CalibrationError("Start requires a stationary shaft")
     if rate > state.control_rate or settings.max_torque > min(state.tmax, state.torque_limit):
         raise CalibrationError("Calibration rate/torque budget exceeds the driver's configured capability")
-    guard(0, state.velocity, state.torque, max(state.mos_temperature, state.rotor_temperature), settings)
+    guard(0, state.velocity, state.torque, max(state.mos_temperature, state.rotor_temperature))
 
 
 def review_quick_pilot(adapter, rows, origin, started, candidate_id, output):
@@ -469,7 +455,7 @@ class CalibrationNode(Node):
             values.update(self.drag_settings, experiment="compensate", duration=None, drag_stop_policy="operator",
                           drag_speed_policy="operator")
         if not calibration and self.experiment == "compensate":
-            values.update(max_speed=None, max_travel=None, drag_motion_policy="driver_only",
+            values.update(max_speed=None, max_travel=None, drag_motion_policy="thermal_only",
                           driver_motion_limits=self.driver_motion_limits())
         return values
 
@@ -756,17 +742,13 @@ class CalibrationNode(Node):
                 else self.precision_settings)
 
     def driver_motion_limits(self) -> dict | None:
-        state = self.state
-        if state is None:
+        if self.state is None:
             return None
         configuration = self.driver_configuration
-        lower, upper = driver_motion_bounds(state, configuration)
-        return {"enabled": state.host_protection_enabled and
-                (configuration is None or configuration.host_protection_enabled),
-                "position_min": lower if math.isfinite(lower) and abs(lower) < sys.float_info.max else None,
-                "position_max": upper if math.isfinite(upper) and abs(upper) < sys.float_info.max else None,
-                "speed_stop": configuration.measured_velocity_limit if configuration is not None else None,
-                "manual_drag_speed_exempt": self.drag_settings is not None,
+        return {"enabled": False, "position_min": None, "position_max": None,
+                "speed_stop": None, "motor_enable_policy": "explicit_stop_or_driver_temperature",
+                "mos_temperature_stop": configuration.mos_temperature_stop if configuration else None,
+                "rotor_temperature_stop": configuration.rotor_temperature_stop if configuration else None,
                 "verified": configuration is not None}
 
     def driver_constraint_observation(self) -> dict:
@@ -783,16 +765,10 @@ class CalibrationNode(Node):
 
     def precision_preflight(self, state: MotorState, configuration=None) -> None:
         p = self.precision_settings
-        warm_limits = p.warmup_limits
-        travel = max(p.required_travel, p.warmup_required_travel if p.warmup_repetitions else 0.0)
         reference_speed = max(p.speeds[-1], p.warmup_reference_speed if p.warmup_repetitions else 0.0)
-        maximum_speed = max(p.max_speed, warm_limits.max_speed)
-        maximum_torque = max(p.max_torque, warm_limits.max_torque)
         if self.experiment == "fourier":
-            travel = max(self.fourier_settings.max_travel, p.warmup_required_travel if p.warmup_repetitions else 0.0)
             reference_speed = max(self.fourier_settings.command_speed_limit(p),
                                   p.warmup_reference_speed if p.warmup_repetitions else 0.0)
-            maximum_torque = max(maximum_torque, self.fourier_settings.max_torque)
             if state.torque_limit < self.fourier_settings.max_torque:
                 raise CalibrationError("Fourier torque budget exceeds the configured driver command capability")
         if not state.simulated and not self.allow_multiturn:
@@ -800,15 +776,12 @@ class CalibrationNode(Node):
         origin = (self.precision_engine.origin if self.run_open and self.precision_engine is not None else
                   self.resume_checkpoint["origin"] if self.resume_checkpoint is not None else
                   p.zero_position if p.warmup_repetitions else state.position)
-        scan_start = origin if self.resume_checkpoint is not None or p.warmup_repetitions else state.position
-        if (state.velocity_limit < reference_speed or state.kp_limit < 100 or state.kd_limit < 1 or
-                scan_start - state.position_min < travel or
-                state.position_max - scan_start < travel or
-                abs(state.position - origin) >= (warm_limits.max_travel if p.warmup_repetitions else p.max_travel) or
-                not state.position_min <= state.position <= state.position_max):
+        # position_min/max describe the native MIT P field, not the available
+        # continuous shaft travel. Velocity/torque stages transmit Kp=0 with an
+        # encodable neutral position, so multi-turn displacement is valid.
+        if state.velocity_limit < reference_speed or state.kp_limit < 100 or state.kd_limit < 1:
             raise CalibrationError(
-                f"Precision needs velocity capacity >={reference_speed:.3f} rad/s and travel margin >{travel:.2f} rad; "
-                "the previous low-speed/small-travel profile cannot be used")
+                f"Precision needs velocity capacity >={reference_speed:.3f} rad/s and native P100/D1 capability")
         positions = [origin, *(origin + angle + approach for angle in p.static_angles
                                for approach in (-p.approach, 0.0, p.approach))]
         if p.sine_plan(origin) is not None:
@@ -816,25 +789,6 @@ class CalibrationNode(Node):
         if any(abs(state.direction * (position - state.software_offset)) + 0.1 >= state.pmax
                for position in positions):
             raise CalibrationError("Precision static datum must start inside the native position-command range")
-        if configuration is not None:
-            mismatches = []
-            if not configuration.host_protection_enabled:
-                mismatches.append(f"host_protection_enabled={configuration.host_protection_enabled} (required True)")
-            if not reference_speed * 1.01 < configuration.measured_velocity_limit <= maximum_speed * 1.2:
-                mismatches.append(
-                    f"measured_velocity_limit={configuration.measured_velocity_limit:g} rad/s "
-                    f"(required {reference_speed * 1.01:g} < value <= {maximum_speed * 1.2:g} rad/s)")
-            if not maximum_torque <= configuration.measured_torque_limit <= maximum_torque * 1.5:
-                mismatches.append(
-                    f"measured_torque_limit={configuration.measured_torque_limit:g} Nm "
-                    f"(required {maximum_torque:g} <= value <= {maximum_torque * 1.5:g} Nm)")
-            if (configuration.estimated_torque_limit <= 0 or
-                    configuration.estimated_torque_limit > maximum_torque * 1.5):
-                mismatches.append(
-                    f"estimated_torque_limit={configuration.estimated_torque_limit:g} Nm "
-                    f"(required 0 < value <= {maximum_torque * 1.5:g} Nm)")
-            if mismatches:
-                raise CalibrationError("Driver high-speed, torque and host-protection limits mismatch: " + "; ".join(mismatches))
 
     def on_state(self, message: MotorState) -> None:
         self.state = message
@@ -913,8 +867,7 @@ class CalibrationNode(Node):
                 # MotorState snapshots alone can miss an excursion between ticks.
                 try:
                     guard(message.position - self.origin, message.velocity, message.torque,
-                          max(message.rotor_temperature, message.mos_temperature), self.motion_limits(),
-                          check_motion_bounds=self.experiment != "compensate")
+                          max(message.rotor_temperature, message.mos_temperature))
                     if getattr(self, "quick_adaptation", None) is not None:
                         self.quick_observe(message)
                 except CalibrationError as error:
@@ -1311,7 +1264,7 @@ class CalibrationNode(Node):
             self.finish_pending = True
             self.begin_stop()
             return
-        target_position = drive.position if drive.kp else engine.origin
+        target_position = drive.position if drive.kp else state.software_offset
         kp, kd = min(drive.kp, state.kp_limit), min(drive.kd, state.kd_limit)
         position, velocity = (sample.position, sample.velocity) if sample.time >= state.feedback_receive_time else (
             state.position, state.velocity)
@@ -1355,6 +1308,7 @@ class CalibrationNode(Node):
         report = {"identity": self.identity, "experiment": self.experiment,
                   "trajectory_control": self.active_trajectory_control,
                   "stop_confirmed": self.stop_confirmed, "configuration": self.run_configuration,
+                  "termination": "failed_neutral" if self.error and not self.stop_confirmed else "confirmed_stop",
                   "stop_feedback_time": (self.state.feedback_receive_time
                                          if self.stop_confirmed and self.state is not None else None),
                   "samples": self.precision_samples, "cumulative_samples": self.precision_samples + self.inherited_samples,
@@ -1487,7 +1441,7 @@ class CalibrationNode(Node):
 
     def check_trajectory_control(self, state: MotorState) -> None:
         if self.experiment == "compensate":
-            require_drag_protection(state)
+            require_drag_capability(state)
             self.active_trajectory_control = "friction_only"
             return
         if self.experiment == "low_speed":
@@ -1496,8 +1450,8 @@ class CalibrationNode(Node):
                 raise CalibrationError("Low-speed acquisition requires native MIT P100/D1 return capability")
             if max((*self.low_speed_settings.speeds, *self.low_speed_settings.validation_speeds)) > state.velocity_limit:
                 raise CalibrationError("Low-speed target exceeds the driver's velocity command capability")
-            lower = max(state.position_min, state.software_offset - state.position_limit)
-            upper = min(state.position_max, state.software_offset + state.position_limit)
+            lower = state.software_offset - state.pmax
+            upper = state.software_offset + state.pmax
             origin = self.low_speed_engine.origin if self.run_open and self.low_speed_engine else state.position
             travel = self.low_speed_settings.required_travel
             if origin - travel < lower or origin + travel > upper:
@@ -1522,12 +1476,32 @@ class CalibrationNode(Node):
                     else self.settings)
         if settings.kp > state.kp_limit or settings.kd > state.kd_limit:
             raise CalibrationError("Native MIT gains exceed the driver's configured capability")
-        lower = max(state.position_min, state.software_offset - state.position_limit)
-        upper = min(state.position_max, state.software_offset + state.position_limit)
+        lower = state.software_offset - state.pmax
+        upper = state.software_offset + state.pmax
         amplitude = settings.amplitude if self.experiment in ("calibrate", "validate") else 0.0
         excursion = self.breakaway_approach if self.experiment == "breakaway" else amplitude
         if state.position - excursion < lower or state.position + amplitude > upper:
             raise CalibrationError("Native MIT reference excursion exceeds the existing driver position bounds")
+
+    def neutralize_output(self, reason: str) -> None:
+        """Withdraw this run's source without issuing DISABLE or taking another source."""
+        self.precision_resume = False
+        self.pending = None
+        self.motion_requested = False
+        state = self.state
+        self.stop_confirmed = bool(state is not None and disabled_feedback(state) and
+                                   0 <= time.monotonic() - state.feedback_receive_time < self.motion_limits().feedback_timeout)
+        if self.quick_review_future is not None:
+            self.quick_review_future.cancel()
+        if self.fourier_static_future is not None:
+            self.fourier_static_future.cancel()
+            self.fourier_static_future = None
+        try:
+            self.topics.endpoint("operation").call_async(MotorRequest(operation=MotorRequest.NEUTRAL))
+            self.record_event({"scope": "controller", "kind": "operation", "time": time.monotonic(),
+                               "operation": "neutral_requested", "reason": reason})
+        except (RuntimeError, TimeoutError, OSError) as error:
+            self.get_logger().error(f"Neutral request unconfirmed: {error}; target expiry also withdraws this source")
 
     def fail(self, reason: str) -> None:
         if not self.error:
@@ -1537,11 +1511,14 @@ class CalibrationNode(Node):
             self.record_event({"scope": "controller", "kind": "error", "time": time.monotonic(),
                                "stage": self.phase, "error": reason})
         self.finish_pending = True
+        if self.quick_adaptation is not None and self.quick_stage != "formal":
+            self.quick_adaptation.abort(self.error)
+        if self.stopping:
+            return  # An explicit or scheduled STOP still requires physical confirmation.
         if self.motion_requested:
-            self.begin_stop()
-        else:
-            self.phase = "failed"
-            self.finish()
+            self.neutralize_output(reason)
+        self.phase = "failed"
+        self.finish()
 
     def begin_stop(self) -> None:
         if not self.stopping:
@@ -1661,7 +1638,7 @@ class CalibrationNode(Node):
                               require_stationary=not baseline_wait)
                 self.check_trajectory_control(state)
                 if self.experiment == "compensate":
-                    require_drag_protection(state, capabilities.configuration)
+                    require_drag_capability(state, capabilities.configuration)
                     self.run_configuration["driver_motion_limits"] = self.driver_motion_limits()
                 if self.experiment in ("precision", "fourier"):
                     self.precision_preflight(state, capabilities.configuration)
@@ -1692,7 +1669,7 @@ class CalibrationNode(Node):
                 self.stop_confirmed = False
                 self.precision_active_target_seen = False
                 self.pending = self.topics.endpoint("operation").call_async(MotorRequest(
-                    operation=MotorRequest.ENABLE_MANUAL_DRAG if self.drag_settings is not None else MotorRequest.ENABLE))
+                    operation=MotorRequest.ENABLE))
                 self.record_event({"scope": "controller", "kind": "operation", "time": time.monotonic(),
                                    "operation": "enable_requested"})
                 self.pending_since = time.monotonic()
@@ -1743,10 +1720,9 @@ class CalibrationNode(Node):
         if state.active_source and state.active_source != self.topics.client_id:
             raise CalibrationError("Another command source interrupted the experiment; stop other controllers")
         if self.experiment == "compensate":
-            require_drag_protection(state, self.driver_configuration)
+            require_drag_capability(state, self.driver_configuration)
         guard(state.position - self.origin, state.velocity, state.torque,
-              max(state.rotor_temperature, state.mos_temperature), self.motion_limits(),
-              check_motion_bounds=self.experiment != "compensate")
+              max(state.rotor_temperature, state.mos_temperature))
         if self.experiment == "low_speed":
             self.low_speed_control(now, state)
             return
@@ -1860,7 +1836,7 @@ class CalibrationNode(Node):
         self.sequence += 1
         message = MotorSetpoint(client_id=self.topics.client_id, sequence=self.sequence, valid_for=self.validity)
         message.header.stamp = self.get_clock().now().to_msg()
-        message.target = MotorTarget(mode=MotorTarget.MIT, torque=command)
+        message.target = MotorTarget(mode=MotorTarget.MIT, position=state.software_offset, torque=command)
         native_pd = ((self.active_trajectory_control == "mit_pd" or self.experiment == "breakaway") and self.experiment != "compensate" and
                      not (self.experiment == "breakaway" and self.ramping))
         native = None
@@ -1925,8 +1901,9 @@ class CalibrationNode(Node):
         latest = engine.latest
         position, velocity = (latest.position, latest.velocity) if (
             latest is not None and latest.time >= state.feedback_receive_time) else (state.position, state.velocity)
+        target_position = drive.position if drive.kp else state.software_offset
         native = bounded_mit_pd(
-            position, velocity, drive.position, drive.velocity, drive.kp, drive.kd,
+            position, velocity, target_position, drive.velocity, drive.kp, drive.kd,
             drive.torque, self.settings.max_torque,
             pmax=state.pmax, vmax=state.vmax, tmax=state.tmax,
             direction=state.direction, offset=state.software_offset,
@@ -1938,7 +1915,7 @@ class CalibrationNode(Node):
         self.sequence += 1
         message = MotorSetpoint(client_id=self.topics.client_id, sequence=self.sequence, valid_for=self.validity)
         message.header.stamp = self.get_clock().now().to_msg()
-        message.target = MotorTarget(mode=MotorTarget.MIT, position=drive.position, velocity=drive.velocity,
+        message.target = MotorTarget(mode=MotorTarget.MIT, position=target_position, velocity=drive.velocity,
                                      kp=native.kp, kd=native.kd, torque=drive.torque)
         tags = {**engine.tags(), "low_speed_command_time": now, "low_speed_valid_until": now + self.validity}
         self.commands[self.sequence] = {
@@ -1984,11 +1961,6 @@ class CalibrationNode(Node):
         # than the initial State baseline, or a coalesced timestamp, is not a
         # second clock advance. Its values still satisfy the live margin here;
         # on_feedback separately rejects genuinely reordered raw frames.
-        if (abs(message.position - self.origin) >= .85 * self.settings.max_travel or
-                abs(message.velocity) >= .85 * self.settings.max_speed):
-            reason = "Live pilot reached the 85 percent travel/speed guard margin"
-            self.quick_adaptation.abort(reason)
-            raise CalibrationError(reason)
         previous = getattr(self, "quick_observation_time", None)
         if previous is not None and timestamp <= previous:
             return
@@ -2238,6 +2210,7 @@ class CalibrationNode(Node):
         self.publish_status()
         report = {"identity": self.identity, "experiment": self.experiment,
                   "stop_confirmed": self.stop_confirmed,
+                  "termination": "failed_neutral" if self.error and not self.stop_confirmed else "confirmed_stop",
                   "samples": self.drag_samples if self.drag_settings is not None else len(self.rows),
                   "duplicate_feedback": self.duplicates,
                   "stop_feedback_time": (self.state.feedback_receive_time
@@ -2559,7 +2532,7 @@ class CalibrationNode(Node):
                    "drag_settings": self.drag_settings,
                    "system_parameters_file": str(self.system_parameters.path) if self.system_parameters is not None else "",
                    "last_parameter_save": self.last_parameter_save,
-                   "drag_motion_policy": "driver_only",
+                   "drag_motion_policy": "thermal_only",
                    "drag_stop_policy": "operator",
                    "drag_speed_policy": "operator",
                    "can_reset_fault": not reset_blocked,
@@ -2637,17 +2610,14 @@ class CalibrationNode(Node):
             self.failure_stage = "checking"
             self.error = "Process shutdown interrupted preflight; motor was not enabled"
             self.finish()
-        if self.motion_requested or self.stopping:
-            if self.run_open:
-                self.failure_stage = self.failure_stage or self.phase
-                self.error = self.error or "Process shutdown interrupted experiment"
-                self.finish_pending = True
-            self.begin_stop()
+        if self.motion_requested and not self.stopping:
+            self.fail("Process shutdown interrupted experiment; output withdrawn without disabling")
+        if self.stopping:
             deadline = time.monotonic() + 4
             while rclpy.ok() and self.stopping and time.monotonic() < deadline:
                 rclpy.spin_once(self, timeout_sec=0.01)
             if self.stopping:
-                self.get_logger().error("Shutdown without confirmed disable; driver watchdog is not a physical emergency stop")
+                self.get_logger().error("Shutdown before an already requested STOP was confirmed")
                 return False
         if self.experiment == "fourier" and self.fourier_restoring_rate:
             deadline = time.monotonic() + 4

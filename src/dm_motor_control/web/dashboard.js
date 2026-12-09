@@ -39,6 +39,8 @@ let positionPointer = null;
 let pendingTarget = null;
 let positionSending = false;
 let ratePending = false;
+let thermalPending = false;
+let thermalDraft = false;
 let positionUpdateEpoch = 0;
 let positionLiveBlocked = false;
 let targetSequence = 0;
@@ -422,6 +424,18 @@ function render() {
   $("restore-target").disabled = !editable || pendingMode;
   $("live-targets").disabled = !owns || busy;
   $("control-rate").disabled = !owns || busy || ratePending || !fresh || !state?.ready || taskBusy();
+  for (const id of ["mos-temperature-stop", "rotor-temperature-stop", "thermal-apply"]) {
+    $(id).disabled = !owns || busy || thermalPending;
+  }
+  const thermal = state?.mos_temperature_stop > 0 && state?.rotor_temperature_stop > 0
+    ? state : data?.capabilities?.configuration;
+  if (!thermalDraft && !thermalPending && thermal) {
+    $("mos-temperature-stop").value = String(thermal.mos_temperature_stop);
+    $("rotor-temperature-stop").value = String(thermal.rotor_temperature_stop);
+  }
+  $("thermal-status").textContent = thermal
+    ? `当前阈值：MOS ${numeric(thermal.mos_temperature_stop, 1)} °C / 转子 ${numeric(thermal.rotor_temperature_stop, 1)} °C`
+    : "等待温度阈值读取。";
   $("control-guidance").textContent = !connected ? "正在自动连接监控；不会自动使能或恢复旧目标。"
     : !fresh ? "反馈已过期，控制已禁用；请检查连接。"
     : !owns ? "页面隐藏期间只监控，不发送操作。"
@@ -430,6 +444,7 @@ function render() {
     : state.phase === 4 ? "驱动故障：先检查完整监控，再清除设备故障 / 复位主机故障。"
     : !state.ready || state.absolute_position_valid === false ? "驱动或连续位置未就绪，禁止使能。"
     : state.phase === 0 ? "已失能 · 可编辑草稿；点击使能从中性目标开始。"
+    : state.phase === 2 && state.output_inhibited ? "已使能 · 输出已撤销；可提交新的有效目标恢复控制。"
     : state.phase === 2 ? ($("live-targets").checked
       ? "已使能 · 有效参数修改立即提交，STOP / Esc 请求失能。"
       : "草稿模式 · 修改不会发送，需点击应用；当前输出继续。")
@@ -1285,6 +1300,28 @@ $("control-rate").addEventListener("change", async () => {
     if (!(error instanceof ApiError)) connectionLost(error);
     else notice(error.message);
   } finally { ratePending = false; render(); }
+});
+for (const id of ["mos-temperature-stop", "rotor-temperature-stop"]) {
+  $(id).addEventListener("input", () => { thermalDraft = true; });
+}
+$("thermal-apply").addEventListener("click", async () => {
+  const values = {mos_temperature_stop: Number($("mos-temperature-stop").value),
+    rotor_temperature_stop: Number($("rotor-temperature-stop").value)};
+  if (Object.values(values).some(value => !Number.isFinite(value) || value <= 0 || value > 255)) {
+    notice("温度阈值须为大于 0 且不超过 255 °C 的有限数值，未提交。");
+    return;
+  }
+  thermalPending = true;
+  render();
+  try {
+    const result = await api("thermal-limits", values);
+    if (data?.capabilities?.configuration) Object.assign(data.capabilities.configuration, values);
+    thermalDraft = false;
+    notice(result.message);
+  } catch (error) {
+    if (!(error instanceof ApiError)) connectionLost(error);
+    else notice(error.message);
+  } finally { thermalPending = false; render(); }
 });
 $("live-targets").addEventListener("change", () => {
   cancelPositionUpdates();

@@ -1,0 +1,100 @@
+--- a/plan_stream.cpp
++++ b/plan_stream.cpp
+@@ -1,7 +1,8 @@
+ #include "plan_build_info.hpp"
+ #include "plan.hpp"
+ #include "static_loading_guard.hpp"
+-#include <dm_motor_interfaces/msg/motor_feedback.hpp>
++#include "static_raw_feedback.hpp"
++#include <can_bus/msg/frame.hpp>
+ #include <dm_motor_interfaces/msg/motor_state.hpp>
+ #include <can_bus/msg/status.hpp>
+ #include <regex>
+@@ -291,21 +292,33 @@
+     maximum_receive_work_ns=std::max(maximum_receive_work_ns,mono_ns()-begin);
+   };
+ 
+-  using Feedback=dm_motor_interfaces::msg::MotorFeedback;
++  using Feedback=surface_research::StaticRawFeedback;
++  using RawFrame=can_bus::msg::Frame;
+   using State=dm_motor_interfaces::msg::MotorState;
+   using Status=can_bus::msg::Status;
+-  Feedback::ConstSharedPtr feedback;State::ConstSharedPtr state;Status::ConstSharedPtr bus;
++  std::optional<Feedback> feedback;State::ConstSharedPtr state;Status::ConstSharedPtr bus;
+   double state_at=0,bus_at=0;std::string guard_fault;
+   double feedback_delivery=0.;
++  uint64_t raw_feedback_count=0;std::string guard_raw_hex;
+   uint64_t feedback_direct_total=0,feedback_direct_this_check=0;
+   double feedback_drain_duration=0.,feedback_drain_max=0.;
+-  const auto accept_feedback=[&](Feedback::ConstSharedPtr value) {
+-    if(feedback && (value->feedback_count<=feedback->feedback_count || value->receive_time<=feedback->receive_time))
+-      guard_fault="static guard feedback counter/time regression";
+-    feedback=value;
+-    feedback_delivery=mono();
++  const auto accept_feedback=[&](RawFrame::ConstSharedPtr frame) {
++    try {
++      const auto value=surface_research::static_raw_feedback(*frame);
++      if(!value)return;
++      if(feedback && value->received_ns<=feedback->received_ns)
++        throw std::runtime_error("static guard feedback counter/time regression");
++      feedback=*value;
++      ++raw_feedback_count;
++      guard_raw_hex=surface_research::static_raw_hex(*value);
++      feedback_delivery=mono();
++    } catch(const std::exception &error) {guard_fault=error.what();}
+   };
+-  const auto feedback_sub=node->create_subscription<Feedback>(config.topic_prefix+"/motor_3/feedback",
++  // Reuse the existing C route. No client registration, writes or new heartbeat.
++  // The epoch/token/state contract below still gates every publication.
++  const auto raw_feedback_topic=(config.topic_prefix.empty()?std::string("/can/main"):config.topic_prefix+"/can")+
++    "/clients/"+config.guard_token+"/rx";
++  const auto feedback_sub=node->create_subscription<RawFrame>(raw_feedback_topic,
+     rclcpp::QoS(8).best_effort(),accept_feedback);
+   const auto drain_guard_feedback=[&] {
+     // The main executor may have finished before a newer sample arrived.
+@@ -314,11 +327,11 @@
+     // original acquisition time and counter. The main thread owns both paths.
+     const double began=mono();
+     feedback_direct_this_check=0;
+-    Feedback sample;
++    RawFrame sample;
+     rclcpp::MessageInfo info;
+     for(unsigned i=0;i<8 && !interrupted && rclcpp::ok();++i) {
+       if(!feedback_sub->take(sample,info))break;
+-      accept_feedback(std::make_shared<Feedback>(std::move(sample)));
++      accept_feedback(std::make_shared<RawFrame>(std::move(sample)));
+       ++feedback_direct_this_check;
+       ++feedback_direct_total;
+       if(!guard_fault.empty())break;
+@@ -350,10 +363,11 @@
+        !state->absolute_position_valid || !state->control_owner.empty() || state->task_active ||
+        (!state->active_source.empty() && state->active_source!=config.client) || state->status>1 ||
+        (probing && state->status!=0) || (!probing && !preparing && state->status!=1) ||
+-       feedback->motor_id!=3 || !feedback->absolute_position_valid ||
++       (probing && feedback->status!=0) || (!probing && !preparing && feedback->status!=1) ||
++       std::max(feedback->mos_temperature,feedback->rotor_temperature)>=48 ||
+        std::max(state->mos_temperature,state->rotor_temperature)>=48)
+       throw std::runtime_error("static guard C identity, lifecycle or thermal boundary");
+-    guard_sample=feedback->receive_time;guard_count=feedback->feedback_count;
++    guard_sample=feedback->receive_time;guard_count=raw_feedback_count;
+     guard_p=feedback->native_position;guard_v=feedback->velocity;guard_age=now-guard_sample;
+     guard_bound=surface_research::static_loading_bound(target.position,target.velocity,target.kp,target.kd,target.torque,guard_p,guard_v,guard_age);
+     surface_research::admit_static_loading(target.position,target.velocity,target.kp,target.kd,target.torque,guard_p,guard_v,guard_age);
+@@ -489,6 +503,7 @@
+         << ",\"stamp_nanosec\":" << message.header.stamp.nanosec
+         << ",\"guard_bound\":" << guard_bound << ",\"guard_native_p\":" << guard_p << ",\"guard_native_v\":" << guard_v
+         << ",\"guard_age\":" << guard_age << ",\"guard_sample\":" << guard_sample << ",\"guard_count\":" << guard_count
++        << ",\"guard_frame_ns\":" << (feedback?feedback->received_ns:0) << ",\"guard_frame_hex\":" << json(guard_raw_hex)
+         << ",\"guard_delivery\":" << feedback_delivery << ",\"guard_direct_takes\":" << feedback_direct_this_check
+         << ",\"guard_drain_duration\":" << feedback_drain_duration
+         << ",\"mode\":1,\"position\":" << target.position << ",\"velocity\":" << target.velocity
+@@ -752,6 +767,9 @@
+     <<",\"loading_warmup_gaps\":"<<(loading_cache?loading_cache->warmup_gaps():0)
+     <<",\"maximum_receive_work_ns\":"<<maximum_receive_work_ns
+     <<",\"loading_late_ticks_held\":"<<loading_late_ticks_held;
++  summary << ",\"static_guard_feedback_sensor\":\"native_compact_C_client_RX\",\"static_guard_feedback_count_kind\":\"local_raw_receive_count\""
++    << ",\"static_guard_feedback_topic\":" << json(raw_feedback_topic)
++    << ",\"static_guard_feedback_header_sha256\":\"feba46fd4a9ff0e369460d088814bb2b65a7b315e60f8728241f92ae8ccddba4\"";
+   summary << ",\"commands\":" << commands << ",\"probe_count\":" << probe_count << ",\"max_gap\":" << max_gap
+     << ",\"max_publish_duration\":" << max_publish_duration
+     << ",\"static_guard_enabled\":true,\"static_guard_limit\":0.70,\"static_guard_checks\":" << guard_checks

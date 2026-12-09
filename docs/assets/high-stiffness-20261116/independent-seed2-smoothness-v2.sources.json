@@ -1,0 +1,50 @@
+{
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/response-comparison-figure-preparation/render_smoothness_layout_v2.py",
+    "sha256": "f5d8b4e12c5c6cab09785adaee54d2a7a3593ddce1bf2975c9e6c864c6978d64"
+  },
+  "inputs": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/actual001/RESULT.json",
+      "sha256": "ce1d06b0f3efd1771e9d09e7c89337ca5dc603833fe55634c176530f6bfb33de"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/second-record-ct-preparation/actual001/RESULT.json",
+      "sha256": "17a6f4b098373da1a8e51b0ba6467e43d2d8c5c0bf46a696713239c836837b9d"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/engineering-root/analysis001/RESULT.json",
+      "sha256": "81ecf6b3e229fed111684588a63ce307fce396a5a332a289812d47cfc0b19e37"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/node-preparation/engineering-root/analysis001/RESULT.json",
+      "sha256": "e4a4ff977790eb14af4a961d86ac2ae0f39377385ecde8867a642f443e9dea90"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/response-comparison-figure-preparation/DESIGN-NOTE.md",
+      "sha256": "b4b7a52ac242783e4b8bc8b4b9e81b4ee89d40252724b5d8fce669b82a6641a7"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/independent-seed2-smoothness-v2.png",
+      "sha256": "59d6ca44f4815fe27e182c532bdbfd0b8061a3b874805e36f45d74aad50d41aa"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/independent-seed2-smoothness-v2.svg",
+      "sha256": "fc57d6fab400cc65324085f096757f026c8b97ad47e17427ed0be79249d5bd98"
+    }
+  ],
+  "scope": "Original six position metrics only; legend layout correction",
+  "display_transforms": [
+    "rad to mrad",
+    "per-metric value/original limit"
+  ],
+  "layout_correction": "Legend moved outside axes because original obscured final metric annotation",
+  "fitting": false,
+  "CT_state_or_response_regeneration": false,
+  "raw_reanalysis": false,
+  "rescoring": false,
+  "confidence_intervals": false,
+  "hardware": false
+}

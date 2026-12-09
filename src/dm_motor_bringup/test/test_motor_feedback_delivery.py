@@ -321,30 +321,32 @@ class MotorFeedbackDelivery(unittest.TestCase):
             fixture.settle(0.2)
             fixture.streaming = False
             expired_at = time.monotonic()
-            fixture.wait(lambda: fixture.state.host_fault and fixture.state.status == 0
+            fixture.wait(lambda: fixture.state.output_inhibited and fixture.state.status == 1
                          and fixture.state.feedback_fresh and not fixture.state.target_active)
-            self.assertIn("publisher timeout", fixture.state.error)
-            self.assertTrue(any(stop_frame(row) and row["received_steady"] * 1e-9 >= expired_at
+            self.assertRegex(fixture.state.error, "publisher timeout|Setpoint validity expired")
+            self.assertFalse(any(stop_frame(row) and row["received_steady"] * 1e-9 >= expired_at
                                 for row in fixture.wire_tx))
             report["publisher_timeout_error"] = fixture.state.error
-            fixture.operation(MotorRequest.RESET_HOST_FAULT)
-            fixture.wait(lambda: fixture.state.phase == MotorState.DISABLED and not fixture.state.host_fault)
-            fixture.enable_stream()
+            self.assertFalse(fixture.state.host_fault)
+            fixture.streaming = True
+            fixture.wait(lambda: fixture.state.target_active and not fixture.state.output_inhibited)
             fixture.settle(0.15)
             fixture.pause_feedback(True)
             paused_at = time.monotonic()
-            fixture.wait(lambda: fixture.state.host_fault and not fixture.state.feedback_fresh)
+            fixture.wait(lambda: fixture.state.output_inhibited and not fixture.state.feedback_fresh)
             self.assertIn("feedback", fixture.state.error.lower())
             report["feedback_timeout_error"] = fixture.state.error
+            fixture.streaming = False
             fixture.pause_feedback(False)
-            fixture.wait(lambda: fixture.state.feedback_fresh and fixture.state.status == 0)
+            fixture.wait(lambda: fixture.state.feedback_fresh and fixture.state.status == 1)
             fixture.settle(0.2)
-            self.assertTrue(fixture.state.host_fault)
-            self.assertEqual(fixture.state.phase, MotorState.FAULT)
+            self.assertFalse(fixture.state.host_fault)
+            self.assertEqual(fixture.state.phase, MotorState.ENABLED)
             self.assertFalse(fixture.state.target_active)
-            self.assertTrue(any(stop_frame(row) and row["received_steady"] * 1e-9 >= paused_at
+            self.assertFalse(any(stop_frame(row) and row["received_steady"] * 1e-9 >= paused_at
                                 for row in fixture.wire_tx))
-            report["feedback_recovery_did_not_enable"] = True
+            report["feedback_recovery_did_not_restore_old_target"] = True
+            self.confirm_stop(fixture)
             reports[label] = report
             (self.directory / "delivery-summary.json").write_text(json.dumps(reports, indent=2) + "\n")
             fixture.close()

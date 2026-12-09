@@ -251,6 +251,9 @@ def test_stage_parameters_are_atomic_and_update_the_actual_experiment_plan(scene
     assert web.current["state"]["generation"] == generation
     assert web.current["state"]["fourier_settings"]["training_cycles"] == 5
     code, error = web.request("/api/configure", web.body({"fourier_max_torque": 5.0}))
+    assert code == 200, error
+    web.wait(lambda data: data["state"]["generation"] >= error["generation"])
+    code, error = web.request("/api/configure", web.body({"fourier_max_torque": scene.state.torque_limit + 1.0}))
     assert code == 409 and "fourier_max_torque" in error["error"], error
     assert scene.state.phase == MotorState.DISABLED
 

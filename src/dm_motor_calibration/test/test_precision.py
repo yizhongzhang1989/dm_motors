@@ -182,7 +182,7 @@ def test_precision_default_is_not_a_low_speed_proxy():
     assert settings.validation_speeds == tuple((a + b) / 2 for a, b in zip(settings.speeds[:-1], settings.speeds[1:]))
     assert settings.minimum_duration > 3000
     for changed in ({"speeds": (0.1, 0.5, 1.0)}, {"max_speed": 6.0}, {"max_travel": 1.0},
-                    {"repetitions": 2}, {"time_budget": 10}, {"velocity_kd": 2.0},
+                    {"repetitions": 2}, {"time_budget": 10}, {"velocity_kd": 5.01},
                     {"baseline_settle_time": -1},
                     {"static_conditioning_repetitions": -1}, {"static_conditioning_repetitions": 9}):
         with pytest.raises(CalibrationError):
@@ -553,7 +553,7 @@ def test_recording_retains_every_row_and_surfaces_io_failure(tmp_path):
         failed.close()
 
 
-def test_baseline_is_read_only_and_motion_limits_do_not_relax():
+def test_baseline_is_read_only_and_range_issues_remain_observations():
     settings = PrecisionSettings(speeds=(0.3, 1.0, math.tau), time_budget=1000, acceleration=12, jerk=100,
                                  warmup_repetitions=0)
     engine = PrecisionExperiment(settings, 0.0)
@@ -562,11 +562,11 @@ def test_baseline_is_read_only_and_motion_limits_do_not_relax():
         assert not engine.control(now).enable
         engine.ingest(Sample(now, 0, 0, 0, 25))
     assert engine.phase == "await_enable"
-    with pytest.raises(CalibrationError, match="protection"):
-        engine.ingest(Sample(2.005, 0, 8, 0, 25))
+    engine.ingest(Sample(2.005, 0, 8, 0, 25))
+    assert "planned_motion_range" in engine.collection_notes
     thermal = PrecisionExperiment(settings, 0.0)
     thermal.ingest(Sample(0, 0, 0, 0, 25))
     thermal.ingest(Sample(0.005, 0, 0, 0, 28))
     assert "temperature_span" in thermal.collection_notes
-    with pytest.raises(CalibrationError, match="protection"):
-        thermal.ingest(Sample(0.010, 0, 0, 0, 49))
+    thermal.ingest(Sample(0.010, 0, 0, 0, 49))
+    assert thermal.latest.temperature == 49

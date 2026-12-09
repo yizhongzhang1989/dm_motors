@@ -68,7 +68,7 @@ CONSTRAINT_DEFAULTS = {
 }
 EDITABLE_CONSTRAINT_TYPES = {name: type(value) for name, value in CONSTRAINT_DEFAULTS.items()}
 CONSTRAINT_LABELS = {
-    "max_torque": "输出力矩预算 / Nm", "max_speed": "速度停止门限 / rad/s",
+    "max_torque": "输出力矩预算 / Nm", "max_speed": "计划速度预算 / rad/s",
     "max_travel": "相对行程预算 / rad", "max_temperature": "温度停止门限 / °C",
     "feedback_timeout": "反馈新鲜度上限 / s", "target_validity": "目标有效期 / s",
     "compensation_deadband": "补偿速度死区 / rad/s", "compensation_smoothing": "补偿平滑速度 / rad/s",
@@ -180,13 +180,14 @@ def parameter_schema(constraint_bounds: dict | None = None) -> dict:
     constraints = {
         name: {"label": constraint_label(name), "type": "integer" if EDITABLE_CONSTRAINT_TYPES[name] is int else "number",
                "min": bounds["min"], "max": bounds["max"]}
-        for name, bounds in (constraint_bounds or {}).items() if name in EDITABLE_CONSTRAINT_TYPES}
+        for name, bounds in (constraint_bounds or {}).items()
+        if name in EDITABLE_CONSTRAINT_TYPES and not name.endswith("max_temperature")}
     groups = {**GROUPS}
     if constraints:
         groups["constraints"] = {
             "title": "应用层约束", "fields": list(constraints),
             "note": "只在确认失能后应用。非零/关联条件由后端再次校验；力矩与速度受驱动能力约束，其他项不超过节点启动预算。"
-                    "实测力矩停止门限仍为输出预算的 1.25 倍。修改此处不写驱动配置或设备寄存器。"}
+                    "这些是有限激励与数据质量预算，超出实测范围仍记录；不触发失能。温度阈值在电机面板单独设置。"}
     return {"groups": groups, "fields": {**{
         name: {"label": label, "type": "array" if kind is list else "integer" if kind is int else "number",
                "min": low, "max": high}

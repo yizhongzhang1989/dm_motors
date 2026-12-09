@@ -1,0 +1,287 @@
+schema_version: 1
+hardware_followup:
+  evidence: hardware_bilateral_free_release_20261109.yaml
+  finding: K200 D1 oscillated and saturated in hardware driven sweeps. Matched-trajectory
+    simulation did not reproduce it. This scan does not predict hardware stability limits.
+scope: Offline exploration, not hardware qualification. Wall stiffness/damping are
+  assumed. Release residual and apparent static stiffness must be assessed separately;
+  no automatic stability claim is made.
+results_path: /home/robot/.ros/dm_motor_optimization/20261109-resume/stiffness-production-gains/RESULTS.json
+results_sha256: b3011b71c55d254d1ff109bcc3915bdea6c41977a7ce54272816bf401e9b5e17
+inputs:
+  binary:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/build-stage4/dm_motor_bilateral_control/three_motor_fixture
+    sha256: 56ccf4c83523a473af23fd4f65bf4bd1f59ce4d139d1cbd2154b99426ec566f5
+  models:
+    path: /home/robot/Documents/dm_motors/config/measured_motor_models.yaml
+    sha256: efddb0f45e5c853b68f294603b808ad71c75aefcbcd70e9da8ab93aa1acdad27
+  controller_config:
+    path: /home/robot/Documents/dm_motors/config/bilateral_physical_rig.yaml
+    sha256: 43558e9e91071931f07b4ca75167dfe2219d5f2b011c8109715850af4fdf263a
+  calibration_file:
+    path: /home/robot/Documents/dm_motors/config/bilateral_optimized_parameters_20261104.yaml
+    sha256: bcef4f47c71bb9dcc61c4cad92efcf5de1505e83d54bdf9b8cb4011139a5de7a
+cases: 160
+all_can_timing_audits_passed: true
+friction_fraction: 0.6
+candidates:
+- stiffness: 50
+  coupling_damping: 0.4975
+  native_kd: 1.0
+  release:
+    peak_speed: 1.801260355287555
+    tail_speed_rms: 0.0
+    peak_relative_error: 0.011669323537033344
+    peak_a_shaft_torque: 1.3793431453281746
+    headroom_clipped_fraction: 0.0
+    events:
+      frames:
+        '1': 2500
+        '2': 2500
+        '3': 2500
+      sample_phases:
+        '1':
+        - 32
+        '3':
+        - 32
+        '2':
+        - 0
+      delay_violations: 0
+      period_violations: 0
+      future_source_violations: 0
+      frame_size_violations: 0
+      audit_passed: true
+  wall:
+    peak_speed: 0.23256666146194996
+    tail_speed_rms: 0.0
+    peak_relative_error: 0.060156010798286405
+    peak_a_shaft_torque: 3.1628426328827075
+    headroom_clipped_fraction: 0.0
+    events:
+      frames:
+        '1': 1625
+        '2': 1625
+        '3': 1625
+      sample_phases:
+        '1':
+        - 32
+        '3':
+        - 32
+        '2':
+        - 0
+      delay_violations: 0
+      period_violations: 0
+      future_source_violations: 0
+      frame_size_violations: 0
+      audit_passed: true
+    contact_samples: 5451
+    static_contact_samples: 1166
+    apparent_a_stiffness: 52.44857761015127
+- stiffness: 200
+  coupling_damping: 1
+  native_kd: 2.005
+  release:
+    peak_speed: 1.8012726946926785
+    tail_speed_rms: 0.0
+    peak_relative_error: 0.00590891121691077
+    peak_a_shaft_torque: 1.4748707504196805
+    headroom_clipped_fraction: 0.0
+    events:
+      frames:
+        '1': 2500
+        '2': 2500
+        '3': 2500
+      sample_phases:
+        '1':
+        - 32
+        '3':
+        - 32
+        '2':
+        - 0
+      delay_violations: 0
+      period_violations: 0
+      future_source_violations: 0
+      frame_size_violations: 0
+      audit_passed: true
+  wall:
+    peak_speed: 0.23256666146194996
+    tail_speed_rms: 0.0
+    peak_relative_error: 0.01850145413736541
+    peak_a_shaft_torque: 3.8984645611109685
+    headroom_clipped_fraction: 0.0
+    events:
+      frames:
+        '1': 1625
+        '2': 1625
+        '3': 1625
+      sample_phases:
+        '1':
+        - 32
+        '3':
+        - 32
+        '2':
+        - 0
+      delay_violations: 0
+      period_violations: 0
+      future_source_violations: 0
+      frame_size_violations: 0
+      audit_passed: true
+    contact_samples: 5463
+    static_contact_samples: 2267
+    apparent_a_stiffness: 208.67232279006714
+- stiffness: 400
+  coupling_damping: 1.5
+  native_kd: 3.005
+  release:
+    peak_speed: 1.801254901300295
+    tail_speed_rms: 0.0
+    peak_relative_error: 0.00371032869901336
+    peak_a_shaft_torque: 1.5823436154010984
+    headroom_clipped_fraction: 0.0
+    events:
+      frames:
+        '1': 2500
+        '2': 2500
+        '3': 2500
+      sample_phases:
+        '1':
+        - 32
+        '3':
+        - 32
+        '2':
+        - 0
+      delay_violations: 0
+      period_violations: 0
+      future_source_violations: 0
+      frame_size_violations: 0
+      audit_passed: true
+  wall:
+    peak_speed: 0.23256666146194996
+    tail_speed_rms: 0.0
+    peak_relative_error: 0.009697500789829464
+    peak_a_shaft_torque: 4.053776549960562
+    headroom_clipped_fraction: 0.0
+    events:
+      frames:
+        '1': 1625
+        '2': 1625
+        '3': 1625
+      sample_phases:
+        '1':
+        - 32
+        '3':
+        - 32
+        '2':
+        - 0
+      delay_violations: 0
+      period_violations: 0
+      future_source_violations: 0
+      frame_size_violations: 0
+      audit_passed: true
+    contact_samples: 5493
+    static_contact_samples: 3362
+    apparent_a_stiffness: 410.06188713128216
+- stiffness: 600
+  coupling_damping: 2
+  native_kd: 4.005
+  release:
+    peak_speed: 1.8012667226736117
+    tail_speed_rms: 0.0
+    peak_relative_error: 0.0027836981779132686
+    peak_a_shaft_torque: 1.668014733726342
+    headroom_clipped_fraction: 0.0
+    events:
+      frames:
+        '1': 2500
+        '2': 2500
+        '3': 2500
+      sample_phases:
+        '1':
+        - 32
+        '3':
+        - 32
+        '2':
+        - 0
+      delay_violations: 0
+      period_violations: 0
+      future_source_violations: 0
+      frame_size_violations: 0
+      audit_passed: true
+  wall:
+    peak_speed: 0.23256666146194996
+    tail_speed_rms: 0.0
+    peak_relative_error: 0.00662190192245532
+    peak_a_shaft_torque: 4.110716262860185
+    headroom_clipped_fraction: 0.0
+    events:
+      frames:
+        '1': 1625
+        '2': 1625
+        '3': 1625
+      sample_phases:
+        '1':
+        - 32
+        '3':
+        - 32
+        '2':
+        - 0
+      delay_violations: 0
+      period_violations: 0
+      future_source_violations: 0
+      frame_size_violations: 0
+      audit_passed: true
+    contact_samples: 5486
+    static_contact_samples: 3566
+    apparent_a_stiffness: 603.3268797183471
+- stiffness: 800
+  coupling_damping: 2.4
+  native_kd: 4.805
+  release:
+    peak_speed: 1.8012643490851568
+    tail_speed_rms: 0.0
+    peak_relative_error: 0.0029025412666873057
+    peak_a_shaft_torque: 1.7212351476767547
+    headroom_clipped_fraction: 0.0
+    events:
+      frames:
+        '1': 2500
+        '2': 2500
+        '3': 2500
+      sample_phases:
+        '1':
+        - 32
+        '3':
+        - 32
+        '2':
+        - 0
+      delay_violations: 0
+      period_violations: 0
+      future_source_violations: 0
+      frame_size_violations: 0
+      audit_passed: true
+  wall:
+    peak_speed: 0.23256666146194996
+    tail_speed_rms: 0.0
+    peak_relative_error: 0.005056076799811779
+    peak_a_shaft_torque: 4.146091286728109
+    headroom_clipped_fraction: 0.0
+    events:
+      frames:
+        '1': 1625
+        '2': 1625
+        '3': 1625
+      sample_phases:
+        '1':
+        - 32
+        '3':
+        - 32
+        '2':
+        - 0
+      delay_violations: 0
+      period_violations: 0
+      future_source_violations: 0
+      frame_size_violations: 0
+      audit_passed: true
+    contact_samples: 5479
+    static_contact_samples: 3769
+    apparent_a_stiffness: 789.6020880698278

@@ -1,0 +1,190 @@
+schema_version: 1
+date: '2026-11-10'
+scope: A/C refixed by user; personnel/tools clear confirmed; B free. Physical hard
+  contact explicitly deferred by user because no stop can be installed.
+hardware_contact_tested: false
+default_promoted: true
+selection: Retain K75/D.65/f.3; persist previously tested AB event feedback and C
+  periodic feedback. Current-condition selected protocols only.
+configuration:
+  stiffness: 75.0
+  coupling_damping: 0.65
+  local_damping: 0.005
+  friction_compensation_fraction: 0.3
+  friction_torque_limit: 0.4
+  extra_viscous_b: 0.02584737521699079
+  AB_event_driven_feedback: true
+  C_event_driven_feedback: false
+  AB_velocity_bandwidth_hz: 100
+  C_velocity_bandwidth_hz: 40
+preparation:
+  long_and_medium_high_release:
+    C_kp: 10.0
+    C_kd: 0.6
+    release_plateau_s: 0.6
+  low_release:
+    speed_rad_s: 0.3
+    C_kp: 5.0
+    C_kd: 1.0
+    release_plateau_s: 5.0
+    independent_passes: 3
+profile:
+  path: /home/robot/Documents/dm_motors/config/bilateral_physical_rig.yaml
+  sha256: 93626a8e6482938fb91a2eaddfb2f3ecfdea67ab62ef4a8d5fb2bf9ead6e42c4
+full_acquisition_inventory:
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/refixed-evidence-stage17.json
+  sha256: dadd48188f4a8d102f4a718d593c4259f420413b89844ccdc14802649641102f
+all_bilateral_acquisitions: 31
+model:
+  path: /home/robot/Documents/dm_motors/config/ac_shaft_refixed_20261110.yaml
+  sha256: 9c61f04e4f3345148e6853327175e88f03a6351a8feabc46c96f83846b1e00ec
+shared_model:
+  path: /home/robot/Documents/dm_motors/config/measured_motor_models.yaml
+  sha256: d04e89b428e5ae453241aeb364d3092cd89964697359710e713093785b6a6d85
+final_state_and_processes:
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/refixed-final-profile-validation-stage17.json
+  sha256: 0500c885157fffe482393c2b0aff7dda5386464ca2cb9d2ef55712d13b203390
+controller_replay:
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/controller-trace-replay-stage17/AUDIT.json
+  sha256: e2a23b2433982473d5cf3279fa38ab676b62bd86d8be57e3c272772791e72d31
+selected_trials:
+- name: bilateral-K75-D065-refixed-release-C5D1-p5-r2-stage17
+  kind: release
+  passed: true
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K75-D065-refixed-release-C5D1-p5-r2-stage17/result.json
+    sha256: 4df52064e1d14927989038a09198ddb8cc326af876ce35d08b8469e5c47e2921
+  score:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/bilateral-K75-D065-refixed-release-C5D1-p5-r2-stage17-score.json
+    sha256: 7ecffdfaf4e1e27c2c190cd481b5786d4d2b44deca65b9c5313736275de484a9
+  driver_kp: 5.0
+  driver_kd: 1.0
+  requested_speed: 0.3
+  pre_release_speed_rad_s:
+    '1': 0.3085210932198549
+    '2': 0.3067899545431869
+    '3': 0.3056114254050233
+  latest_settled_confirmation_s: 0.6000000000000001
+  max_coast_rad: 0.00842962436482253
+- name: bilateral-K75-D065-refixed-release-C5D1-p5-r3-stage17
+  kind: release
+  passed: true
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K75-D065-refixed-release-C5D1-p5-r3-stage17/result.json
+    sha256: 8720417332ec42f392519004d9206de678de0a36d5c7f9c044b6427beafd6d05
+  score:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/bilateral-K75-D065-refixed-release-C5D1-p5-r3-stage17-score.json
+    sha256: 959b57a333b37fd097e670487256ba16db2205cf8bfeeae09f211b3fe639c55f
+  driver_kp: 5.0
+  driver_kd: 1.0
+  requested_speed: 0.3
+  pre_release_speed_rad_s:
+    '1': 0.30333171527892744
+    '2': 0.30444487682155313
+    '3': 0.3025190668880729
+  latest_settled_confirmation_s: 0.55
+  max_coast_rad: 0.006984602048731858
+- name: bilateral-K75-D065-refixed-release-C5D1-p5-stage17
+  kind: release
+  passed: true
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K75-D065-refixed-release-C5D1-p5-stage17/result.json
+    sha256: e989c17d381b80a8feab7baa268706c68b461eca40e2e7045b6cacb1fcd94d23
+  score:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/bilateral-K75-D065-refixed-release-C5D1-p5-stage17-score.json
+    sha256: be47ff29816fb2b4efa764486aa264a6e9e00403ffe254fc16960dbc13060bbb
+  driver_kp: 5.0
+  driver_kd: 1.0
+  requested_speed: 0.3
+  pre_release_speed_rad_s:
+    '1': 0.2955663267108027
+    '2': 0.298900528231498
+    '3': 0.3010016751644309
+  latest_settled_confirmation_s: 0.6000000000000001
+  max_coast_rad: 0.011336849752126454
+- name: bilateral-K75-D065-refixed-release-v13p2-stage17
+  kind: release
+  passed: true
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K75-D065-refixed-release-v13p2-stage17/result.json
+    sha256: 03a8a3aec4cd760a9eac8d9b56e4aeb00a72fd5a5bfbcdd305fe389b78bdf619
+  score:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/bilateral-K75-D065-refixed-release-v13p2-stage17-score.json
+    sha256: 93e0881fd03664203653f94d662eea2a164de7a63647f30f4c42780ec0458173
+  driver_kp: 10.0
+  driver_kd: 0.6
+  requested_speed: 13.2
+  pre_release_speed_rad_s:
+    '1': 13.183048595178636
+    '2': 13.20924224872359
+    '3': 13.143814677034927
+  latest_settled_confirmation_s: 2.1
+  max_coast_rad: 9.113819044995466
+- name: bilateral-K75-D065-refixed-release-v1p5-stage17
+  kind: release
+  passed: true
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K75-D065-refixed-release-v1p5-stage17/result.json
+    sha256: 0288ae3e611519275249715d39f519c88b4ea598a27c1c6aa83a8f6474f856ff
+  score:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/bilateral-K75-D065-refixed-release-v1p5-stage17-score.json
+    sha256: 2aed80a22b7ac6942df197b5075488d90ba6888be54d93a1a55c28a4e53eb77a
+  driver_kp: 10.0
+  driver_kd: 0.6
+  requested_speed: 1.5
+  pre_release_speed_rad_s:
+    '1': 1.4955618943818114
+    '2': 1.494920285853536
+    '3': 1.4933690261692145
+  latest_settled_confirmation_s: 3.4000000000000004
+  max_coast_rad: 0.17233149025858552
+- name: bilateral-K75-D065-refixed-release-v6-stage17
+  kind: release
+  passed: true
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K75-D065-refixed-release-v6-stage17/result.json
+    sha256: d9f1f0f440206419b66e3e8e2b14f44b854b09cd4c439282f7338ddb68c6101b
+  score:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/bilateral-K75-D065-refixed-release-v6-stage17-score.json
+    sha256: 49956c6ddcfab9cffaafd76c6aafd9754f94f747eeb7e55892dc5ae4058d39d8
+  driver_kp: 10.0
+  driver_kd: 0.6
+  requested_speed: 6.0
+  pre_release_speed_rad_s:
+    '1': 6.048534313273483
+    '2': 6.035691844449223
+    '3': 6.039289446684566
+  latest_settled_confirmation_s: 1.35
+  max_coast_rad: 2.1874731713258155
+- name: bilateral-K75-D065-refixed-variable-long-stage17
+  kind: long_variable
+  passed: true
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K75-D065-refixed-variable-long-stage17/result.json
+    sha256: 6e23a97ef84d5ec155fbb8e3d918937e749521b9464931f26dc035084af792bc
+  score:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/bilateral-K75-D065-refixed-variable-long-stage17-score.json
+    sha256: eb91d00ab5bd05cb4e541ec7b86633818881f3e1bb5619454e0bebe97e138a2e
+  driver_kp: 10.0
+  driver_kd: 0.6
+  requested_speed: 13.2
+  final_acceptance: true
+  speed_windows: 612
+  failed_speed_windows: 0
+limits:
+- Passing finite free-motion/release protocols does not establish a maximum stiffness
+  or physical hard-contact stiffness.
+- Release includes connected/enabled C with zero requested PD/torque for five seconds
+  before planned STOP.
+- Acquisition completeness and physical pass are distinct; failed candidates remain
+  in this report.
+- Static model is on reported torque scale; damping/thermal/noise and device application
+  timing have documented assumptions. Fixed-median simulation timing misses some physical
+  saturation.
+- C20/D1, C30/D1 and C15/D1 with2s low preparation each had pass/fail repeats. C5/D1
+  with5s passed three independent positions; no universal low-speed reliability claim.
+- K90/D.75 and K100/D.8 full-length tests failed published saturation criteria; only
+  K75 retained. One C40/D1 acquisition is diagnostic, outside frozen release scorer
+  gain domain.
+- Highest measured coast9.11382rad; finite five-second releases do not validate arbitrary
+  external loads or physical hard contact.

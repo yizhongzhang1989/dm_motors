@@ -1,0 +1,20 @@
+{
+  "script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/root_compare_release_observation_v2.py",
+    "sha256": "5ed6d3d16210dbdaad23e677f029ba627a98271080f815f166349a022baac6da"
+  },
+  "report": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/ROOT-RELEASE-OBSERVATION-COMPARISON-002.json",
+    "sha256": "35f652e5e429ee42b193f28bf9652468ab1302283c9c41c1fc4003a617440a7d"
+  },
+  "traces": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/release-observation-only-results001/observe-release/trace.csv",
+      "sha256": "bfc1eb1dcc731a6bffefa05b671156f5da510a5dbf0cf3089464a2c41e0c50fd"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/release-observation-only-64k-results001/observe-release/trace.csv",
+      "sha256": "62a6cc418f0291368173b0d8af775500f665daaebfe7bcd676c49b9b25da663e"
+    }
+  ]
+}

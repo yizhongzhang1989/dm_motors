@@ -117,7 +117,7 @@ def test_unmovable_motor_has_two_attempts_then_preserved_failure_no_retry():
 
 
 @pytest.mark.parametrize("field,value", [("position", .7001), ("velocity", 1.0001),
-                                        ("torque", .5001), ("temperature", 48.0), ("feedback_age", .081)])
+                                        ("torque", .5001), ("feedback_age", .081)])
 def test_single_observed_guard_violation_latches_abort_even_if_sample_is_saturated(field, value):
     state = engine()
     trace = pilot(state.next_candidate)
@@ -257,18 +257,25 @@ def test_tracking_first_selects_qualified_c1_after_return_only():
 
 @pytest.mark.parametrize("field,value", [("position", .85 * .7), ("position", -.85 * .7),
                                         ("velocity", .85), ("velocity", -.85), ("torque", .5001),
-                                        ("temperature", 48), ("feedback_age", .081)])
-def test_live_pilot_guard_stops_on_single_observation_and_cannot_restart(field, value):
+                                        ("temperature", 80)])
+def test_live_finite_excursions_remain_available_until_planned_end(field, value):
     state = tracking_engine()
     assert state.observe_pilot("C1", observation(), role="pilot")
-    bad = observation(time=.005, saturated=1, **{field: value})
-    assert not state.observe_pilot("C1", bad, role="pilot")
+    assert state.observe_pilot("C1", observation(time=.005, saturated=1, **{field: value}), role="pilot")
     result = state.snapshot()
-    assert result["status"] == "aborted"
-    assert state.next_candidate is None
+    assert result["status"] == "probe_ready" and state.next_candidate is not None
+    if field != "temperature":
+        assert result["live_pilot_observations"]["C1"]["planned_range_issues"]
+    json.dumps(result, allow_nan=False)
+
+
+def test_live_stale_feedback_aborts_without_fallback():
+    state = tracking_engine()
+    assert not state.observe_pilot("C1", observation(feedback_age=.081), role="pilot")
+    result = state.snapshot()
+    assert result["status"] == "aborted" and state.next_candidate is None
     assert not state.observe_pilot("C1", observation(time=.010), role="pilot")
     assert state.snapshot() == result
-    json.dumps(result, allow_nan=False)
 
 
 @pytest.mark.parametrize("second_time", [0.0, -.01, .081])
@@ -443,10 +450,10 @@ def test_v3_final_or_training_samples_never_choose_pilot_window(role, leg):
     assert state.snapshot()["status"] == "aborted" and not state.snapshot()["attempts"]
 
 
-def test_v3_live_and_retrospective_margin_remain_terminal():
+def test_v3_live_excursions_continue_but_completed_pilot_still_requires_quality():
     state = adaptive_engine()
-    assert not state.observe_pilot("C1", observation(velocity=.85), role="pilot")
-    assert state.snapshot()["status"] == "aborted" and state.next_candidate is None
+    assert state.observe_pilot("C1", observation(velocity=.85), role="pilot")
+    assert state.snapshot()["status"] == "probe_ready" and state.next_candidate is not None
     state = adaptive_engine()
     trace = pilot(state.next_candidate)
     velocity = trace.columns["velocity"].copy()

@@ -30,7 +30,7 @@ def payload(q,v,kp,kd):
     return bytes([p>>8,p&255,v>>4,((v&15)<<4)|(kp>>8),kp&255,kd>>4,((kd&15)<<4)|(tau>>8),tau&255]).hex()
 
 
-def make_trial(path):
+def make_trial(path, *, policy=1, native_reads=False, ab_kd=1.):
     path.mkdir();plan=Protocol(pilot=True);start=1000.;stop=start+plan.duration+.005
     names=('commands','targets','wire','feedback','state','bilateral','bus','events')
     files={name:(path/(name+'.jsonl')).open('w') for name in names};counts={name:0 for name in names}
@@ -50,10 +50,12 @@ def make_trial(path):
             if last is not None:maxgap=max(maxgap,command['time']-last)
             last=command['time'];emit('commands',command)
             for axis in (1,2,3):
-                target=dict(mode=1,position=r.q if axis==3 else 0.,velocity=r.v if axis==3 else 0.,kp=10. if axis==3 else 0.,kd=.6 if axis==3 else 1.,torque=0.)
+                target=dict(mode=1,position=r.q if axis==3 else 0.,velocity=r.v if axis==3 else 0.,kp=10. if axis==3 else 0.,kd=.6 if axis==3 else ab_kd,torque=0.)
                 emit('targets',dict(axis=axis,host_time=t+.0001,topic=f'/motor_{axis}/'+('target' if axis==3 else 'setpoint'),client_id=driver if axis==3 else source,sequence=i+1,target=target))
         for axis in (1,2,3):
-            wire('TX',t+.0002,axis,payload(r.q if axis==3 else 0.,r.v if axis==3 else 0.,10. if axis==3 else 0.,.6 if axis==3 else 1.))
+            wire('TX',t+.0002,axis,payload(r.q if axis==3 else 0.,r.v if axis==3 else 0.,10. if axis==3 else 0.,.6 if axis==3 else ab_kd))
+        if native_reads and i%250==0:
+            wire('TX',t+.0003,0x7ff,'0100335000000000')
         for axis in (1,2,3):
             receive=t+.0004;active=receive<stop;position=r.q if axis==3 else -(r.q-q0);velocity=r.v if axis==3 else -r.v
             feedback=dict(axis=axis,receive_time=receive,host_time=receive+.01,feedback_count=100000*axis+i,
@@ -66,6 +68,8 @@ def make_trial(path):
                 ready=True,target_active=active,active_source=(driver if axis==3 else source) if active else '',
                 task_active=False,simulated=False,host_fault=False,device_fault=False,error='',absolute_position_valid=True,
                 rejected_commands=0,applied_target_sequence=max(1,i+1) if active else 0,velocity=velocity))
+        if native_reads and i%250==0:
+            wire('RX',t+.0006,1,(b'\x01\x00\x33\x50'+struct.pack('<f',-(r.q-q0))).hex())
         if i%10==0:
             source_time=t+.0006;active=source_time<stop
             emit('bilateral',dict(**mapped_clock(source_time),phase=3 if active else 0,quality=0,operator_guarded=active,
@@ -96,6 +100,10 @@ def make_trial(path):
         driver_bandwidth=bandwidth,origins={'1':0.,'2':0.,'3':q0},guards=dict(speed=15.9,torque=3.8,travel=20.1,temperature=48),
         script_sha256=hashes['run_trial.py'],stream_binary_sha256='synthetic-not-an-executable',input_hashes=inputs,
         registry_sha256=inputs['system_parameters_file']['sha256'])
+    if policy==2:
+        result.update(control_policy_version=2,guards=dict(speed=None,torque=None,travel=None,temperature=None),
+            effective_configuration=dict(control_mode='differential_torque',coupling_damping=.65,local_damping=.005),
+            capabilities={str(a):dict(configuration=dict(mos_temperature_stop=50.,rotor_temperature_stop=50.)) for a in (1,2,3)})
     dump(path/'result.json',result)
     dump(path/'stream-result.json',dict(success=True,commands=n,max_gap=maxgap,protocol='long_variable_pilot',log_buffer_bytes=64*1024*1024))
     dump(path/'guard-result.json',dict(success=True,stop_confirmed=True,stationary_observed=True,reason='Parent FINISH'))
@@ -116,6 +124,42 @@ def test_complete_raw_pilot_passes_but_never_final_acceptance(pilot):
     assert len(result['wire']['steps'])==24
     assert len(result['feedback']['speed_windows']['windows'])==36
     assert result['states']['callback_delay'][1]['mean']==pytest.approx(.03)
+
+
+@pytest.fixture(scope='module')
+def policy2_pilot(tmp_path_factory):
+    return make_trial(tmp_path_factory.mktemp('long_policy2_parent')/'pilot',policy=2,native_reads=True,ab_kd=1.305)
+
+
+def test_current_policy_uses_recorded_native_gains_and_reads_without_motion_trips(policy2_pilot):
+    result=score_trial(policy2_pilot)
+    assert result['pilot_passed'] and not result['final_acceptance'],result['audit']
+    assert result['expected_AB_native_gains']['kd']==pytest.approx(1.305)
+    native=result['wire']['native_position_reads']
+    assert native['requests']>0
+    assert native['requests']==native['replies']==native['paired_requests']==native['paired_replies']
+
+
+@pytest.mark.parametrize('mutation,expected',[
+    ('gains','AB_native_PD_changed'),('native_write','non_mit_CAN_control_during_motion'),
+    ('thermal','feedback_overtemperature')])
+def test_current_policy_rejects_gain_change_write_and_overtemperature(policy2_pilot,tmp_path,mutation,expected):
+    target=tmp_path/mutation;shutil.copytree(policy2_pilot,target)
+    if mutation=='gains':
+        data=json.loads((target/'result.json').read_text());data['effective_configuration']['coupling_damping']=.4975
+        dump(target/'result.json',data)
+    else:
+        name='wire.jsonl' if mutation=='native_write' else 'feedback.jsonl'
+        data=[json.loads(line) for line in (target/name).read_text().splitlines()]
+        if mutation=='native_write':
+            row=next(row for row in data if row.get('kind')=='TX' and row['can_id']==0x7ff and row['received_steady']>1002*1e9)
+            row['data_hex']='0100555000000000'
+        else:
+            row=next(row for row in data if row['receive_time']>1002)
+            row['mos_temperature']=50
+        rows(target/name,data)
+    result=score_trial(target)
+    assert not result['passed'] and expected in result['audit']['failures'],result['audit']
 
 
 def test_raw_disable_and_truncated_feedback_cannot_pass(pilot,tmp_path):

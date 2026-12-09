@@ -208,7 +208,7 @@ class Dashboard(Node):
                     "capabilities": {"reanalysis": True,
                                      "manual_parameter_save": bool(self.state and "system_parameters_file" in self.state),
                                      "drag_control": bool(self.state and "calibration_configuration" in self.state),
-                                     "drag_manual_motion": bool(self.state and self.state.get("drag_motion_policy") == "driver_only"),
+                                     "drag_manual_motion": bool(self.state and self.state.get("drag_motion_policy") in ("thermal_only", "driver_only")),
                                      "drag_manual_stop": bool(self.state and self.state.get("drag_stop_policy") == "operator"),
                                      "drag_operator_speed": bool(self.state and self.state.get("drag_speed_policy") == "operator"),
                                      "fault_reset": bool(self.state and "can_reset_fault" in self.state),
@@ -347,9 +347,9 @@ class Dashboard(Node):
             request.header.stamp = self.get_clock().now().to_msg()
             try:
                 response = self.rpc(request)
-            except ApiError as error:
-                if start and error.status in (503, 504) and self.control.service_is_ready():
-                    self.control.call_async(CalibrationControl.Request(operation=CalibrationControl.Request.STOP))
+            except ApiError:
+                # A missing reply does not revoke the user's accepted START.
+                # The controller owns source validity; inspect its next snapshot.
                 raise
             self.get_logger().info(response.message)
             return {"message": response.message, "generation": response.generation}

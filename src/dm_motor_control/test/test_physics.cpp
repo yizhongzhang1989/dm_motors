@@ -52,6 +52,48 @@ TEST(Physics, FrictionDissipatesEnergyAndStaticFrictionHoldsSmallLoads)
   EXPECT_GT(static_model.state().position, 0.1);
 }
 
+TEST(Physics, SaturatingViscosityCoastConvergesToAnalyticSolutionAndDissipatesEnergy)
+{
+  for (double direction : {-1., 1.}) {
+    auto p = frictionless();
+    p.friction_model = "viscous"; p.viscous_friction = .4;
+    p.viscous_saturation_velocity = 2.; p.initial_velocity = direction * 8.;
+    const double exact = direction * 2 * std::asinh(std::sinh(4.) * std::exp(-.4));
+    double previous_error = 1;
+    for (double dt : {.001, .0005, .00025}) {
+      JointPhysics model(p);
+      double energy = model.state().mechanical_energy;
+      for (int i = 0; i < std::lround(1 / dt); ++i) {
+        model.step(dt, 0, 0, false);
+        EXPECT_LE(model.state().mechanical_energy, energy + 1e-12);
+        EXPECT_LE(model.state().friction_torque * model.state().velocity, 0);
+        energy = model.state().mechanical_energy;
+      }
+      const double error = std::abs(model.state().velocity - exact);
+      EXPECT_LT(error, previous_error * .6);
+      previous_error = error;
+      EXPECT_NEAR(model.state().velocity, exact, 1e-4);
+    }
+  }
+}
+
+TEST(Physics, SaturatingViscosityBalancesConstantLoadAtAnalyticEquilibrium)
+{
+  for (double direction : {-1., 1.}) {
+    auto p = frictionless(); p.inertia = .003;
+    p.coulomb_friction = .1; p.static_friction = .12;
+    p.viscous_friction = .03; p.viscous_saturation_velocity = 6.;
+    JointPhysics model(p);
+    for (int i = 0; i < 10000; ++i) {model.step(.00025, 0, direction * .22, false);}
+    EXPECT_NEAR(model.state().velocity, direction * 6 * std::atanh(.12 / .18), 1e-5);
+    EXPECT_NEAR(model.state().friction_torque, -direction * .22, 1e-7);
+  }
+  auto p = frictionless(); p.viscous_saturation_velocity = -1;
+  EXPECT_THROW(p.validate(), std::invalid_argument);
+  p.viscous_saturation_velocity = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_THROW(p.validate(), std::invalid_argument);
+}
+
 TEST(Physics, GravityAndContactProducePhysicalRestoringTorques)
 {
   auto p = frictionless(); p.initial_position = 0.5; p.gravity_torque = 2;
@@ -528,6 +570,35 @@ TEST(Physics, LuGreSubdivisionEnforcesEndpointAndUniquenessBounds)
   EXPECT_LE(result.maximum_uniqueness_ratio, .5);
   EXPECT_LE(std::abs(state.bristle_displacement), p.friction_displacement_scale);
   EXPECT_LT(result.maximum_energy_residual, 1e-14);
+}
+
+TEST(Physics, LuGreNearRestResolvesTheElasticMidpointWithoutAnEnergyFloor)
+{
+  auto p = lugre_parameters();
+  p.coulomb_friction = p.static_friction;
+  const double dt = 1. / 32000.;
+  const long double k = p.static_friction / p.friction_displacement_scale;
+  for (double scale : {1e-20, -1e-20, 1e-60, -1e-60, 1e-140, -1e-140}) {
+    p.initial_velocity = scale;
+    p.initial_bristle_displacement = -.002 * scale;
+    JointPhysics model(p);
+    for (unsigned i = 0; i < 100; ++i) {
+      const auto before = model.state();
+      // At these amplitudes the nonlinear bristle loss is below roundoff.
+      // Solve the independent, linear damped-elastic midpoint equations.
+      const long double w = (2 * p.inertia * before.velocity -
+        dt * k * before.bristle_displacement) /
+        (2 * p.inertia + dt * p.viscous_friction + dt * dt * k / 2);
+      const long double velocity = 2 * w - before.velocity;
+      const long double bristle = before.bristle_displacement + dt * w;
+      ASSERT_NO_THROW(model.step(dt, 0, 0, false));
+      const auto & after = model.state();
+      EXPECT_NEAR(after.velocity / scale, velocity / scale, 2e-14);
+      EXPECT_NEAR(after.bristle_displacement / scale, bristle / scale, 2e-14);
+      EXPECT_GT(after.total_storage, 0);
+      EXPECT_LE(after.total_storage / before.total_storage, 1 + 2e-14);
+    }
+  }
 }
 
 TEST(Physics, LuGreRejectsInvalidParametersWithoutChangingOtherFrictionDefaults)

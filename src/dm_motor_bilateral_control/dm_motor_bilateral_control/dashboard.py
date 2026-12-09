@@ -8,22 +8,21 @@ from dm_motor_interfaces.msg import BilateralState
 from dm_motor_interfaces.srv import BilateralControl
 
 
-FLOAT_FIELDS = ("stiffness", "coupling_damping", "local_damping", "max_torque",
+FLOAT_FIELDS = ("stiffness", "coupling_damping", "local_damping",
                 "friction_compensation_fraction", "friction_torque_limit",
-                "max_feedback_torque", "max_travel", "warning_temperature", "max_temperature",
                 "feedback_age", "pair_skew", "feedback_stop", "recovery_time")
-EDITABLE = ("direction", "motion_limits_enabled", "friction_compensation_enabled", *FLOAT_FIELDS)
+EDITABLE = ("direction", "friction_compensation_enabled", *FLOAT_FIELDS)
 PARAMETERS = (*EDITABLE, "motor_a", "motor_b", "rate", "target_validity", "operator_timeout",
               "allow_differential_hardware", "extra_viscous_a", "extra_viscous_b",
               "extra_viscous_velocity_limit", "coupling_mode")
 
 
-def validate_settings(settings, *, control_mode="native", kp_limit=500., kd_limit=1.):
+def validate_settings(settings, *, control_mode="native", kp_limit=500., kd_limit=5.):
     if not isinstance(settings, dict) or set(settings) != set(EDITABLE):
         raise ApiError(400, "settings must contain exactly the standard bilateral parameters")
     if type(settings["direction"]) is not int or settings["direction"] not in (-1, 1):
         raise ApiError(400, "direction must be 1 or -1")
-    for key in ("motion_limits_enabled", "friction_compensation_enabled"):
+    for key in ("friction_compensation_enabled",):
         if type(settings[key]) is not bool:
             raise ApiError(400, f"{key} must be boolean")
     result = dict(settings)
@@ -46,20 +45,14 @@ def validate_settings(settings, *, control_mode="native", kp_limit=500., kd_limi
     multiplier = 1 if control_mode == "native" else 2
     native_kp = 0 if control_mode == "differential_torque" else multiplier * result["stiffness"]
     native_kd = multiplier * result["coupling_damping"] + result["local_damping"]
-    if (not 0 <= result["stiffness"] <= 500 or result["coupling_damping"] < 0 or result["local_damping"] < 0
-            or native_kp > min(500., kp_limit) or native_kd > min(1., kd_limit)):
-        mapping = ("0 and 2*Dc+B (host Kc must be 0..500)" if control_mode == "differential_torque" else
+    if (result["stiffness"] < 0 or result["coupling_damping"] < 0 or result["local_damping"] < 0
+            or native_kp > min(500., kp_limit) or native_kd > min(5., kd_limit)):
+        mapping = ("0 and 2*Dc+B (host Kc must be nonnegative)" if control_mode == "differential_torque" else
                    "2*Kc and 2*Dc+B" if multiplier == 2 else "Kc and Dc+B")
         raise ApiError(400, f"Nonnegative gains required; native MIT {mapping} must respect both driver gain limits")
-    if result["max_torque"] < 0:
-        raise ApiError(400, "max_torque must be nonnegative; 0 disables the additional application torque budget")
-    if any(result[key] <= 0 for key in ("max_feedback_torque", "max_travel")):
-        raise ApiError(400, "Feedback torque and travel limits must be positive")
     if not (0 <= result["friction_compensation_fraction"] <= 1
-            and 0 < result["friction_torque_limit"] <= 0.5):
-        raise ApiError(400, "Friction compensation fraction must be 0..1; torque limit must be >0 and <=0.5 Nm")
-    if not 0 <= result["warning_temperature"] < result["max_temperature"] <= 120:
-        raise ApiError(400, "Require 0 <= warning_temperature < max_temperature <= 120")
+            and 0 < result["friction_torque_limit"]):
+        raise ApiError(400, "Friction compensation fraction must be 0..1; assistance budget must be positive")
     if not (0.002 <= result["feedback_age"] <= 0.1
             and 0 < result["pair_skew"] <= result["feedback_age"] < result["feedback_stop"] <= 0.5
             and 0.01 <= result["recovery_time"] <= 1):

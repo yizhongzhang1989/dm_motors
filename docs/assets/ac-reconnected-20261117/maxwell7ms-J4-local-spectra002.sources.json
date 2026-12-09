@@ -1,0 +1,64 @@
+{
+  "script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/root_plot_maxwell7ms_J4_local_v2.py",
+    "sha256": "0ab8d64d9d48ee10e0f0df0b8eb6a5b3d44d69ab2a0335a8d16b8ebf0d4a256a"
+  },
+  "results": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-j4-local-analysis-results002/RESULTS.json",
+    "sha256": "42076afb2c82fe2c7b9b185347b0de7af858abee51cf579e88c05fc9af66c5b3"
+  },
+  "mode_files": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-local-candidate-results001/fixed_gap_Con_Tm007_MODES.json",
+      "sha256": "6cf6448f9d39ee5745ac4ae44fac165a5629d5a56a3f30dcfa1306d7868f9519",
+      "size": 721601
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-j4-local-analysis-results002/fixed_gap_Con_Tm007_J4_MODES.json",
+      "sha256": "159a2014cdaf60cc236c135db258e101a5745ace47d54c4933959124568df82f",
+      "size": 721484
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-local-candidate-results001/fixed_engaged_Con_Tm007_MODES.json",
+      "sha256": "333e8aebfad3e74da632b495be38e7197efc6e2a2242b4316d9f3ab9de151366",
+      "size": 721962
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-j4-local-analysis-results002/fixed_engaged_Con_Tm007_J4_MODES.json",
+      "sha256": "58d24b9986821f81c52acd865de016d4ff9e242f0e9df9e53fa599608504c472",
+      "size": 722087
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-local-candidate-results001/mobile_engaged_Coff_Tm007_MODES.json",
+      "sha256": "b56ef6f19655bce13065e4ac138bbb78693ccf3b68bf4098e48c3eb87c3998aa",
+      "size": 742547
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-j4-local-analysis-results002/mobile_engaged_Coff_Tm007_J4_MODES.json",
+      "sha256": "3e6ac8c8060c2f415e3a833ee48afb0449e830677443ae5431a2efcfd15d61ba",
+      "size": 742596
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-local-candidate-results001/mobile_engaged_Con_Tm007_MODES.json",
+      "sha256": "98ad841265ae989e0c87eba3044a91cc7c4c47513a979c48ed75dd6fd6ca615d",
+      "size": 962601
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/maxwell7ms-j4-local-analysis-results002/mobile_engaged_Con_Tm007_J4_MODES.json",
+      "sha256": "74133ad1f146295ccdd01e866f395e31f4cc89073b903266dd6228318cc56d2b",
+      "size": 961751
+    }
+  ],
+  "outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/ac-reconnected-20261117/maxwell7ms-J4-local-spectra002.svg",
+      "sha256": "2e30d1b842425818f3f10025f385fb2e8512233b375d61b9e678c57d934fd7e2"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/ac-reconnected-20261117/maxwell7ms-J4-local-spectra002.png",
+      "sha256": "2c58651fae8f0094d744a0d61c83d605d7b32659ebeea43e72a3ec2dd88972ef"
+    }
+  ],
+  "new_numerical_eigensolutions": false,
+  "hardware_action": false
+}

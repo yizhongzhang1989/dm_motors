@@ -13,6 +13,7 @@ public:
     bool allow_native_position_observation = false);
   ~CanTransport() override;
   void send(const Frame &) override;
+  void send_enable(const Frame & initial, const Frame & enable) override;
   std::vector<Frame> receive() override;
   // Notification only: runs outside the transport lock and must not perform I/O.
   // The receiver remains the caller's single serialized runtime owner. A copied
@@ -26,6 +27,7 @@ public:
   bool activity_available() const override;
   bool prepare_maintenance() override;
   bool maintenance_blocked() const override;
+  void set_neutral_frame(const std::optional<Frame> &) override;
   bool native_position_observation_supported() const override;
   bool try_send_native_position_read(const Frame &, uint64_t read_id, uint64_t expires_steady) override;
   uint64_t bus_epoch() const;

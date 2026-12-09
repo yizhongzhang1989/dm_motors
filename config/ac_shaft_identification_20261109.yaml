@@ -1,0 +1,344 @@
+schema_version: 1
+measured_on: '2026-11-09'
+apparatus: A/id1 and C/id3 opposite-direction coaxial connection; B disabled
+model: torque = stiffness * sign(qA+qC-offset) * max(abs(qA+qC-offset)-half_gap,0)
+parameters:
+  stiffness: 156.99811235821335
+  half_gap: 0.009501933197291704
+coordinate_fit_offset: -2.5785622012715312
+units:
+  stiffness: Nm/rad
+  half_gap: rad
+  coordinate_fit_offset: rad
+  torque_error: Nm
+method: OLS on settled platform means; torque is the mean of both motor-reported torques;
+  Native80 positions; last 0.35 s of each 0.8 s platform. First platform excluded
+  from fit metrics.
+training_runs:
+- shaft-a-hold
+- shaft-c-hold
+validation_runs:
+- shaft-a-holdout
+- shaft-c-holdout-r2
+training_domain:
+  command_torque_Nm:
+  - -3.0
+  - 3.0
+  held_kp: 150.0
+  held_kd: 0.8
+  step_duration_s: 0.8
+validation_domain:
+  command_torque_Nm:
+  - -2.5
+  - 2.5
+  held_kp: 150.0
+  held_kd: 0.8
+  step_duration_s: 0.8
+metrics:
+  train_rmse: 0.5101587155990412
+  validation_rmse: 0.35051202449988955
+  validation_max_error: 0.621826706119385
+baseline_linear_optimized_metrics:
+  parameters:
+  - 79.58505757280173
+  - -2.578691322469023
+  train_rmse: 0.6150673659750383
+  validation_rmse: 0.5464187044769597
+  validation_max_error: 0.9828030572924095
+limitations:
+- Equivalent quasistatic model on motor-reported torque scale, not a torque-sensor
+  calibration.
+- Direction and load-history hysteresis remains; a gap plus friction-memory candidate
+  reduced RMSE but worsened worst-case validation error and is not deployed.
+- Damping and dynamic shaft response remain unidentified. Absolute offset belongs
+  to this rig coordinate frame; simulation starts at its own relaxed reference.
+- Outside the measured torque, temperature and static range the model is extrapolation.
+raw_directory: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware
+analysis_script: /home/robot/.ros/dm_motor_optimization/20261109-resume/analyze_shaft.py
+analysis_script_sha256: 70dfcb3f4bee4b86727efda566ac27adaa124a6e200f7d68c9b76ac77e4828b1
+analysis_sha256: 1420b85904fe966ea42a3b0a0666ef99ec9c8e47e7170648ec6bfaa536625664
+runs:
+- name: shaft-a-hold
+  held: 1
+  source_files:
+    plan.csv: 44fe14377cfdceba6e7eee3543735074fc250e005c30bf0ff0c1be98a927b0ca
+    observations.jsonl: 1b3108eb288e28c9f7b45bab2ffa95ed5d85a2d6cfdb521d74b271b5facab6f5
+    feedback.jsonl: cd79cbb40735366f9b0cee97ca946446faf5d726f6d463dd1d50c96204308a19
+    result.json: c3af7b324008babdd5e0a1135687da67a48ed479facbe0558875be4fe670d75f
+  peak_velocity:
+    '1': 0.7448107448107422
+    '3': 1.2087912087912116
+  platforms:
+  - time: 0.0
+    command: 0.0
+    qsum: -2.5819476371587697
+    torque: -0.01582417582417577
+  - time: 0.8
+    command: 0.5
+    qsum: -2.5696651991023582
+    torque: 0.5035967207395777
+  - time: 1.6
+    command: 1.0
+    qsum: -2.567903518676758
+    torque: 0.8823125642830081
+  - time: 2.4
+    command: 2.0
+    qsum: -2.5596040459566325
+    torque: 1.8869143554857843
+  - time: 3.2
+    command: 3.0
+    qsum: -2.553251310836437
+    torque: 2.9395709052851915
+  - time: 4.0
+    command: 2.0
+    qsum: -2.5556985464963056
+    torque: 1.9745334031048316
+  - time: 4.8
+    command: 1.0
+    qsum: -2.5588041244047126
+    torque: 1.0130645125719018
+  - time: 5.6
+    command: 0.5
+    qsum: -2.560025731302467
+    torque: 0.5573207744636314
+  - time: 6.4
+    command: 0.0
+    qsum: -2.566181782688197
+    torque: 0.05666841095412504
+  - time: 7.2
+    command: -0.5
+    qsum: -2.584130048751831
+    torque: -0.5116204430490143
+  - time: 8.0
+    command: -1.0
+    qsum: -2.590227637180062
+    torque: -0.8803209488923778
+  - time: 8.8
+    command: -2.0
+    qsum: -2.5965535247312683
+    torque: -1.929252101665895
+  - time: 9.6
+    command: -3.0
+    qsum: -2.604942610097485
+    torque: -2.993891901749045
+  - time: 10.4
+    command: -2.0
+    qsum: -2.601873309113259
+    torque: -1.997669631955346
+  - time: 11.2
+    command: -1.0
+    qsum: -2.598427728165028
+    torque: -1.0169754055468343
+  - time: 12.0
+    command: -0.5
+    qsum: -2.5966266925440777
+    torque: -0.5581022152450721
+  - time: 12.8
+    command: 0.0
+    qsum: -2.587201051933821
+    torque: -0.031145996860282462
+- name: shaft-c-hold
+  held: 3
+  source_files:
+    plan.csv: 6876c746d0167186296683248b340def0ff8d1545f1f15d69a9bf9d4d2abca9a
+    observations.jsonl: d9348e76263fbe9e7d6b4bd955b0dd0885570864646716bb2cdd79eb78f1218f
+    feedback.jsonl: d78b262fd6187b1e7a7f87ba69ccb90795204912b8f3bb71fa9702dffa2f0553
+    result.json: 90857d58001f63a7a3e59efafd9a2fdd248899a83fd5dcf56826b99819feaa24
+  peak_velocity:
+    '1': 1.3553113553113576
+    '3': 0.6471306471306448
+  platforms:
+  - time: 0.0
+    command: 0.0
+    qsum: -2.5871242209526386
+    torque: -0.014012733298447533
+  - time: 0.8
+    command: 0.5
+    qsum: -2.5756021670004774
+    torque: 0.4581100344647143
+  - time: 1.6
+    command: 1.0
+    qsum: -2.5671606063842773
+    torque: 0.9253096110238972
+  - time: 2.4
+    command: 2.0
+    qsum: -2.5605433708013496
+    torque: 2.0136342229199373
+  - time: 3.2
+    command: 3.0
+    qsum: -2.554326858883428
+    torque: 2.9623164137449853
+  - time: 4.0
+    command: 2.0
+    qsum: -2.5565228023690345
+    torque: 2.0371725100296527
+  - time: 4.8
+    command: 1.0
+    qsum: -2.5599728497591876
+    torque: 0.974652014652015
+  - time: 5.6
+    command: 0.5
+    qsum: -2.5611312651482994
+    torque: 0.5292633292633291
+  - time: 6.4
+    command: 0.0
+    qsum: -2.565838755311221
+    torque: 0.06791557648700482
+  - time: 7.2
+    command: -0.5
+    qsum: -2.589205791783888
+    torque: -0.4332810047095763
+  - time: 8.0
+    command: -1.0
+    qsum: -2.592054649336898
+    torque: -0.9665306122448982
+  - time: 8.8
+    command: -2.0
+    qsum: -2.597658689631972
+    torque: -1.9679061414775703
+  - time: 9.6
+    command: -3.0
+    qsum: -2.6036272951210773
+    torque: -2.96504512090719
+  - time: 10.4
+    command: -2.0
+    qsum: -2.6011513332987946
+    torque: -2.0113587999302283
+  - time: 11.2
+    command: -1.0
+    qsum: -2.59835484668014
+    torque: -1.0322972265829409
+  - time: 12.0
+    command: -0.5
+    qsum: -2.595887051072232
+    torque: -0.5528135356706783
+  - time: 12.8
+    command: 0.0
+    qsum: -2.5897644397824315
+    torque: -0.07718371757780598
+- name: shaft-a-holdout
+  held: 1
+  source_files:
+    plan.csv: c29cc30b088793ca73fc7c53a93354182d65c08472b24c02f18ab2809587b3fc
+    observations.jsonl: e03f15b02320b78f77ef4cf9b7f9b782206d17f032a1aee56897c433c5c84a03
+    feedback.jsonl: 5b2655e581768f39106336c630b0c41fbb7725f2dcf70c31f9d00ad11c89472f
+    result.json: 86350a15998cda42f006522b1a3d9abed3a897b1b1791334f4942cc8da580592
+  peak_velocity:
+    '1': 1.159951159951163
+    '3': 1.3308913308913333
+  platforms:
+  - time: 0.0
+    command: 0.0
+    qsum: -2.589111748530268
+    torque: -0.014665968951683185
+  - time: 0.8
+    command: -0.75
+    qsum: -2.5956936976610336
+    torque: -0.7269631955346243
+  - time: 1.6
+    command: -1.5
+    qsum: -2.5985901133958684
+    torque: -1.412133263561835
+  - time: 2.4
+    command: -2.5
+    qsum: -2.6019332106471307
+    torque: -2.42564800279086
+  - time: 3.2
+    command: -1.5
+    qsum: -2.599449540629532
+    torque: -1.5021105878248733
+  - time: 4.0
+    command: -0.75
+    qsum: -2.5969315104454314
+    torque: -0.8181684981684989
+  - time: 4.8
+    command: 0.0
+    qsum: -2.588800410135603
+    torque: -0.02799232513518218
+  - time: 5.6
+    command: 0.75
+    qsum: -2.5666147029425073
+    torque: 0.7104413047270188
+  - time: 6.4
+    command: 1.5
+    qsum: -2.5633961720900107
+    torque: 1.3924158381301242
+  - time: 7.2
+    command: 2.5
+    qsum: -2.557109386169886
+    torque: 2.4510390403247544
+  - time: 8.0
+    command: 1.5
+    qsum: -2.5598106606062068
+    torque: 1.4568790086031465
+  - time: 8.8
+    command: 0.75
+    qsum: -2.5620324334432905
+    torque: 0.7852084423512997
+  - time: 9.6
+    command: 0.0
+    qsum: -2.567654498787814
+    torque: 0.027776667776667676
+- name: shaft-c-holdout-r2
+  held: 3
+  source_files:
+    plan.csv: 58f0c931add327d2ef97cf1f7182ef65b9d855461a2c85510c79d6af45636c62
+    observations.jsonl: 29b6c32d736912b227813f8911c092a926d98328c083f3c64a78f7d2e69d511e
+    feedback.jsonl: 205025a41e687751d3b17fb2bc67b3ca49a2d002246e923757d851f569d1ce82
+    result.json: 1daf3a25c8e807ef8f256741e8ee69c496e64ba7751de9f254faedf4395bddf3
+  peak_velocity:
+    '1': 1.892551892551893
+    '3': 0.9890109890109855
+  platforms:
+  - time: 0.0
+    command: 0.0
+    qsum: -2.567830360969076
+    torque: -0.011916971916971875
+  - time: 0.8
+    command: -0.75
+    qsum: -2.5925062569704913
+    torque: -0.7176636855208284
+  - time: 1.6
+    command: -1.5
+    qsum: -2.595683726397427
+    torque: -1.4544928087785232
+  - time: 2.4
+    command: -2.5
+    qsum: -2.601375363089822
+    torque: -2.529635443921158
+  - time: 3.2
+    command: -1.5
+    qsum: -2.5981006188826132
+    torque: -1.5774353360560252
+  - time: 4.0
+    command: -0.75
+    qsum: -2.595492362976074
+    torque: -0.7543275771847208
+  - time: 4.8
+    command: 0.0
+    qsum: -2.590474518862637
+    torque: -0.07380429094714783
+  - time: 5.6
+    command: 0.75
+    qsum: -2.565286789105569
+    torque: 0.6998694305052682
+  - time: 6.4
+    command: 1.5
+    qsum: -2.5625492412494566
+    torque: 1.4359951159951159
+  - time: 7.2
+    command: 2.5
+    qsum: -2.557418389753863
+    torque: 2.4495796267224845
+  - time: 8.0
+    command: 1.5
+    qsum: -2.5593206448988486
+    torque: 1.640160474446189
+  - time: 8.8
+    command: 0.75
+    qsum: -2.5624564334151607
+    torque: 0.7792870074643474
+  - time: 9.6
+    command: 0.0
+    qsum: -2.566234762018377
+    torque: 0.008553023331348424

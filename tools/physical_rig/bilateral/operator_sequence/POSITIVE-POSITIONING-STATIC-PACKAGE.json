@@ -1,0 +1,37 @@
+{
+  "owner": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1625-positive-K1000-software001/owner/BUILD.json",
+    "sha256": "d9fa75e7b83dcf36ca8684d58a0a8b1b26ba37e11f59c7919fda3c608182e2da"
+  },
+  "runtime": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1625-positive-K1000-software001/runtime/BUILD.json",
+    "sha256": "265a4b2e768603daf62717bf2ab7209fb7bcfd929d7b3da49f868a13f61de478"
+  },
+  "tooling": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1771-preparation-receipt-runtime001/tooling",
+  "profile_preparer": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1771-preparation-receipt-runtime001/tooling/static_entry_profile.py",
+    "sha256": "b5b254646d0dee3d7c74921e3fccd13f9b58ed103000238737cea7f5339253fb"
+  },
+  "prefix": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1905-observer-affinity-integration001/positioning_static_prefix.py",
+    "sha256": "ad4c5bef5fadadb89b4e3b60658e2767284e11bbbbf62d826be92cca569d1136"
+  },
+  "files": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1625-positive-K1000-software001/owner/BUILD.json",
+      "sha256": "d9fa75e7b83dcf36ca8684d58a0a8b1b26ba37e11f59c7919fda3c608182e2da"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1625-positive-K1000-software001/runtime/BUILD.json",
+      "sha256": "265a4b2e768603daf62717bf2ab7209fb7bcfd929d7b3da49f868a13f61de478"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1771-preparation-receipt-runtime001/tooling/static_entry_profile.py",
+      "sha256": "b5b254646d0dee3d7c74921e3fccd13f9b58ed103000238737cea7f5339253fb"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1905-observer-affinity-integration001/positioning_static_prefix.py",
+      "sha256": "ad4c5bef5fadadb89b4e3b60658e2767284e11bbbbf62d826be92cca569d1136"
+    }
+  ]
+}

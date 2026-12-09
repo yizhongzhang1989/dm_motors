@@ -1,0 +1,84 @@
+{
+  "version": "functional_bounded_master_and_input_hold_with_fine_observation_v2",
+  "at": 4693745.222829413,
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1944-bounded-input-applicability-audit001/freeze_metric_decision.py",
+    "sha256": "c442ac55418ec5693d0366a72ea614530dad2e50979c351c494a8f55cd2128a9"
+  },
+  "classifier": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1944-bounded-input-applicability-audit001/held_functional_classification.py",
+    "sha256": "dcbefd4835abeb8ed449afe7d459c1d3b7afa0a149175d96c8ce2877a375f6cc"
+  },
+  "qualification": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1944-bounded-input-applicability-audit001/CLASSIFICATION-QUALIFICATION.json",
+    "sha256": "585c216d66eff75985ff6f7b5d8ae768d31c62bf51ee35121a84332b4f073bd6"
+  },
+  "input_evidence": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1944-bounded-input-applicability-audit001/INPUT-FIXTURE-EVIDENCE.json",
+    "sha256": "bbf50739dd6eb4bfd5f118754a5d7c41a569f11f9b9fa54b7a641461eed646a6"
+  },
+  "old_contract": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1025-quiescent-release-review001/HELD-OBSERVATION-CONTRACT001.json",
+    "sha256": "9df00b12775cda1e3ad82e9962f0c5b77907ea882b24d9f14cdfb099c558cf96"
+  },
+  "previous_A_only_policy": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1943-bounded-held-workflow-integration001/FUNCTIONAL-HELD-REQUIREMENT.json",
+    "sha256": "21ae252b2d271d6efb94932ea7d25875ba3f7f065963c0454d33bb852469822f"
+  },
+  "superseded_for_functional_grade_only": {
+    "strict_C_scope": {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1837-negative-online-envelope001/NEGATIVE-HELD-SCOPE.json",
+      "sha256": "e2a84e17d983a1011c145c77429406f7953a82186410c83c6ebc311b458b2ff2"
+    },
+    "old_strict_C_scope_retained_for_precision_grade": true
+  },
+  "user_goal_basis": "User explicitly requested usable bilateral force control and a comprehensive correction of unreasonable goals/metrics. Neither static-input identification nor calibrated submilliradian A/C positioning was requested.",
+  "scope": "Complete-cycle12..15s bounded loaded response under measured bounded input. A master and C input-fixture one-bin median spans are separate precision observations. This scope does not assert static input, zero creep, identified physical stiffness, asymptotic stability or direct-held release.",
+  "functional_requirements": {
+    "original_all_native_ABC_stationarity_and_coverage": true,
+    "original_independent_B_surface_and_penetration": true,
+    "original_B_output_stationarity": true,
+    "all30_original_mean_load_blocks": true,
+    "original_A_output_full_window_range_limit_rad": 0.0015259021896696422,
+    "original_C_output_full_window_range_limit_rad": 0.0015259021896696422,
+    "all_raw_extrema_retained": true
+  },
+  "fine_hold_observation": {
+    "A": {
+      "metric": "Range of all six original halfsecond medians",
+      "limit_rad": 0.00038147554741741054,
+      "report_required": true,
+      "functional_contact_gate": false,
+      "calibrated_mechanical_precision": false
+    },
+    "C": {
+      "metric": "Range of all six original halfsecond medians",
+      "limit_rad": 0.00038147554741741054,
+      "report_required": true,
+      "functional_contact_gate": false,
+      "calibrated_mechanical_precision": false
+    }
+  },
+  "strict_C_quiescence_report_required": true,
+  "strict_C_quiescence_functional_gate": false,
+  "unchanged": [
+    "Controller and input source binaries",
+    "Every live force/velocity/travel/freshness/temperature guard",
+    "Original three-second held window, halfsecond blocks and samples",
+    "NativeABC, B output and AC full-window bounds",
+    "Registered B loaded-side and penetration checks",
+    "All30 load blocks and original force-evidence formula",
+    "Complete approach/free/release and STOP/restoration requirements",
+    "Every original numeric scorer/result"
+  ],
+  "changed": "Acceptance aggregation only. Use existing four-bin full-window envelopes for bounded A/C functional response. Preserve original strict A/C scores and report both fine grades independently. Old mandatory strict-C scope remains applicable only to its original static-fixture claim, never silently relabeled as passed.",
+  "old_results_requalified": false,
+  "AB936_new_physical_credit": 0,
+  "AB937_new_physical_credit": 0,
+  "source_only_or_partial_cycle_credit": false,
+  "new_prospective_full_cycle_required": true,
+  "asymptotic_stability_claim": false,
+  "creep_explained_as_sensor_noise": false,
+  "hardware_admission": false,
+  "goal_complete": false
+}

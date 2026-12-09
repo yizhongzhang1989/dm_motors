@@ -15,6 +15,7 @@ string motor_a
 string motor_b
 int32 direction
 bool stop_confirmed
+bool output_inhibited
 bool motion_limits_enabled
 bool operator_guarded
 bool pair_waiting

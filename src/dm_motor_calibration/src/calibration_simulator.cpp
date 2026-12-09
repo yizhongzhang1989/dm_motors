@@ -31,37 +31,9 @@ SimulationParameters load(const std::string & path)
 {
   SimulationParameters settings;
   auto & p = settings.physics;
-  const std::map<std::string, double PhysicsParameters::*> fields = {
-    {"inertia", &PhysicsParameters::inertia},
-    {"viscous_friction", &PhysicsParameters::viscous_friction},
-    {"coulomb_friction", &PhysicsParameters::coulomb_friction},
-    {"static_friction", &PhysicsParameters::static_friction},
-    {"stribeck_velocity", &PhysicsParameters::stribeck_velocity},
-    {"friction_negative_scale", &PhysicsParameters::friction_negative_scale},
-    {"friction_displacement_scale", &PhysicsParameters::friction_displacement_scale},
-    {"initial_bristle_displacement", &PhysicsParameters::initial_bristle_displacement},
-    {"gravity_torque", &PhysicsParameters::gravity_torque},
-    {"gravity_offset", &PhysicsParameters::gravity_offset},
-    {"joint_stiffness", &PhysicsParameters::joint_stiffness},
-    {"load_torque", &PhysicsParameters::load_torque},
-    {"max_torque", &PhysicsParameters::max_torque},
-    {"constant_torque_speed", &PhysicsParameters::constant_torque_speed},
-    {"no_load_speed", &PhysicsParameters::no_load_speed},
-    {"torque_time_constant", &PhysicsParameters::torque_time_constant},
-    {"lower_limit", &PhysicsParameters::lower_limit},
-    {"upper_limit", &PhysicsParameters::upper_limit},
-    {"contact_stiffness", &PhysicsParameters::contact_stiffness},
-    {"contact_damping", &PhysicsParameters::contact_damping},
-    {"ambient_temperature", &PhysicsParameters::ambient_temperature},
-    {"heat_capacity", &PhysicsParameters::heat_capacity},
-    {"thermal_resistance", &PhysicsParameters::thermal_resistance},
-    {"winding_resistance", &PhysicsParameters::winding_resistance},
-    {"torque_constant", &PhysicsParameters::torque_constant},
-    {"initial_position", &PhysicsParameters::initial_position},
-    {"initial_velocity", &PhysicsParameters::initial_velocity},
-  };
   const std::map<std::string, double FeedbackParameters::*> feedback_fields = {
     {"velocity_time_constant", &FeedbackParameters::velocity_time_constant},
+    {"velocity_delay", &FeedbackParameters::velocity_delay},
     {"feedback_velocity_time_constant", &FeedbackParameters::feedback_velocity_time_constant},
     {"feedback_velocity_delay", &FeedbackParameters::feedback_velocity_delay},
     {"feedback_torque_time_constant", &FeedbackParameters::feedback_torque_time_constant},
@@ -69,19 +41,21 @@ SimulationParameters load(const std::string & path)
   };
   const auto document = YAML::LoadFile(path);
   if (!document.IsMap()) {throw std::invalid_argument("Physics settings must be a mapping");}
-  std::set<std::string> seen;
+  std::set<std::string> allowed, seen;
+  const auto read = [&](const char * name, auto fallback) {
+      allowed.insert(name);
+      return document[name] ? document[name].as<decltype(fallback)>() : fallback;
+    };
+  p = dm_motor::simulation::read_physics_parameters(read, p);
+  settings.integration_step = read("integration_step", settings.integration_step);
+  settings.feedback.feedback_velocity_source = read("feedback_velocity_source", settings.feedback.feedback_velocity_source);
+  for (const auto & [name, field] : feedback_fields) {
+    settings.feedback.*field = read(name.c_str(), settings.feedback.*field);
+  }
   for (const auto & item : document) {
     const auto key = item.first.as<std::string>();
     if (!seen.insert(key).second) {throw std::invalid_argument("Duplicate physics parameter: " + key);}
-    if (key == "friction_model") {p.friction_model = item.second.as<std::string>();}
-    else if (key == "integration_step") {settings.integration_step = item.second.as<double>();}
-    else if (key == "feedback_velocity_source") {settings.feedback.feedback_velocity_source = item.second.as<std::string>();}
-    else if (feedback_fields.count(key)) {settings.feedback.*(feedback_fields.at(key)) = item.second.as<double>();}
-    else {
-      const auto field = fields.find(key);
-      if (field == fields.end()) {throw std::invalid_argument("Unknown physics parameter: " + key);}
-      p.*(field->second) = item.second.as<double>();
-    }
+    if (!allowed.count(key)) {throw std::invalid_argument("Unknown physics parameter: " + key);}
   }
   p.validate();
   settings.feedback.validate();
@@ -136,7 +110,7 @@ int main(int argc, char ** argv)
       }
       const int steps = static_cast<int>(std::ceil(dt / settings.integration_step));
       if (!std::isfinite(position) || !std::isfinite(velocity) || !std::isfinite(kp) ||
-        !std::isfinite(kd) || kp < 0 || kp > 500 || kd < 0 || kd > 1)
+        !std::isfinite(kd) || kp < 0 || kp > 500 || kd < 0 || kd > 5)
       {
         throw std::invalid_argument("Invalid native MIT servo request");
       }

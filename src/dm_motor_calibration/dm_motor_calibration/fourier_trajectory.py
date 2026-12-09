@@ -99,7 +99,7 @@ class FourierSettings:
             raise CalibrationError("Invalid Fourier phase resolution, reconstruction bandwidth or search size")
         if (min(self.amplitude, self.reference_speed, self.acceleration, self.jerk, self.kp, self.kd,
                 self.max_torque, self.position_fit_limit, self.integration_window, self.rmse_limit, self.max_error) <= 0 or
-                self.amplitude >= self.max_travel or self.kd > 1):
+                self.amplitude >= self.max_travel or self.kd > 5):
             raise CalibrationError("Fourier motion must fit inside positive, explicit position/gain/torque limits")
         if self.condition_limit < 1:
             raise CalibrationError("Fourier condition-number limit must be at least one")

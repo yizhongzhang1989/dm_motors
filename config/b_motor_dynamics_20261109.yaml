@@ -1,0 +1,211 @@
+schema_version: 1
+motor: motor_2
+date: '2026-11-09'
+status: measured_effective_response
+parameters:
+  torque_time_constant: 0.003324352149283479
+  velocity_time_constant: 0.0
+  velocity_delay: 0.0016766905614831332
+  feedback_velocity_source: physical
+  feedback_velocity_time_constant: 0.0014899380360790095
+  feedback_velocity_delay: 0.001013687421799013
+velocity_bandwidth_hz: 100
+fit_basis:
+  inertia: 0.0034545330159885504
+  friction: b_motor_identification_20261109.yaml
+  torque_scale: Nominal MIT command scale; no independent torque sensor
+  actuator_gain: 1.0
+  frequency_window_s:
+  - 2.0
+  - 7.0
+  pure_wire_to_observation_delay: 0.0004973913227097048
+  assumed_observation_share: 0.5
+  internal_delay_method: Median training effective native-loop lag plus the assumed
+    observation share of the pure wire-to-observation delay
+  native_kd_requested: 0.8
+  native_kd_decoded: 0.7997557997557998
+limitations:
+- Effective model conditional on the earlier inertia/friction fit; actuator, sensing
+  and transport delays are not uniquely separated.
+- The pure-delay split in raw-CAN replay is an assumption. Host target-to-wire and
+  feedback delivery are separate; shared transport priors remain unchanged.
+- Internal velocity response has remaining frequency-dependent gain error; a pure
+  delay is an approximation.
+- Feedback torque dynamics and absolute torque scale are not identified by these fits.
+- A/C internal dynamics are not inferred from B. Whole-rig stiffness stability requires
+  separate validation.
+raw_runs:
+- name: B-dynamic-bandwidth-r2
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/B-dynamic-bandwidth-r2
+  frequencies_hz:
+  - 8
+  - 17
+  - 31
+  - 43
+  amplitudes_Nm:
+  - 0.6
+  - 0.6
+  - 0.6
+  - 0.6
+  native_kd: 0
+  stop_confirmed: true
+  recording_qualified: true
+  files:
+    result.json: ae698994bb7f52cfe0e5f41e9890fc7ba087d2256b401c0444a231143f68703e
+    plan.csv: e3c28beaaf0f22104583b06b073a1db22afdc2f7e205a6a74028f2734e7294e0
+    producer-summary.json: 8f132699fba580577d7e26dbb65b0a86a64bc1e0ac380bfa64a5faddb055b71c
+    recorder-result.json: 8dfab7d16b00304cd5d1775ca717eb5820cff20c69f0754a38d36ecb21a5a841
+    feedback.jsonl: b8ee51da8bb558cb389cec0138b1d215ab3d942feb552cb9bffffab2571e6339
+    observations.jsonl: 7d7c2ce307a9f241e793216bf703d8070894de3530d66f5b84232073d76116da
+    wire.jsonl: 58027fa1329a367cd4d5e8a4d598f95abfd4e38ead4a6912ec71caf4355b704a
+    commands.jsonl: b9e5fbc933923e5ed8747d34bf79eda8f79e94f97d6efb238c293c2470f2141c
+- name: B-dynamic-bandwidth-validation
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/B-dynamic-bandwidth-validation
+  frequencies_hz:
+  - 11
+  - 23
+  - 37
+  - 47
+  amplitudes_Nm:
+  - 0.65
+  - 0.55
+  - 0.65
+  - 0.55
+  native_kd: 0
+  stop_confirmed: true
+  recording_qualified: true
+  files:
+    result.json: 0d9d074f373f124a2d6780e956b5c94427673c2c2c84a72c33ee5a8d62423f91
+    plan.csv: 07a664bc68868e0811d7550220802ff767bd094289a9d06cbab2a842e95ca7ff
+    producer-summary.json: 1b77bd50041af5cbd02db8a314305c0a6ed6b0715f06be014e9c03f677d4c9e2
+    recorder-result.json: b9be162cc39690a7a95245ca92a6f7f535798f6f01f5fb07dff6d6c5231b5317
+    feedback.jsonl: c4a14142d90756366abd63521a518c7701dcaa6a389ceb1b5e34799f1696f464
+    observations.jsonl: d5f6a6d9575811b1e49f0a48f14a857b9f39e460879baf74500a9fc6cb70410b
+    wire.jsonl: 568e3c09256e4f952a65a699fede66b1511ff488c9a06ac3430ddfeabb0e2939
+    commands.jsonl: 672e8f212f0cec5a9832324d27b31cf21c1d57536f8c2dcb730425fa622a8f4f
+- name: B-native-damping-bandwidth
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/B-native-damping-bandwidth
+  frequencies_hz:
+  - 8
+  - 17
+  - 31
+  - 43
+  amplitudes_Nm:
+  - 0.9
+  - 0.9
+  - 0.9
+  - 0.9
+  native_kd: 0.8
+  stop_confirmed: true
+  recording_qualified: true
+  files:
+    result.json: 56c8c31438bc1792f51cb8bcf4b8500929cf5b16666fb4b0ab20adb71b715932
+    plan.csv: 8de69c9dd7f7f460323245d32f1eaeb70d02f9a1e1a44ad6f36062d688e429cf
+    producer-summary.json: c77e3f1eb018ec355a4e789194df8f473aab8948e03dcc8490614f9ab5d1dc05
+    recorder-result.json: ed5536372b49f03b7aa4aa6d8d9569c8cfe0d1e95dbc10dafd19ecc6f3aa9b44
+    feedback.jsonl: 7958f8ff2c659ef4d14e176de55feb71623d57c0cf5231eeaf91abb180af0950
+    observations.jsonl: 0eccd1d3d1fcef76ef55527bc7302195e10b50ec587e331ba29130015269c6b8
+    wire.jsonl: fe405c68b872b742bf92a331b6c3faab7aa9189e5412f68cd8a7f6efb64446d2
+    commands.jsonl: 512768d0e895d784dd8e7bed9b63c30e5ef83a318f71e5248fbdaea900440116
+- name: B-native-damping-validation
+  path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/B-native-damping-validation
+  frequencies_hz:
+  - 11
+  - 23
+  - 37
+  - 47
+  amplitudes_Nm:
+  - 0.9750000000000001
+  - 0.8250000000000001
+  - 0.9750000000000001
+  - 0.8250000000000001
+  native_kd: 0.8
+  stop_confirmed: true
+  recording_qualified: true
+  files:
+    result.json: 0ccfa03e3cdd56f3138c33d8ab128e3da72fa7942653010c963ed5965b690ef0
+    plan.csv: 909fc470d96f0b0ad5b8235f6799703692ed2a5b632763346bf467721f7473fb
+    producer-summary.json: e137837cb2d725e15a5a49ca1ab5078941f6f1d057908c7c82f0c4ca274c2544
+    recorder-result.json: 881d842724822526b5e3d661647a4ad105307f97d3f266f6c7a40c4d95b81553
+    feedback.jsonl: 279df12f18533c424e55826775e22942b0d2e7a4f5271b597596e3a5342c32e5
+    observations.jsonl: 1b61101cc4fe1b6873c0559576ad1b433916fc6ee741ab2fa8147fafde9c2f35
+    wire.jsonl: c9bbae9f5ba8f2186a50286acd6fc5db919dbd223f2fd452a760c7d55818d066
+    commands.jsonl: c91f2b9b2f6a3fbc0d251e61209e6e5a08bae2e2ecbaf0125a08184acc20079c
+evidence:
+  b-bandwidth-analysis.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/b-bandwidth-analysis.json
+    sha256: 2784f2883e8972f6bdffa7d1f027664edc75309be889ff98415e7979461dd67f
+  b-bandwidth-cpp-validation.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/b-bandwidth-cpp-validation.json
+    sha256: 262b0bec667521392e061f51bd128708c4d195d3f9296c7708d0651db4160083
+  analyze_b_bandwidth.py:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/analyze_b_bandwidth.py
+    sha256: cbb8a11dd20cdcccc6335575cd1ec030b6adbc9794a70ce299141c245ceaed90
+  replay_b_bandwidth.py:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/replay_b_bandwidth.py
+    sha256: 66a0274b6656e1c6c9949afafe2ee6a775d7457271cec1fd54ffe1fb6e8a5c75
+  device-stage8.xml:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/device-stage8.xml
+    sha256: 5c693104387cfd8cc136d07c50a18a59eaeafc6efb2abb7094f8b7b66e6be640
+  calibration-feedback-stage8.xml:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/calibration-feedback-stage8.xml
+    sha256: ea4bab00077e4f51d8f27d4238064c99d6c234febe7ecca27887792292e0dcd5
+  plan-capabilities-regression.xml:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/plan-capabilities-regression.xml
+    sha256: 14218023c645b2d684808a6ec552ad7581b0053cc578193113a84fe482b6c508
+  simulator:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/install-stage8/dm_motor_calibration/lib/dm_motor_calibration/calibration_simulator
+    sha256: 23f31f9b53aa73dc1212e68c7eb005bfa4f9478cf275eeaf7bc804af2a5f9ede
+validation:
+  B-dynamic-bandwidth-r2:
+    prior:
+      position_fit_residual: 0.008096537376437615
+      position_relative_complex_rmse: 0.20066209841019583
+      reported_velocity_relative_complex_rmse: 0.2713733673337509
+    actuation:
+      position_fit_residual: 0.00810891624894078
+      position_relative_complex_rmse: 0.03143032088795015
+      reported_velocity_relative_complex_rmse: 0.036636823671388305
+    internal_delay:
+      position_fit_residual: 0.00810891624894078
+      position_relative_complex_rmse: 0.03143032088795015
+      reported_velocity_relative_complex_rmse: 0.036636823671388305
+  B-dynamic-bandwidth-validation:
+    prior:
+      position_fit_residual: 0.016995045748817012
+      position_relative_complex_rmse: 0.2413747521114775
+      reported_velocity_relative_complex_rmse: 0.3107335001509369
+    actuation:
+      position_fit_residual: 0.01738229320332205
+      position_relative_complex_rmse: 0.05899468800728903
+      reported_velocity_relative_complex_rmse: 0.035547457394978284
+    internal_delay:
+      position_fit_residual: 0.01738229320332205
+      position_relative_complex_rmse: 0.05899468800728903
+      reported_velocity_relative_complex_rmse: 0.035547457394978284
+  B-native-damping-bandwidth:
+    prior:
+      position_fit_residual: 0.001446561148822565
+      position_relative_complex_rmse: 0.35884453199041616
+      reported_velocity_relative_complex_rmse: 0.5239605277836977
+    actuation:
+      position_fit_residual: 0.0014486935974743506
+      position_relative_complex_rmse: 0.3139473094911886
+      reported_velocity_relative_complex_rmse: 0.29173688558058897
+    internal_delay:
+      position_fit_residual: 0.001581834332489825
+      position_relative_complex_rmse: 0.08414568533560643
+      reported_velocity_relative_complex_rmse: 0.058263038272745885
+  B-native-damping-validation:
+    prior:
+      position_fit_residual: 0.0017206803819568026
+      position_relative_complex_rmse: 0.40192020072864654
+      reported_velocity_relative_complex_rmse: 0.5500511007855583
+    actuation:
+      position_fit_residual: 0.0017514573423513678
+      position_relative_complex_rmse: 0.3481645289608898
+      reported_velocity_relative_complex_rmse: 0.3190203418231762
+    internal_delay:
+      position_fit_residual: 0.0019029345906670658
+      position_relative_complex_rmse: 0.11558171279293289
+      reported_velocity_relative_complex_rmse: 0.0647709482608591

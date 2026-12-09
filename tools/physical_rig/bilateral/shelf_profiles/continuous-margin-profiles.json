@@ -1,0 +1,19 @@
+{
+  "parent": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/ordinary-k20-research-node-build002/source",
+  "parent_sha256": {
+    "include/dm_motor_bilateral_control/bilateral.hpp": "bf01a608946fcdbee633f112f4619d7cdd088fe6a05dd1ca02e8d64f44cdba04",
+    "include/dm_motor_bilateral_control/ordinary_k20_research_profile.hpp": "411ecb2fd663686357cf53a435aa91976b6617f7f7117e4c5888833f4973fcb5",
+    "include/dm_motor_bilateral_control/spring_response.hpp": "fda4710221c437f55ccf673e6d268bb4207cdbb5911572f97ef7c5c508a30d10",
+    "src/bilateral.cpp": "e149a2e29ed79d0c68ea38fa3edb9d8d90ca61a0c2a3f1aea45de582027ee72b",
+    "src/bilateral_control_node.cpp": "4288f92eb6ddd1e029e4cb48947218ac47b220d83f9e18fd6f47b6f2eaef8c00"
+  },
+  "result": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/shelf-margin-node-build001/source",
+  "result_sha256": {
+    "include/dm_motor_bilateral_control/bilateral.hpp": "eafc30d042ab58f865572f6e999d1758b3d408adba2532da2c0762d0ff8543ba",
+    "include/dm_motor_bilateral_control/ordinary_k20_research_profile.hpp": "8fe5cc8ce4cbd472bf05879355d66cf1480fc43595969ca35deb0f6926d1ab97",
+    "include/dm_motor_bilateral_control/spring_response.hpp": "b38928bfa5ebc838037941755e932dd27a481de7fbc3bf017ade6b132348a573",
+    "src/bilateral.cpp": "0bd7f99052d35effaae8d97523dff7b6ff96c08a74eaee9e66c4a0416301fcee",
+    "src/bilateral_control_node.cpp": "26e1cc36251e61a5d3e058035df021f9133408a940ef454df0be5b443121f07e"
+  },
+  "scope": "Named profiles plus the explicitly selected continuous_margin064_v1. Only this selector activates common .64 Nm tanh spring effort shaping; default response and hard native admission unchanged."
+}

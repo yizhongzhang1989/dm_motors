@@ -1,0 +1,2128 @@
+schema_version: 1
+date: '2026-11-09'
+status: measured_controller_timing
+scope: A/C mechanically connected opposite1:1, free B. Fixed500Hz control/TX,1000HzCANIO,
+  native80 observation125Hz. This section uses event_driven_feedback=false. Optional
+  trace is bounded and default-off; no control law change.
+trace_clock: steady_seconds
+baseline_trials:
+- name: bilateral-K75-D065-timing-stage13
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K75-D065-timing-stage13/result.json
+    sha256: 8707a5d7538ce7276dc7af732cdbcf1cc369f34bf0fc93cf4ca58b9ea75ee7f7
+  started: 2284204.486060368
+  finished: 2284207.736060368
+  controller_source: bilateral_7f2343c5d2290300
+  axes:
+    '1':
+      callback_delay:
+        count: 1625
+        minimum_ms: 0.1365235075354576
+        p50_ms: 1.2848172336816788
+        p95_ms: 2.140613831579685
+        p99_ms: 2.847820203751325
+        maximum_ms: 3.8381158374249935
+      used_feedback_age:
+        count: 1622
+        minimum_ms: 0.7223761640489101
+        p50_ms: 1.886981539428234
+        p95_ms: 3.8862433051690455
+        p99_ms: 4.242788623087108
+        maximum_ms: 6.436700001358986
+      callback_to_control:
+        count: 1622
+        minimum_ms: 0.007493887096643448
+        p50_ms: 0.5945181474089622
+        p95_ms: 2.5624030269682407
+        p99_ms: 2.907115118578076
+        maximum_ms: 5.078714806586504
+      observer_callback_delay:
+        count: 1625
+        minimum_ms: 0.2521779388189316
+        p50_ms: 1.5080766752362251
+        p95_ms: 2.6571109890937805
+        p99_ms: 4.687566123902798
+        maximum_ms: 7.651177700608969
+      target_observer_delay:
+        count: 1622
+        minimum_ms: 0.0811917707324028
+        p50_ms: 0.5072362255305052
+        p95_ms: 0.9543590014800426
+        p99_ms: 3.4235509252175578
+        maximum_ms: 7.496177218854427
+      missing_recorded_target_sequences: []
+      feedback_and_callback_joins_passed: true
+    '2':
+      callback_delay:
+        count: 1625
+        minimum_ms: 0.12805964797735214
+        p50_ms: 1.1813696473836899
+        p95_ms: 2.398876380175352
+        p99_ms: 3.0869151651859283
+        maximum_ms: 4.482182674109936
+      used_feedback_age:
+        count: 1622
+        minimum_ms: 0.5870587192475796
+        p50_ms: 1.7458158545196056
+        p95_ms: 3.905717865563929
+        p99_ms: 5.03669125959277
+        maximum_ms: 6.248425226658583
+      callback_to_control:
+        count: 1622
+        minimum_ms: 0.008073169738054276
+        p50_ms: 0.4997621290385723
+        p95_ms: 2.5370941730216146
+        p99_ms: 4.272978901863098
+        maximum_ms: 4.705619998276234
+      observer_callback_delay:
+        count: 1625
+        minimum_ms: 0.2587316557765007
+        p50_ms: 1.5267408452928066
+        p95_ms: 2.9017127119004726
+        p99_ms: 5.147277675569055
+        maximum_ms: 9.61275165900588
+      target_observer_delay:
+        count: 1622
+        minimum_ms: 0.1585809513926506
+        p50_ms: 0.6369282491505146
+        p95_ms: 1.11422361806035
+        p99_ms: 3.940102024935164
+        maximum_ms: 7.907730061560869
+      missing_recorded_target_sequences: []
+      feedback_and_callback_joins_passed: true
+  control_ticks: 1622
+  control_period:
+    count: 1621
+    minimum_ms: 0.3129071556031704
+    p50_ms: 1.9995258189737797
+    p95_ms: 2.3803371004760265
+    p99_ms: 2.7691219933331004
+    maximum_ms: 4.21214010566473
+  tick_to_dispatch_start:
+    count: 1622
+    minimum_ms: 0.0021690502762794495
+    p50_ms: 0.009973999112844467
+    p95_ms: 0.018639280460774888
+    p99_ms: 0.0421345839276909
+    maximum_ms: 1.1688456870615482
+  common_position_age:
+    count: 1622
+    minimum_ms: 0.7223761640489101
+    p50_ms: 1.9020168110728264
+    p95_ms: 3.9468451403081417
+    p99_ms: 5.460964916273951
+    maximum_ms: 6.436700001358986
+- name: bilateral-K100-D075-timing-stage13
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K100-D075-timing-stage13/result.json
+    sha256: be8c36651eefe16ff57e789cf28349251e00318c1cc19dca98c537d32a33c793
+  started: 2284247.146528071
+  finished: 2284250.396528071
+  controller_source: bilateral_7f2343c5d2290300
+  axes:
+    '1':
+      callback_delay:
+        count: 1624
+        minimum_ms: 0.13633957132697105
+        p50_ms: 1.2734460178762674
+        p95_ms: 2.6206876151263705
+        p99_ms: 3.4795887069776645
+        maximum_ms: 5.75852207839489
+      used_feedback_age:
+        count: 1624
+        minimum_ms: 0.2995436079800129
+        p50_ms: 2.923892345279455
+        p95_ms: 4.9360680393874645
+        p99_ms: 5.500505813397467
+        maximum_ms: 7.72347254678607
+      callback_to_control:
+        count: 1624
+        minimum_ms: 0.007249414920806885
+        p50_ms: 1.627705292776227
+        p95_ms: 3.747047344222665
+        p99_ms: 4.31067792698741
+        maximum_ms: 6.814283784478903
+      observer_callback_delay:
+        count: 1624
+        minimum_ms: 0.2203141339123249
+        p50_ms: 1.6243283171206713
+        p95_ms: 2.9665326466783872
+        p99_ms: 3.8995716581121083
+        maximum_ms: 7.348015438765287
+      target_observer_delay:
+        count: 1624
+        minimum_ms: 0.08535711094737053
+        p50_ms: 0.6266145501285791
+        p95_ms: 1.049640472047031
+        p99_ms: 1.4278336381539702
+        maximum_ms: 2.565816044807434
+      missing_recorded_target_sequences: []
+      feedback_and_callback_joins_passed: true
+    '2':
+      callback_delay:
+        count: 1624
+        minimum_ms: 0.19939523190259933
+        p50_ms: 0.951588386669755
+        p95_ms: 2.5280963629484177
+        p99_ms: 3.252144083380699
+        maximum_ms: 5.035372916609049
+      used_feedback_age:
+        count: 1624
+        minimum_ms: 0.44462503865361214
+        p50_ms: 1.9022119231522083
+        p95_ms: 3.933165641501546
+        p99_ms: 5.00488383695483
+        maximum_ms: 7.267420180141926
+      callback_to_control:
+        count: 1624
+        minimum_ms: 0.009487848728895187
+        p50_ms: 0.9537595324218273
+        p95_ms: 2.970602083951235
+        p99_ms: 3.6048065405339003
+        maximum_ms: 5.974960047751665
+      observer_callback_delay:
+        count: 1624
+        minimum_ms: 0.299226026982069
+        p50_ms: 1.3348134234547615
+        p95_ms: 2.895239507779478
+        p99_ms: 3.9208999043330515
+        maximum_ms: 5.718709900975227
+      target_observer_delay:
+        count: 1624
+        minimum_ms: 0.17866306006908417
+        p50_ms: 0.7653515785932541
+        p95_ms: 1.210346887819469
+        p99_ms: 1.7312201857566831
+        maximum_ms: 3.830227069556713
+      missing_recorded_target_sequences: []
+      feedback_and_callback_joins_passed: true
+  control_ticks: 1624
+  control_period:
+    count: 1623
+    minimum_ms: 0.7382258772850037
+    p50_ms: 1.9991202279925346
+    p95_ms: 2.455870108678937
+    p99_ms: 2.9478217381983995
+    maximum_ms: 4.430738277733326
+  tick_to_dispatch_start:
+    count: 1624
+    minimum_ms: 0.002217944711446762
+    p50_ms: 0.009760027751326561
+    p95_ms: 0.01905243843793869
+    p99_ms: 0.03131981473416088
+    maximum_ms: 0.41292887181043625
+  common_position_age:
+    count: 1624
+    minimum_ms: 0.47500990331172943
+    p50_ms: 2.9342311900109053
+    p95_ms: 4.970318404957651
+    p99_ms: 5.774051551707088
+    maximum_ms: 7.72347254678607
+- name: bilateral-K100-D04975-timing-stage13
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K100-D04975-timing-stage13/result.json
+    sha256: 3bab91cff19b66689baf189a20446145de80e1b9ff6e9bdf5348f49725afc3cf
+  started: 2284291.1867165
+  finished: 2284294.4367165
+  controller_source: bilateral_7f2343c5d2290300
+  axes:
+    '1':
+      callback_delay:
+        count: 1626
+        minimum_ms: 0.10711979120969772
+        p50_ms: 1.3008753303438425
+        p95_ms: 2.67418019939214
+        p99_ms: 3.5123308189213276
+        maximum_ms: 5.500425584614277
+      used_feedback_age:
+        count: 1623
+        minimum_ms: 1.2037036940455437
+        p50_ms: 2.9127057641744614
+        p95_ms: 4.938923427835107
+        p99_ms: 5.492522586137055
+        maximum_ms: 7.718828972429037
+      callback_to_control:
+        count: 1623
+        minimum_ms: 0.05855364724993706
+        p50_ms: 1.544398721307516
+        p95_ms: 3.706208430230617
+        p99_ms: 4.013988012447953
+        maximum_ms: 6.0586510226130486
+      observer_callback_delay:
+        count: 1626
+        minimum_ms: 0.19634515047073364
+        p50_ms: 1.7537963576614857
+        p95_ms: 3.0668943654745817
+        p99_ms: 3.803675528615713
+        maximum_ms: 5.70583576336503
+      target_observer_delay:
+        count: 1623
+        minimum_ms: 0.08188467472791672
+        p50_ms: 0.4943110980093479
+        p95_ms: 0.8673548698425292
+        p99_ms: 1.567225661128759
+        maximum_ms: 3.600119147449732
+      missing_recorded_target_sequences: []
+      feedback_and_callback_joins_passed: true
+    '2':
+      callback_delay:
+        count: 1623
+        minimum_ms: 0.16413209959864616
+        p50_ms: 1.2897839769721031
+        p95_ms: 2.5568505749106394
+        p99_ms: 3.2956345938146114
+        maximum_ms: 4.84422268345952
+      used_feedback_age:
+        count: 1623
+        minimum_ms: 0.9473389945924282
+        p50_ms: 2.911975607275963
+        p95_ms: 4.927100799977779
+        p99_ms: 5.32213607802987
+        maximum_ms: 7.915360853075981
+      callback_to_control:
+        count: 1623
+        minimum_ms: 0.009622890502214432
+        p50_ms: 1.5738699585199356
+        p95_ms: 3.6322547122836104
+        p99_ms: 3.9029096625745296
+        maximum_ms: 7.55710294470191
+      observer_callback_delay:
+        count: 1623
+        minimum_ms: 0.6166347302496433
+        p50_ms: 1.722239889204502
+        p95_ms: 2.9706853441894046
+        p99_ms: 3.8539852015674105
+        maximum_ms: 5.991129670292139
+      target_observer_delay:
+        count: 1623
+        minimum_ms: 0.16292603686451912
+        p50_ms: 0.624749343842268
+        p95_ms: 1.084864418953657
+        p99_ms: 1.8189789727330177
+        maximum_ms: 4.055450204759836
+      missing_recorded_target_sequences: []
+      feedback_and_callback_joins_passed: true
+  control_ticks: 1623
+  control_period:
+    count: 1622
+    minimum_ms: 0.08709216490387917
+    p50_ms: 1.999936532229185
+    p95_ms: 2.345993299968539
+    p99_ms: 2.6530904276296488
+    maximum_ms: 4.688428249210119
+  tick_to_dispatch_start:
+    count: 1623
+    minimum_ms: 0.001948326826095581
+    p50_ms: 0.013051088899374008
+    p95_ms: 0.02290881238877773
+    p99_ms: 0.06784991361200796
+    maximum_ms: 0.4500378854572773
+  common_position_age:
+    count: 1623
+    minimum_ms: 1.2842179276049137
+    p50_ms: 2.9306518845260143
+    p95_ms: 4.9708465579897165
+    p99_ms: 5.898350365459917
+    maximum_ms: 7.915360853075981
+- name: bilateral-K200-D1-timing-stage13
+  result:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K200-D1-timing-stage13/result.json
+    sha256: 0cc769ccb2d4dc9f51085bceaea0c81e3ea70546c71d85e84f36d32b2c3224e3
+  started: 2284331.148062341
+  finished: 2284334.398062341
+  controller_source: bilateral_7f2343c5d2290300
+  axes:
+    '1':
+      callback_delay:
+        count: 1624
+        minimum_ms: 0.12184679508209229
+        p50_ms: 1.488872803747654
+        p95_ms: 2.4870583089068523
+        p99_ms: 3.090187148191035
+        maximum_ms: 4.086271859705448
+      used_feedback_age:
+        count: 1624
+        minimum_ms: 1.4498271048069
+        p50_ms: 2.901621162891388
+        p95_ms: 4.888031887821853
+        p99_ms: 5.120635349303483
+        maximum_ms: 6.911096628755331
+      callback_to_control:
+        count: 1624
+        minimum_ms: 0.13360008597373962
+        p50_ms: 1.405385322868824
+        p95_ms: 3.3633381361141796
+        p99_ms: 3.6398517014458776
+        maximum_ms: 5.598840769380331
+      observer_callback_delay:
+        count: 1624
+        minimum_ms: 0.1564514823257923
+        p50_ms: 1.8834006041288376
+        p95_ms: 2.974899765104055
+        p99_ms: 5.2551708510145385
+        maximum_ms: 17.048451118171215
+      target_observer_delay:
+        count: 1624
+        minimum_ms: 0.08783722296357155
+        p50_ms: 0.4994138143956661
+        p95_ms: 0.9671361884102224
+        p99_ms: 5.477444333955641
+        maximum_ms: 16.39960426837206
+      missing_recorded_target_sequences: []
+      feedback_and_callback_joins_passed: true
+    '2':
+      callback_delay:
+        count: 1623
+        minimum_ms: 0.1283395104110241
+        p50_ms: 1.0736119002103806
+        p95_ms: 2.3445803206413927
+        p99_ms: 3.070107223466038
+        maximum_ms: 5.379802081733942
+      used_feedback_age:
+        count: 1624
+        minimum_ms: 0.6663086824119091
+        p50_ms: 1.8939429428428411
+        p95_ms: 3.9149633841589093
+        p99_ms: 4.586731968447563
+        maximum_ms: 6.365910172462463
+      callback_to_control:
+        count: 1624
+        minimum_ms: 0.00837305560708046
+        p50_ms: 0.8209389634430408
+        p95_ms: 2.6697949739173037
+        p99_ms: 3.35276262834668
+        maximum_ms: 5.34885935485363
+      observer_callback_delay:
+        count: 1623
+        minimum_ms: 0.2713380381464958
+        p50_ms: 1.3704635202884674
+        p95_ms: 2.901199320331216
+        p99_ms: 11.757910652086125
+        maximum_ms: 22.533406037837267
+      target_observer_delay:
+        count: 1624
+        minimum_ms: 0.16707181930541992
+        p50_ms: 0.6465925835072994
+        p95_ms: 1.1159062385559082
+        p99_ms: 5.7911619683727595
+        maximum_ms: 16.827499959617853
+      missing_recorded_target_sequences: []
+      feedback_and_callback_joins_passed: true
+  control_ticks: 1624
+  control_period:
+    count: 1623
+    minimum_ms: 0.6971010006964207
+    p50_ms: 2.0002401433885098
+    p95_ms: 2.3389436770230527
+    p99_ms: 2.648286689072847
+    maximum_ms: 3.7915841676294804
+  tick_to_dispatch_start:
+    count: 1624
+    minimum_ms: 0.0023688189685344696
+    p50_ms: 0.012526987120509148
+    p95_ms: 0.019674771465361115
+    p99_ms: 0.045272368006408124
+    maximum_ms: 0.43796468526124954
+  common_position_age:
+    count: 1624
+    minimum_ms: 1.4498271048069
+    p50_ms: 2.911788411438465
+    p95_ms: 4.8999297665432096
+    p99_ms: 5.311036505736411
+    maximum_ms: 6.911096628755331
+motion_diagnostics:
+- name: bilateral-K75-D065-timing-stage13
+  axes:
+    '1':
+      frequency_hz: 31.304347826086953
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.02142848446249595
+        reported_torque_rms: 0.00669067076533478
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 0.3440277925082868
+        reported_torque_rms: 0.10262726508321497
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 0.23982569623762295
+        reported_torque_rms: 0.08894593325732154
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 0.024487763868931655
+        reported_torque_rms: 0.037326708286760296
+    '2':
+      frequency_hz: 31.304347826086953
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.02360753061797791
+        reported_torque_rms: 0.01914386252099867
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 0.35839800455656834
+        reported_torque_rms: 0.12808607376006215
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 0.24827645483250008
+        reported_torque_rms: 0.09025317010483448
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 0.030670555464735877
+        reported_torque_rms: 0.028140050471494232
+    '3':
+      frequency_hz: 31.304347826086953
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.014308828515463478
+        reported_torque_rms: 0.017315846545773648
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 0.317557356572396
+        reported_torque_rms: 0.309005216202756
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 0.25279541970333264
+        reported_torque_rms: 0.25779358229582783
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 0.017094017094017037
+        reported_torque_rms: 0.20474960377387366
+  result_sha256: 8707a5d7538ce7276dc7af732cdbcf1cc369f34bf0fc93cf4ca58b9ea75ee7f7
+  peak_relative_position: 0.0052318600147422956
+  saturation_states: 0
+  pair_age_quantiles:
+  - 0.001957008382305503
+  - 0.0038463989272713665
+  - 0.0049179692985489845
+  - 0.005959280766546726
+- name: bilateral-K100-D075-timing-stage13
+  axes:
+    '1':
+      frequency_hz: 29.130434782608692
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.02421566915855672
+        reported_torque_rms: 0.024070762452457265
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 0.42354254430504773
+        reported_torque_rms: 0.1434082784026362
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 0.2889794606648947
+        reported_torque_rms: 0.10990458006298609
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 0.019955475249704875
+        reported_torque_rms: 0.012305150984580767
+    '2':
+      frequency_hz: 29.130434782608692
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.024926928279295386
+        reported_torque_rms: 0.014119237077303712
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 0.43864826439917237
+        reported_torque_rms: 0.14717503894289427
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 0.3023648728489152
+        reported_torque_rms: 0.1033522059351721
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 0.025338839912532884
+        reported_torque_rms: 0.020417632897058523
+    '3':
+      frequency_hz: 29.130434782608692
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.015119394074893483
+        reported_torque_rms: 0.020780469888224923
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 0.3510175004276099
+        reported_torque_rms: 0.2867457179970634
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 0.2698569232490519
+        reported_torque_rms: 0.25771276055544384
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 0.014764637482472113
+        reported_torque_rms: 0.157695552264702
+  result_sha256: be8c36651eefe16ff57e789cf28349251e00318c1cc19dca98c537d32a33c793
+  peak_relative_position: 0.007060708506497093
+  saturation_states: 0
+  pair_age_quantiles:
+  - 0.002967236563563347
+  - 0.0049543997272849085
+  - 0.00599751222413033
+  - 0.007782401517033577
+- name: bilateral-K100-D04975-timing-stage13
+  axes:
+    '1':
+      frequency_hz: 25.652173913043473
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.022864585926232136
+        reported_torque_rms: 0.016689200448749563
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 6.303024651113129
+        reported_torque_rms: 2.187788393223687
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 7.521363424933738
+        reported_torque_rms: 2.5339409598560647
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 7.540322936689059
+        reported_torque_rms: 3.0303247136747307
+    '2':
+      frequency_hz: 25.652173913043473
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.024703281897425256
+        reported_torque_rms: 0.019386895232167398
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 7.176363810233395
+        reported_torque_rms: 2.532176519529616
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 8.752227713529585
+        reported_torque_rms: 3.053618863218571
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 8.577138628378144
+        reported_torque_rms: 3.367962776132631
+    '3':
+      frequency_hz: 25.652173913043473
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.014838160216816677
+        reported_torque_rms: 0.019470209120200203
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 4.401749649970633
+        reported_torque_rms: 1.763414427927916
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 5.255825249403797
+        reported_torque_rms: 2.0511828376882884
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 5.543212991282076
+        reported_torque_rms: 1.9370383538130322
+  result_sha256: 3bab91cff19b66689baf189a20446145de80e1b9ff6e9bdf5348f49725afc3cf
+  peak_relative_position: 0.17639652685186213
+  saturation_states: 96
+  pair_age_quantiles:
+  - 0.0029828506521880627
+  - 0.004969254089519382
+  - 0.006009619571268558
+  - 0.00869343476369977
+- name: bilateral-K200-D1-timing-stage13
+  axes:
+    '1':
+      frequency_hz: 36.521739130434774
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.022810401634945552
+        reported_torque_rms: 0.01609446095814597
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 4.011192753811081
+        reported_torque_rms: 2.4781361049660062
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 4.571740116145545
+        reported_torque_rms: 2.8442019809491113
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 4.709354347133645
+        reported_torque_rms: 2.9004513967108285
+    '2':
+      frequency_hz: 36.521739130434774
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.03149457406943921
+        reported_torque_rms: 0.0129064699881016
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 4.807571433512253
+        reported_torque_rms: 2.2583439835592976
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 5.540382254512441
+        reported_torque_rms: 2.5941230757542586
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 5.543882570323702
+        reported_torque_rms: 2.597925557952242
+    '3':
+      frequency_hz: 36.521739130434774
+      windows:
+      - start: 0
+        end: 0.3
+        reported_speed_rms: 0.013741915357048492
+        reported_torque_rms: 0.016574463823165603
+      - start: 0.55
+        end: 1.15
+        reported_speed_rms: 3.50097567463887
+        reported_torque_rms: 1.0466227985653045
+      - start: 1.6
+        end: 2.2
+        reported_speed_rms: 4.079442129747098
+        reported_torque_rms: 1.1104557097733767
+      - start: 2.75
+        end: 3.2
+        reported_speed_rms: 3.886764558827093
+        reported_torque_rms: 1.245930237737074
+  result_sha256: 0cc769ccb2d4dc9f51085bceaea0c81e3ea70546c71d85e84f36d32b2c3224e3
+  peak_relative_position: 0.08750338000397306
+  saturation_states: 105
+  pair_age_quantiles:
+  - 0.0029541172552853823
+  - 0.004948333790525794
+  - 0.005678126090206203
+  - 0.006032886914908886
+limitations:
+- Callback entry and dispatch start are observed; no motor firmware execution delay
+  measurement.
+- Control computation time excludes dispatch completion.
+- Published-state saturation counts are sampled diagnostics, not counts of all saturated
+  commands.
+- Instability frequencies depend on operating condition and timing; not a universal
+  stability boundary.
+evidence:
+  controller-timing-analysis-stage13.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/controller-timing-analysis-stage13.json
+    sha256: 093f92e371535ed9d033c316f7e599bf024fffb35615a41bb76dad73f3f0bb1f
+  instability-modes-stage13.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/instability-modes-stage13.json
+    sha256: c0641522c5725cee1c40fa6122a5b11cd6279e49e1b6e202bd1df055962c30f2
+  controller-stage13-build.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/controller-stage13-build.json
+    sha256: bcab4f898ff38fa082d5599cb799ea2abf7738c0d09f430396d03782115c5b66
+  controller-stage13-focused.log:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/controller-stage13-focused.log
+    sha256: efc38522a14b62665c63684056ae1eeb4ea34b5c539e923927328513b12ca298
+  controller-timing-analysis-event-stage14.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/controller-timing-analysis-event-stage14.json
+    sha256: 93438765cb089aac70a88db8f7a6215b468cf855f51e149e45dd351f15e5b97d
+  instability-modes-event-stage14.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/instability-modes-event-stage14.json
+    sha256: 943abce1bcd09c473ae1e5175e240d59d5bf07aca95117dcf57f9ff194f73442
+  event-feedback-stage14-deployment.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/event-feedback-stage14-deployment.json
+    sha256: 8657a38b718b0872918a49ae1d176f4bbebebfae560f7574fbe9f14d2b597116
+  measured-callback-delay-stage14/RESULTS.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/measured-callback-delay-stage14/RESULTS.json
+    sha256: cbd9997da6d169fdefff36133e20b4438657d7dffc85159f595bd2fc0e178ba6
+  shaft-gap-change-stage14-reviewed.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/shaft-gap-change-stage14-reviewed.json
+    sha256: 71d3f426831e8754bca5b508e6c9625df9245852649b8fa5ab521cd51912ee1d
+  changed-shaft-replay-stage15/RESULTS.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/changed-shaft-replay-stage15/RESULTS.json
+    sha256: 32a191360a163664d7630fd85cdd424624d61064a48a664ff43603c657c7189e
+  fixture-stage15/BUILD.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/fixture-stage15/BUILD.json
+    sha256: 53dc5555f0ba70986663c5a5c022b1d6e11e44d1a626a314abac5a683f5ad1df
+  fixture-stage15-tests.xml:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/fixture-stage15-tests.xml
+    sha256: fa88b534bab8bd60bafbb23785dce5b19d282546dfb0c85e9f1dda5e4b5f518a
+  hardware-after-shaft-gap-stage14.json:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware-after-shaft-gap-stage14.json
+    sha256: 172f62c66a5c61f560376f926641d9e9e255acd4b89f33d1876315b84a75ef2f
+event_feedback_comparison:
+  scope: A/B event_driven_feedback=true; C unchangedfalse, identicalbinary/control/TX
+    rates, source/deployment changed after disabled restart. Independently re-anchored
+    native absolute coordinates agree within0.000054rad, noencoderzero. These are
+    finite3.25s boundarytests, not complete release/long qualification.
+  trials:
+  - name: bilateral-K75-D065-event-timing-stage14
+    result:
+      path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K75-D065-event-timing-stage14/result.json
+      sha256: c10c33cb5a30a937592a72d95ccba0c4468031d246b9e522f3aa46e7b26695d4
+    started: 2284765.036349225
+    finished: 2284768.286349225
+    controller_source: bilateral_5bcafa518f643b75
+    axes:
+      '1':
+        callback_delay:
+          count: 1625
+          minimum_ms: 0.07022824138402939
+          p50_ms: 0.21105585619807243
+          p95_ms: 0.9405628778040408
+          p99_ms: 1.6921981051564214
+          maximum_ms: 3.266854677349329
+        used_feedback_age:
+          count: 1624
+          minimum_ms: 0.31579192727804184
+          p50_ms: 1.0059128981083632
+          p95_ms: 2.994456561282277
+          p99_ms: 3.772199633531271
+          maximum_ms: 6.287327501922846
+        callback_to_control:
+          count: 1624
+          minimum_ms: 0.006868038326501846
+          p50_ms: 0.8720390032976866
+          p95_ms: 2.835705177858472
+          p99_ms: 3.283910052850842
+          maximum_ms: 5.817313678562641
+        observer_callback_delay:
+          count: 1625
+          minimum_ms: 0.125897116959095
+          p50_ms: 0.5184588953852654
+          p95_ms: 1.5639662742614746
+          p99_ms: 10.285461861640213
+          maximum_ms: 21.15687495097518
+        target_observer_delay:
+          count: 1624
+          minimum_ms: 0.08263112977147102
+          p50_ms: 0.47595961950719357
+          p95_ms: 1.0395670542493454
+          p99_ms: 11.192609369754777
+          maximum_ms: 22.093930281698704
+        missing_recorded_target_sequences: []
+        feedback_and_callback_joins_passed: true
+      '2':
+        callback_delay:
+          count: 1625
+          minimum_ms: 0.06820494309067726
+          p50_ms: 0.3336779773235321
+          p95_ms: 1.0686199180781841
+          p99_ms: 1.6903539188206194
+          maximum_ms: 3.8944859988987446
+        used_feedback_age:
+          count: 1624
+          minimum_ms: 0.46417396515607834
+          p50_ms: 1.9645318388938904
+          p95_ms: 2.3423797916620965
+          p99_ms: 3.9993769815191627
+          maximum_ms: 6.287379655987024
+        callback_to_control:
+          count: 1624
+          minimum_ms: 0.11841114610433578
+          p50_ms: 1.5166332013905048
+          p95_ms: 2.0065746270120144
+          p99_ms: 3.6546580586582422
+          maximum_ms: 5.360207986086607
+        observer_callback_delay:
+          count: 1625
+          minimum_ms: 0.17079012468457222
+          p50_ms: 0.7267044857144356
+          p95_ms: 1.7150934785604472
+          p99_ms: 10.555091537535189
+          maximum_ms: 22.182151675224304
+        target_observer_delay:
+          count: 1624
+          minimum_ms: 0.17464067786931992
+          p50_ms: 0.6138554308563471
+          p95_ms: 1.2624094262719134
+          p99_ms: 11.468111397698507
+          maximum_ms: 22.50279299914837
+        missing_recorded_target_sequences: []
+        feedback_and_callback_joins_passed: true
+    control_ticks: 1624
+    control_period:
+      count: 1623
+      minimum_ms: 0.5209483206272125
+      p50_ms: 1.9999127835035324
+      p95_ms: 2.2955512162297964
+      p99_ms: 2.6997528783977027
+      maximum_ms: 4.0639108046889305
+    tick_to_dispatch_start:
+      count: 1624
+      minimum_ms: 0.0022458843886852264
+      p50_ms: 0.008279923349618912
+      p95_ms: 0.018177647143602368
+      p99_ms: 0.037505086511373506
+      maximum_ms: 0.3481842577457428
+    common_position_age:
+      count: 1624
+      minimum_ms: 0.6167837418615818
+      p50_ms: 1.985400915145874
+      p95_ms: 3.095519426278769
+      p99_ms: 4.11613268777728
+      maximum_ms: 6.287379655987024
+  - name: bilateral-K100-D075-event-timing-stage14
+    result:
+      path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K100-D075-event-timing-stage14/result.json
+      sha256: c24c358aab345f5be13dbf522f2dc99c80eff9f05e8bf6da74af8ef38fb3d428
+    started: 2284888.834601889
+    finished: 2284892.084601889
+    controller_source: bilateral_5bcafa518f643b75
+    axes:
+      '1':
+        callback_delay:
+          count: 1621
+          minimum_ms: 0.059674493968486786
+          p50_ms: 0.2932008355855942
+          p95_ms: 1.2919330038130283
+          p99_ms: 2.450690884143106
+          maximum_ms: 6.87719602137804
+        used_feedback_age:
+          count: 1625
+          minimum_ms: 0.3981972113251686
+          p50_ms: 1.6681775450706482
+          p95_ms: 3.1100925058126445
+          p99_ms: 4.933798648416995
+          maximum_ms: 10.155728086829185
+        callback_to_control:
+          count: 1625
+          minimum_ms: 0.01810304820537567
+          p50_ms: 1.08242966234684
+          p95_ms: 2.894905861467123
+          p99_ms: 4.071359112858771
+          maximum_ms: 8.88696126639843
+        observer_callback_delay:
+          count: 1621
+          minimum_ms: 0.12413272634148598
+          p50_ms: 0.6053098477423191
+          p95_ms: 1.856951043009758
+          p99_ms: 3.348038997501134
+          maximum_ms: 6.792736239731312
+        target_observer_delay:
+          count: 1625
+          minimum_ms: 0.08068792521953583
+          p50_ms: 0.521909911185503
+          p95_ms: 1.0838063433766358
+          p99_ms: 2.683265320956706
+          maximum_ms: 5.360023584216833
+        missing_recorded_target_sequences: []
+        feedback_and_callback_joins_passed: true
+      '2':
+        callback_delay:
+          count: 1623
+          minimum_ms: 0.06722798570990562
+          p50_ms: 0.4374817945063114
+          p95_ms: 1.191586535423993
+          p99_ms: 2.2998765204101796
+          maximum_ms: 3.4856079146265984
+        used_feedback_age:
+          count: 1625
+          minimum_ms: 0.39814598858356476
+          p50_ms: 1.9838297739624977
+          p95_ms: 2.723824232816696
+          p99_ms: 4.090560991317034
+          maximum_ms: 5.913970526307821
+        callback_to_control:
+          count: 1625
+          minimum_ms: 0.04371814429759979
+          p50_ms: 1.5105069614946842
+          p95_ms: 2.3577463813126074
+          p99_ms: 3.58935697004199
+          maximum_ms: 4.8621296882629395
+        observer_callback_delay:
+          count: 1623
+          minimum_ms: 0.15781773254275322
+          p50_ms: 0.8525969460606575
+          p95_ms: 1.9859824329614635
+          p99_ms: 3.7393156345933667
+          maximum_ms: 5.360540468245745
+        target_observer_delay:
+          count: 1625
+          minimum_ms: 0.1620710827410221
+          p50_ms: 0.6680847145617008
+          p95_ms: 1.3792817480862132
+          p99_ms: 3.0851570330560203
+          maximum_ms: 5.702190566807985
+        missing_recorded_target_sequences: []
+        feedback_and_callback_joins_passed: true
+    control_ticks: 1625
+    control_period:
+      count: 1624
+      minimum_ms: 0.3924029879271984
+      p50_ms: 1.9998736679553986
+      p95_ms: 2.3817655863240357
+      p99_ms: 2.8398176096379757
+      maximum_ms: 3.504160325974226
+    tick_to_dispatch_start:
+      count: 1625
+      minimum_ms: 0.002444721758365631
+      p50_ms: 0.009181909263134003
+      p95_ms: 0.01798020675778389
+      p99_ms: 0.03707692027091978
+      maximum_ms: 0.3075175918638706
+    common_position_age:
+      count: 1625
+      minimum_ms: 0.3981972113251686
+      p50_ms: 1.9905967637896538
+      p95_ms: 3.4891074523329726
+      p99_ms: 4.998293444514275
+      maximum_ms: 10.155728086829185
+  - name: bilateral-K100-D04975-event-timing-stage14
+    result:
+      path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K100-D04975-event-timing-stage14/result.json
+      sha256: d2dfa0bfa29137037a73647f5454626db4cbfae934c57ff7a3b0c94314732131
+    started: 2284823.935164877
+    finished: 2284827.185164877
+    controller_source: bilateral_5bcafa518f643b75
+    axes:
+      '1':
+        callback_delay:
+          count: 1622
+          minimum_ms: 0.06589479744434357
+          p50_ms: 0.25624874979257584
+          p95_ms: 1.0541917523369186
+          p99_ms: 1.772044580429792
+          maximum_ms: 3.7339478731155396
+        used_feedback_age:
+          count: 1625
+          minimum_ms: 0.2734255976974964
+          p50_ms: 1.0827910155057907
+          p95_ms: 3.020902443677187
+          p99_ms: 4.01929160580039
+          maximum_ms: 5.60873793438077
+        callback_to_control:
+          count: 1625
+          minimum_ms: 0.014464836567640305
+          p50_ms: 0.8947397582232952
+          p95_ms: 2.8415768407285213
+          p99_ms: 3.7244993448257446
+          maximum_ms: 5.497097969055176
+        observer_callback_delay:
+          count: 1622
+          minimum_ms: 0.11463509872555733
+          p50_ms: 0.5600496660917997
+          p95_ms: 1.4332925202324982
+          p99_ms: 2.5524260476231557
+          maximum_ms: 4.267201758921146
+        target_observer_delay:
+          count: 1625
+          minimum_ms: 0.08634896948933601
+          p50_ms: 0.483029056340456
+          p95_ms: 0.9289348497986794
+          p99_ms: 1.9256655313074589
+          maximum_ms: 3.5755359567701817
+        missing_recorded_target_sequences: []
+        feedback_and_callback_joins_passed: true
+      '2':
+        callback_delay:
+          count: 1625
+          minimum_ms: 0.07476098835468292
+          p50_ms: 0.3424929454922676
+          p95_ms: 1.1012254282832143
+          p99_ms: 1.812793184071779
+          maximum_ms: 3.3543300814926624
+        used_feedback_age:
+          count: 1625
+          minimum_ms: 0.2733697183430195
+          p50_ms: 1.2502716854214668
+          p95_ms: 3.10365492478013
+          p99_ms: 3.7858309410512443
+          maximum_ms: 5.989152938127518
+        callback_to_control:
+          count: 1625
+          minimum_ms: 0.011514872312545776
+          p50_ms: 0.9443648159503937
+          p95_ms: 2.861407306045294
+          p99_ms: 3.3591597899794574
+          maximum_ms: 5.495602730661631
+        observer_callback_delay:
+          count: 1625
+          minimum_ms: 0.13423245400190353
+          p50_ms: 0.6644241511821747
+          p95_ms: 1.6089759767055511
+          p99_ms: 2.8625095449388023
+          maximum_ms: 6.182071752846241
+        target_observer_delay:
+          count: 1625
+          minimum_ms: 0.1767450012266636
+          p50_ms: 0.6252718158066273
+          p95_ms: 1.0915810242295263
+          p99_ms: 2.296081334352493
+          maximum_ms: 3.7001599557697773
+        missing_recorded_target_sequences: []
+        feedback_and_callback_joins_passed: true
+    control_ticks: 1625
+    control_period:
+      count: 1624
+      minimum_ms: 0.1296340487897396
+      p50_ms: 1.9998515490442514
+      p95_ms: 2.383322548121214
+      p99_ms: 2.690417431294918
+      maximum_ms: 3.8075880147516727
+    tick_to_dispatch_start:
+      count: 1625
+      minimum_ms: 0.0024382025003433228
+      p50_ms: 0.01296214759349823
+      p95_ms: 0.02004429697990417
+      p99_ms: 0.058234073221683495
+      maximum_ms: 0.9259278886020184
+    common_position_age:
+      count: 1625
+      minimum_ms: 0.2734255976974964
+      p50_ms: 1.9412310793995857
+      p95_ms: 3.2977575436234474
+      p99_ms: 4.289886243641376
+      maximum_ms: 5.989152938127518
+  - name: bilateral-K200-D1-event-timing-stage14
+    result:
+      path: /home/robot/.ros/dm_motor_optimization/20261109-resume/hardware/bilateral-K200-D1-event-timing-stage14/result.json
+      sha256: 0211c298a0519a32248ddb720cc48ec2420f7c366addf6d3f4617279e1d164a5
+    started: 2284933.594567952
+    finished: 2284936.844567952
+    controller_source: bilateral_5bcafa518f643b75
+    axes:
+      '1':
+        callback_delay:
+          count: 1625
+          minimum_ms: 0.06690993905067444
+          p50_ms: 0.40816655382514
+          p95_ms: 1.1277870275080202
+          p99_ms: 1.8016360886394978
+          maximum_ms: 3.5319109447300434
+        used_feedback_age:
+          count: 1625
+          minimum_ms: 0.5436171777546406
+          p50_ms: 1.9677826203405857
+          p95_ms: 2.7833923697471614
+          p99_ms: 3.998304009437561
+          maximum_ms: 5.878552794456482
+        callback_to_control:
+          count: 1625
+          minimum_ms: 0.025855842977762222
+          p50_ms: 1.476396806538105
+          p95_ms: 2.388200629502535
+          p99_ms: 3.476061187684536
+          maximum_ms: 5.170139949768782
+        observer_callback_delay:
+          count: 1625
+          minimum_ms: 0.11385884135961533
+          p50_ms: 0.7567852735519409
+          p95_ms: 1.5458833426237106
+          p99_ms: 3.024065606296061
+          maximum_ms: 7.353725843131542
+        target_observer_delay:
+          count: 1625
+          minimum_ms: 0.07993308827280998
+          p50_ms: 0.5736630409955978
+          p95_ms: 1.0442485101521013
+          p99_ms: 2.2108501382172094
+          maximum_ms: 6.4958082512021065
+        missing_recorded_target_sequences: []
+        feedback_and_callback_joins_passed: true
+      '2':
+        callback_delay:
+          count: 1625
+          minimum_ms: 0.06110174581408501
+          p50_ms: 0.40188804268836975
+          p95_ms: 1.1980457231402393
+          p99_ms: 2.164816502481699
+          maximum_ms: 4.098522011190653
+        used_feedback_age:
+          count: 1625
+          minimum_ms: 0.4801456816494465
+          p50_ms: 1.9460879266262054
+          p95_ms: 2.870074287056922
+          p99_ms: 4.003079775720835
+          maximum_ms: 6.016661878675222
+        callback_to_control:
+          count: 1625
+          minimum_ms: 0.01765228807926178
+          p50_ms: 1.4061667025089264
+          p95_ms: 2.2475894540548307
+          p99_ms: 3.7122080288827406
+          maximum_ms: 5.82646019756794
+        observer_callback_delay:
+          count: 1625
+          minimum_ms: 0.1406804658472538
+          p50_ms: 0.8355290628969669
+          p95_ms: 1.715942099690437
+          p99_ms: 3.3114370331168166
+          maximum_ms: 5.746191833168268
+        target_observer_delay:
+          count: 1625
+          minimum_ms: 0.2018366940319538
+          p50_ms: 0.7164357230067253
+          p95_ms: 1.2379768304526801
+          p99_ms: 2.4267041310667987
+          maximum_ms: 6.925229914486408
+        missing_recorded_target_sequences: []
+        feedback_and_callback_joins_passed: true
+    control_ticks: 1625
+    control_period:
+      count: 1624
+      minimum_ms: 0.09226007387042046
+      p50_ms: 1.9999458454549313
+      p95_ms: 2.4179314263164997
+      p99_ms: 2.9319561179727316
+      maximum_ms: 3.9357291534543037
+    tick_to_dispatch_start:
+      count: 1625
+      minimum_ms: 0.0024586915969848633
+      p50_ms: 0.012607313692569733
+      p95_ms: 0.020490773022174832
+      p99_ms: 0.06702991202473639
+      maximum_ms: 0.8835266344249249
+    common_position_age:
+      count: 1625
+      minimum_ms: 0.7283906452357769
+      p50_ms: 1.9844947382807732
+      p95_ms: 3.308164700865741
+      p99_ms: 4.296883177012203
+      maximum_ms: 6.016661878675222
+  motion_diagnostics:
+  - name: bilateral-K75-D065-event-timing-stage14
+    axes:
+      '1':
+        frequency_hz: 31.304347826086953
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.021194995218122882
+          reported_torque_rms: 0.011815506115911534
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 0.3482201865235192
+          reported_torque_rms: 0.09410595782379398
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 0.20779991599027822
+          reported_torque_rms: 0.08485762303638447
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 0.02035002035002028
+          reported_torque_rms: 0.0722071487899877
+      '2':
+        frequency_hz: 31.304347826086953
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.019888956813790104
+          reported_torque_rms: 0.00921080677887869
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 0.3569697530529454
+          reported_torque_rms: 0.12095482391622146
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 0.21893350711183532
+          reported_torque_rms: 0.08119262797571461
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 0.02364458697318317
+          reported_torque_rms: 0.06334597907969335
+      '3':
+        frequency_hz: 30.8695652173913
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.015888662023559676
+          reported_torque_rms: 0.015161407060569825
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 0.3135636370630529
+          reported_torque_rms: 0.3150546590046517
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 0.2334044407781127
+          reported_torque_rms: 0.3007983880867238
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 0.01630035359747718
+          reported_torque_rms: 0.2354732572801717
+    result_sha256: c10c33cb5a30a937592a72d95ccba0c4468031d246b9e522f3aa46e7b26695d4
+    peak_relative_position: 0.004196220900404057
+    saturation_states: 0
+    pair_age_quantiles:
+    - 0.0020236512646079063
+    - 0.0025216458830982454
+    - 0.00485490702558308
+    - 0.005424470640718937
+  - name: bilateral-K100-D075-event-timing-stage14
+    axes:
+      '1':
+        frequency_hz: 32.17391304347826
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.023885064307889555
+          reported_torque_rms: 0.019533984427983733
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 0.3668615969145953
+          reported_torque_rms: 0.10898774812320208
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 0.21658884366545042
+          reported_torque_rms: 0.09244973607266538
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 0.020737060159311278
+          reported_torque_rms: 0.08404667791365118
+      '2':
+        frequency_hz: 32.17391304347826
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.024863694504356874
+          reported_torque_rms: 0.019172440953739146
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 0.3731879684299244
+          reported_torque_rms: 0.12580468852147195
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 0.2330977833934058
+          reported_torque_rms: 0.09471995230134407
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 0.0219780219780219
+          reported_torque_rms: 0.07462305568921225
+      '3':
+        frequency_hz: 32.17391304347826
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.01485412095310915
+          reported_torque_rms: 0.01744394438256683
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 0.33071181153459644
+          reported_torque_rms: 0.34379173807635405
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 0.2433278547847628
+          reported_torque_rms: 0.28967110027541465
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 0.01563644502425599
+          reported_torque_rms: 0.185713317937401
+    result_sha256: c24c358aab345f5be13dbf522f2dc99c80eff9f05e8bf6da74af8ef38fb3d428
+    peak_relative_position: 0.004577727544903709
+    saturation_states: 0
+    pair_age_quantiles:
+    - 0.00203454471193254
+    - 0.004015188524499536
+    - 0.005537912296131243
+    - 0.006741110701113939
+  - name: bilateral-K100-D04975-event-timing-stage14
+    axes:
+      '1':
+        frequency_hz: 28.260869565217387
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.02008785132967525
+          reported_torque_rms: 0.012052710797805148
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 5.888132747926976
+          reported_torque_rms: 2.3672008094376653
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 7.646310006316704
+          reported_torque_rms: 2.9024833177144833
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 7.7688156846149745
+          reported_torque_rms: 2.9052286236337728
+      '2':
+        frequency_hz: 28.260869565217387
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.0219780219780219
+          reported_torque_rms: 0.005908098432763203
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 6.789649980761277
+          reported_torque_rms: 2.6335755532025154
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 8.616559559570382
+          reported_torque_rms: 3.2747833778005146
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 8.646616929389777
+          reported_torque_rms: 3.332828650403179
+      '3':
+        frequency_hz: 28.260869565217387
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.014870278449858098
+          reported_torque_rms: 0.016886723564347398
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 4.188166099853697
+          reported_torque_rms: 1.44828202078213
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 5.051623272754794
+          reported_torque_rms: 1.8459566880745553
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 4.751630100949216
+          reported_torque_rms: 1.6809155281944184
+    result_sha256: d2dfa0bfa29137037a73647f5454626db4cbfae934c57ff7a3b0c94314732131
+    peak_relative_position: 0.17812345894305537
+    saturation_states: 90
+    pair_age_quantiles:
+    - 0.0020086050499230623
+    - 0.0032397939357906584
+    - 0.004130966132506727
+    - 0.004558442626148462
+  - name: bilateral-K200-D1-event-timing-stage14
+    axes:
+      '1':
+        frequency_hz: 39.99999999999999
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.022690044549884093
+          reported_torque_rms: 0.014496529503937266
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 4.121637880673247
+          reported_torque_rms: 2.2531275333014698
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 5.343056441656395
+          reported_torque_rms: 2.4716727982343856
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 5.667649731690429
+          reported_torque_rms: 2.563031821413416
+      '2':
+        frequency_hz: 39.99999999999999
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.02354981870816342
+          reported_torque_rms: 0.019800810318362824
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 5.0879035415800695
+          reported_torque_rms: 2.5224670420589113
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 6.073141421212331
+          reported_torque_rms: 3.11848931543161
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 6.146029099937122
+          reported_torque_rms: 3.153047887680113
+      '3':
+        frequency_hz: 39.99999999999999
+        windows:
+        - start: 0
+          end: 0.3
+          reported_speed_rms: 0.013741915357048492
+          reported_torque_rms: 0.015098343742269808
+        - start: 0.55
+          end: 1.15
+          reported_speed_rms: 2.640296307737867
+          reported_torque_rms: 0.5879930132956528
+        - start: 1.6
+          end: 2.2
+          reported_speed_rms: 2.3634542720972216
+          reported_torque_rms: 0.4372312003401106
+        - start: 2.75
+          end: 3.2
+          reported_speed_rms: 1.6348089263622763
+          reported_torque_rms: 0.2952525817182415
+    result_sha256: 0211c298a0519a32248ddb720cc48ec2420f7c366addf6d3f4617279e1d164a5
+    peak_relative_position: 0.08618854514856622
+    saturation_states: 103
+    pair_age_quantiles:
+    - 0.0020288375671952963
+    - 0.002550909481942654
+    - 0.004155698055401443
+    - 0.004310594871640205
+  conclusion: Median callback delivery falls to0.21-0.44ms. K100D.4975 andK200D1 remain
+    unstable, frequencies28.3/40.0Hz. K100D.75 low-speed sweep is unsaturated with
+    peakerror0.00458rad. No generalstabilityclaim or defaultprofilepromotion.
+fixed_median_simulation_scan:
+  scope: Current independently identified friction, existing native dynamics, observed
+    per-axis callback medians rounded to31.25us. Eight phase combinations per measured
+    condition; no phase or physical parameter selected to match motion. Fixed1ms command
+    delay and125us wire feedback delay remain assumptions. No callback jitter or actual
+    receive batching replay.
+  results:
+  - mode: periodic
+    stiffness: 75
+    damping: 0.65
+    cases: 8
+    all_CAN_audits_passed: true
+    peak_relative_error_range_rad:
+    - 0.0023861695708157077
+    - 0.002804815392198623
+    tail_B_speed_RMS_range_rad_s:
+    - 0.0
+    - 0.0
+  - mode: periodic
+    stiffness: 100
+    damping: 0.75
+    cases: 8
+    all_CAN_audits_passed: true
+    peak_relative_error_range_rad:
+    - 0.002179721790335293
+    - 0.0025284866405343165
+    tail_B_speed_RMS_range_rad_s:
+    - 0.0
+    - 0.0
+  - mode: periodic
+    stiffness: 100
+    damping: 0.4975
+    cases: 8
+    all_CAN_audits_passed: true
+    peak_relative_error_range_rad:
+    - 0.004396921814707425
+    - 0.1708028227632039
+    tail_B_speed_RMS_range_rad_s:
+    - 0.0
+    - 9.321102307755517
+  - mode: periodic
+    stiffness: 200
+    damping: 1
+    cases: 8
+    all_CAN_audits_passed: true
+    peak_relative_error_range_rad:
+    - 0.09193878400324818
+    - 0.09752930532421902
+    tail_B_speed_RMS_range_rad_s:
+    - 5.4169097078428665
+    - 6.590037822201168
+  - mode: event
+    stiffness: 75
+    damping: 0.65
+    cases: 8
+    all_CAN_audits_passed: true
+    peak_relative_error_range_rad:
+    - 0.002298830732832796
+    - 0.0027445047848216747
+    tail_B_speed_RMS_range_rad_s:
+    - 0.0
+    - 0.0
+  - mode: event
+    stiffness: 100
+    damping: 0.75
+    cases: 8
+    all_CAN_audits_passed: true
+    peak_relative_error_range_rad:
+    - 0.0019373516911570243
+    - 0.0025284866405343165
+    tail_B_speed_RMS_range_rad_s:
+    - 0.0
+    - 0.0
+  - mode: event
+    stiffness: 100
+    damping: 0.4975
+    cases: 8
+    all_CAN_audits_passed: true
+    peak_relative_error_range_rad:
+    - 0.0033494726528525073
+    - 0.17004450745027963
+    tail_B_speed_RMS_range_rad_s:
+    - 0.0
+    - 9.297413325601603
+  - mode: event
+    stiffness: 200
+    damping: 1
+    cases: 8
+    all_CAN_audits_passed: true
+    peak_relative_error_range_rad:
+    - 0.09061819377499335
+    - 0.09695183242766363
+    tail_B_speed_RMS_range_rad_s:
+    - 5.737188938723895
+    - 6.610572218173635
+  limitations: Phase grid is uncertainty coverage, not a measured probability distribution.
+    Exact callback/receive jitter not replayed; K200 event model frequency remains
+    low. No physical coefficients or phases fitted to observed oscillations.
+later_mechanical_condition_change:
+  status: hardware_inspection_pending
+  measured_reversal_jump_rad: -0.08971368334006247
+  parameters:
+    stiffness: 149.0320004839846
+    coordinate_fit_offset: -2.592152991038051
+    half_gap: 0.0439814808924904
+  previous_half_gap_rad: 0.009501933197291704
+  static_fit_rmse_Nm: 0.12468555170275432
+  previous_model_error_Nm: 5.838379840185258
+  scope: One current C-held native80 quasistatic loop, A up to1Nm, B disabled and
+    bilateralinactive. Effective gap model fitted only to settled platform torques/positions;
+    independent static validation pending physical inspection. No permanent base-model
+    change.
+  independent_dynamic_validation_scope: Current shaft parameters fitted only to a
+    separate static loop; dynamic pilots are held out. Initial relative angle comes
+    from each recorded pilot origin and static fitted center. Original-clearance counterfactual
+    preserves the same fractional location inside its narrower gap. Current independently
+    measured friction and native dynamics retained. Event callback medians come from
+    low-speed timing runs, not these pilots. Eight phase combinations, no motion-outcome
+    tuning. No claim of an independently validated static fit or exact jitter reconstruction.
+  dynamic_summary:
+  - stiffness: 75
+    variant: original_clearance
+    cases: 8
+    all_CAN_audits_passed: true
+    mapping_peak_rad:
+    - 0.03817915607805622
+    - 0.04167062588030035
+    failed_speed_windows:
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    protocol_clipped_fraction:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+  - stiffness: 75
+    variant: current_clearance
+    cases: 8
+    all_CAN_audits_passed: true
+    mapping_peak_rad:
+    - 0.10722146605557148
+    - 0.1111789135709993
+    failed_speed_windows:
+    - 0
+    - 0
+    - 5
+    - 0
+    - 5
+    - 0
+    - 0
+    - 0
+    protocol_clipped_fraction:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+  - stiffness: 100
+    variant: original_clearance
+    cases: 8
+    all_CAN_audits_passed: true
+    mapping_peak_rad:
+    - 0.038774474081982646
+    - 0.041850246663301505
+    failed_speed_windows:
+    - 2
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    protocol_clipped_fraction:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+  - stiffness: 100
+    variant: current_clearance
+    cases: 8
+    all_CAN_audits_passed: true
+    mapping_peak_rad:
+    - 0.10639477688545362
+    - 0.1111446978931081
+    failed_speed_windows:
+    - 2
+    - 5
+    - 9
+    - 9
+    - 9
+    - 3
+    - 6
+    - 5
+    protocol_clipped_fraction:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+  limitations:
+  - Only one staticloop innewcondition; componentfaultcause notidentified; inspectionpending.
+  - Newgap matches ~0.110rad pilotACmappingerror; fixedmedian simulation doesnotreproduce
+    measuredK100 saturation.
+  - Earlier free/release qualifications apply to their earliermechanicalcondition;
+    noqualificationofcurrentchangedlink.
+  - No further physical motion until user connection inspection result.
+whole_rig_wire_input_validation:
+  scope: 'Independent plant validation driven by actual recorded, already-clipped
+    CAN commands. Does not predict controller clipping or closed-loop stability. Static
+    gap and operating-condition friction were fitted to separate acquisitions; these
+    dynamic pilots were not used to fit any coefficients. All axes start at recorded
+    absolute origins with zero velocity; first .3s is stationary. Wire TX stamps are
+    host physical-transport dispatch observations, not device-application times. Wire-to-device
+    delay sensitivity is assumed, not fitted. Native80 sample time lies between observed
+    TX/RX but is not known: main position comparison uses bracket midpoint, plus endpoint
+    sensitivity. MIT velocity comparison includes identified report dynamics and an
+    assumed125us receive delay. No thermal, initial motor torque or history-dependent
+    static-friction state reconstruction.'
+  results:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/whole-rig-wire-stage16/RESULTS.json
+    sha256: b1ddd8e6e25ca5a52acd38d4ceb08068000f8e746ef4e8fc9528e5a90c39031d
+  audit:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/whole-rig-wire-stage16/AUDIT.json
+    sha256: 5db2eb2b8f93077c0b5d9b709728faad0da5d577c6f456737cec14e142e43270
+  plot:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/whole-rig-wire-stage16.png
+    sha256: 626c9885d163d0866255b52886328d9075995c079d746b159154e42b67dae623
+  cases:
+  - stiffness: 75
+    wire_to_device_delay: 0.0
+    position_RMSE_rad:
+      '1': 0.00703142978634835
+      '2': 0.006478383744175451
+      '3': 0.006278630188914777
+    reported_velocity_RMSE_rad_s:
+      '1': 0.8402867004778484
+      '2': 0.13397619273216674
+      '3': 0.27615116848969345
+    reported_torque_RMSE_Nm:
+      '1': 0.2750129095891293
+      '2': 0.26099342183058044
+      '3': 0.09304622853046651
+    command_application:
+      applied_counts:
+      - 9256
+      - 9256
+      - 9257
+      max_round_error_seconds: 1.5624441205730477e-05
+      duration: 18.52
+  - stiffness: 75
+    wire_to_device_delay: 0.000125
+    position_RMSE_rad:
+      '1': 0.006425101007067101
+      '2': 0.006886580188128744
+      '3': 0.0056405887592262975
+    reported_velocity_RMSE_rad_s:
+      '1': 0.8373842211723826
+      '2': 0.13366953054741246
+      '3': 0.2740818851311241
+    reported_torque_RMSE_Nm:
+      '1': 0.2772650164192946
+      '2': 0.2652804876006176
+      '3': 0.09406299894928026
+    command_application:
+      applied_counts:
+      - 9256
+      - 9256
+      - 9257
+      max_round_error_seconds: 1.562444120690998e-05
+      duration: 18.52
+  - stiffness: 75
+    wire_to_device_delay: 0.0005
+    position_RMSE_rad:
+      '1': 0.004940695441388686
+      '2': 0.008451450706826609
+      '3': 0.0040573151875897395
+    reported_velocity_RMSE_rad_s:
+      '1': 0.8302406172572399
+      '2': 0.14529242185048208
+      '3': 0.26893668410604216
+    reported_torque_RMSE_Nm:
+      '1': 0.28421859853954007
+      '2': 0.2779590069824783
+      '3': 0.09716604475378589
+    command_application:
+      applied_counts:
+      - 9256
+      - 9256
+      - 9257
+      max_round_error_seconds: 1.5624441206895778e-05
+      duration: 18.52
+  - stiffness: 100
+    wire_to_device_delay: 0.0
+    position_RMSE_rad:
+      '1': 0.014879945440607808
+      '2': 0.02948923694758177
+      '3': 0.01225723744070159
+    reported_velocity_RMSE_rad_s:
+      '1': 1.4270040689755732
+      '2': 0.6324026337665942
+      '3': 0.48512113939130813
+    reported_torque_RMSE_Nm:
+      '1': 0.6862800944809231
+      '2': 1.0428091289115295
+      '3': 0.22498663819040257
+    command_application:
+      applied_counts:
+      - 9258
+      - 9258
+      - 9255
+      max_round_error_seconds: 1.562498509954935e-05
+      duration: 18.52
+  - stiffness: 100
+    wire_to_device_delay: 0.000125
+    position_RMSE_rad:
+      '1': 0.014172397839768314
+      '2': 0.02976026671450984
+      '3': 0.011583019943191556
+    reported_velocity_RMSE_rad_s:
+      '1': 1.4093674015926299
+      '2': 0.6671669567809607
+      '3': 0.48076239172969004
+    reported_torque_RMSE_Nm:
+      '1': 0.6970775345113868
+      '2': 1.0587965036600417
+      '3': 0.22743781873867477
+    command_application:
+      applied_counts:
+      - 9258
+      - 9258
+      - 9255
+      max_round_error_seconds: 1.5624985098952496e-05
+      duration: 18.52
+  - stiffness: 100
+    wire_to_device_delay: 0.0005
+    position_RMSE_rad:
+      '1': 0.012139941430683903
+      '2': 0.03069666230250306
+      '3': 0.009673539268087523
+    reported_velocity_RMSE_rad_s:
+      '1': 1.3676980126031626
+      '2': 0.7907607684207474
+      '3': 0.47306411263194387
+    reported_torque_RMSE_Nm:
+      '1': 0.7299994788419065
+      '2': 1.1056500778369713
+      '3': 0.23477288438906493
+    command_application:
+      applied_counts:
+      - 9258
+      - 9258
+      - 9255
+      max_round_error_seconds: 1.5624985098938293e-05
+      duration: 18.52
+  limitations:
+  - 'Actual clipped commands are inputs: this replay does not validate controller
+    saturation prediction.'
+  - Current mechanical condition is still unqualified; native80 sampling time is bracketed
+    but unknown.
+  - K100 B final position drift is about0.079rad at125us assumed delay; fast A/C velocity
+    and torque reporting retain substantial residuals.
+torque_reporting_diagnostic:
+  analysis:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/torque-report-stage16-reviewed.json
+    sha256: 1653b921d96d1b7d15d5aaff18a602a9cea8ee3c5b276768a6ddea941d75cbd1
+  parameter_promotion: false
+  scope: Torque-only independent training and different-frequency validation recordings.
+    Tests whether reported torque is a causal first-order filtered version of the
+    already-identified effective actuation. Physical torque scale and observation
+    delay split remain assumptions; no parameter is promoted. Input complex responses
+    come from existing qualified raw-CAN harmonic analyses. Pure delay for effective
+    motion includes observation; retaining the full fitted motion delay in the ratio
+    is an explicit shared-observation approximation, not a sensor-specific delay measurement.
+  summary:
+    '1':
+      diagnostic_free_gain_fit:
+        gain: 0.8438357629719105
+        time_constant: 0.0038106611210839145
+        delay: 0.00035116921830355267
+      unity_gain_fit:
+        gain: 1.0
+        time_constant: 0.005060935679693628
+        delay: 1.9277188445316357e-22
+      independent_validation_complex_RMSE:
+        prior: 0.43880126172167616
+        free_gain: 0.06019376737815202
+        unity_gain: 0.10150101481278911
+    '2':
+      diagnostic_free_gain_fit:
+        gain: 0.5594493557992054
+        time_constant: 0.0025432141125663024
+        delay: 2.063767788475379e-18
+      unity_gain_fit:
+        gain: 1.0
+        time_constant: 0.00834900984370222
+        delay: 5.626679918892273e-41
+      independent_validation_complex_RMSE:
+        prior: 0.3983262628463142
+        free_gain: 0.05110022950186112
+        unity_gain: 0.2794005046682426
+    '3':
+      diagnostic_free_gain_fit:
+        gain: 0.887152953684886
+        time_constant: 0.00618850939190272
+        delay: 0.00023333474140692048
+      unity_gain_fit:
+        gain: 1.0
+        time_constant: 0.007332240009950428
+        delay: 2.51615934697975e-21
+      independent_validation_complex_RMSE:
+        prior: 0.28515665751468616
+        free_gain: 0.055828133869988354
+        unity_gain: 0.061854688332256685
+  limitations:
+  - Free-gain fits imply static gains0.84/0.56/0.89 forA/B/C but these were fitted
+    to dynamic frequencies, not DC; cannot promote as full torque calibration.
+  - Pure-delay terms inherit a conditional motion/observation decomposition. A different
+    sensor source or higher-order dynamics may be needed.
+  - Torque reporting does not enter the normal differential spring or native damping
+    path; this diagnostic alone does not explain control saturation.
+measured_feedback_control_replay:
+  scope: Production FeedbackPairs, velocity filter, friction compensation and symmetric
+    target calculations driven by recorded accepted feedback callbacks and control
+    ticks in their actual order. Published target sequences are joined exactly. This
+    validates computation replay with measured feedback, not plant prediction or closed-loop
+    stability. Initial compensation/filter state starts at reset; first100ms after
+    motion protocol start excluded from strict comparison. Normal ACTIVE/recovery_scale1
+    states are required; no physical/device/driver action.
+  results:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/controller-trace-replay-stage16-r3/RESULTS.json
+    sha256: b2f2974dbae1e088698732e3305004dbad9c1cde705e56ba015e1534bcec384d
+  audit:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/controller-trace-replay-stage16-r3/AUDIT.json
+    sha256: d84b7bd2669514f5f7305d1928f0cd8e56d181a3110b0c4cb3056e7bf001c238
+  trials: 8
+  exact_target_values: 25184
+  saturation_state_comparisons: 2512
+  maximum_target_field_residual: 0.0
+  maximum_common_position_time_residual: 0.0
+  initial_excluded_seconds: 0.1
+  limits:
+  - 'Measured feedback drives the calculation: this does not qualify the plant or
+    closed-loop time-jitter prediction.'
+  - Uses published controller origins. One K100 low-damping trial runner origin differed
+    by one compact-position bin from controller origin; both originals retained.
+  - 'Two initial replay extraction/setup errors are preserved separately: missing
+    schema3 diagnostics, then unjustified runner/controller origin equality assertion.'
+controller_dispatch_to_wire:
+  scope: Controller dispatch-start to physical-transport TX observation on one steady
+    clock. No ROS-to-steady mapping and no recorder callback timestamps used. Each
+    wire packet is matched against every identical encoded controller target still
+    within its recorded50ms validity. Unique means unique among these eligible identical-byte
+    publications. Repeated-byte candidates retain earliest/latest latency bounds;
+    latest matching publication is not claimed to be the actual applied source. Does
+    not identify adapter transfer, CAN arbitration or firmware application latency.
+  results:
+    path: /home/robot/.ros/dm_motor_optimization/20261109-resume/dispatch-wire-stage16/RESULTS.json
+    sha256: 6dc974335fa72dd1d639e6159e9ab6cdb9a717623d205fd3ee50a64f4a47e98a
+  trials: 8
+  wire_frames: 25187
+  matching_wire_frames: 25187
+  unique_matches: 18112
+  all_byte_matches_found: true
+  summary:
+  - trial: bilateral-K75-D065-timing-stage13
+    axes:
+      '1':
+        wire_frames: 1575
+        unique_matches: 853
+        ambiguous_matches: 722
+        unique_delay:
+          count: 853
+          min_ms: 0.2421131357550621
+          p50_ms: 1.3919421471655369
+          p95_ms: 1.8732952885329723
+          p99_ms: 2.657008562237025
+          max_ms: 3.921091090887785
+      '2':
+        wire_frames: 1575
+        unique_matches: 857
+        ambiguous_matches: 718
+        unique_delay:
+          count: 857
+          min_ms: 0.3761039115488529
+          p50_ms: 1.5126201324164867
+          p95_ms: 2.066252380609512
+          p99_ms: 2.854276373982425
+          max_ms: 5.2395174279809
+  - trial: bilateral-K100-D075-timing-stage13
+    axes:
+      '1':
+        wire_frames: 1575
+        unique_matches: 907
+        ambiguous_matches: 668
+        unique_delay:
+          count: 907
+          min_ms: 0.10555796325206757
+          p50_ms: 1.9416911527514458
+          p95_ms: 2.805389789864419
+          p99_ms: 3.4418686106800975
+          max_ms: 5.491040181368589
+      '2':
+        wire_frames: 1574
+        unique_matches: 945
+        ambiguous_matches: 629
+        unique_delay:
+          count: 945
+          min_ms: 0.11776015162467957
+          p50_ms: 1.1541834101080894
+          p95_ms: 2.321906760334968
+          p99_ms: 3.1571528874337633
+          max_ms: 5.495306104421616
+  - trial: bilateral-K100-D04975-timing-stage13
+    axes:
+      '1':
+        wire_frames: 1574
+        unique_matches: 1355
+        ambiguous_matches: 219
+        unique_delay:
+          count: 1355
+          min_ms: 0.1139231026172638
+          p50_ms: 1.0539330542087555
+          p95_ms: 2.7706634253263474
+          p99_ms: 3.5468224622309283
+          max_ms: 5.524992011487484
+      '2':
+        wire_frames: 1573
+        unique_matches: 1381
+        ambiguous_matches: 192
+        unique_delay:
+          count: 1381
+          min_ms: 0.09722495451569557
+          p50_ms: 1.8689800053834915
+          p95_ms: 2.732155378907919
+          p99_ms: 3.582926560193306
+          max_ms: 6.985531188547611
+  - trial: bilateral-K200-D1-timing-stage13
+    axes:
+      '1':
+        wire_frames: 1575
+        unique_matches: 1425
+        ambiguous_matches: 150
+        unique_delay:
+          count: 1425
+          min_ms: 0.08852314203977585
+          p50_ms: 0.6455662660300732
+          p95_ms: 2.673900593072176
+          p99_ms: 3.2415801472961903
+          max_ms: 4.654279910027981
+      '2':
+        wire_frames: 1573
+        unique_matches: 1425
+        ambiguous_matches: 148
+        unique_delay:
+          count: 1425
+          min_ms: 0.2148323692381382
+          p50_ms: 1.4145392924547195
+          p95_ms: 2.06925980746746
+          p99_ms: 3.1214537657797337
+          max_ms: 4.826920107007027
+  - trial: bilateral-K75-D065-event-timing-stage14
+    axes:
+      '1':
+        wire_frames: 1575
+        unique_matches: 861
+        ambiguous_matches: 714
+        unique_delay:
+          count: 861
+          min_ms: 0.11238409206271172
+          p50_ms: 1.791943795979023
+          p95_ms: 2.4626473896205425
+          p99_ms: 2.926709689199924
+          max_ms: 4.130434710532427
+      '2':
+        wire_frames: 1575
+        unique_matches: 839
+        ambiguous_matches: 736
+        unique_delay:
+          count: 839
+          min_ms: 0.11848704889416695
+          p50_ms: 1.2847958132624626
+          p95_ms: 1.8130257725715635
+          p99_ms: 2.5357584841549397
+          max_ms: 4.035556223243475
+  - trial: bilateral-K100-D075-event-timing-stage14
+    axes:
+      '1':
+        wire_frames: 1571
+        unique_matches: 880
+        ambiguous_matches: 691
+        unique_delay:
+          count: 880
+          min_ms: 0.16316212713718414
+          p50_ms: 1.7361470963805914
+          p95_ms: 2.625282062217593
+          p99_ms: 3.2330341776832947
+          max_ms: 4.875596147030592
+      '2':
+        wire_frames: 1574
+        unique_matches: 894
+        ambiguous_matches: 680
+        unique_delay:
+          count: 894
+          min_ms: 0.16173720359802246
+          p50_ms: 0.8581336587667465
+          p95_ms: 2.0173603435978285
+          p99_ms: 3.09113004244864
+          max_ms: 3.807546105235815
+  - trial: bilateral-K100-D04975-event-timing-stage14
+    axes:
+      '1':
+        wire_frames: 1574
+        unique_matches: 1354
+        ambiguous_matches: 220
+        unique_delay:
+          count: 1354
+          min_ms: 0.12115202844142914
+          p50_ms: 1.8208322580903769
+          p95_ms: 2.4445733753964305
+          p99_ms: 2.947305496782066
+          max_ms: 3.956370986998081
+      '2':
+        wire_frames: 1574
+        unique_matches: 1367
+        ambiguous_matches: 207
+        unique_delay:
+          count: 1367
+          min_ms: 0.10983692482113838
+          p50_ms: 1.2596719898283482
+          p95_ms: 2.653076685965061
+          p99_ms: 3.2362928614020308
+          max_ms: 5.814662203192711
+  - trial: bilateral-K200-D1-event-timing-stage14
+    axes:
+      '1':
+        wire_frames: 1575
+        unique_matches: 1384
+        ambiguous_matches: 191
+        unique_delay:
+          count: 1384
+          min_ms: 0.11416012421250343
+          p50_ms: 1.1264963541179895
+          p95_ms: 2.4938830174505706
+          p99_ms: 3.2874736515805134
+          max_ms: 5.554664880037308
+      '2':
+        wire_frames: 1575
+        unique_matches: 1385
+        ambiguous_matches: 190
+        unique_delay:
+          count: 1385
+          min_ms: 0.12725824490189552
+          p50_ms: 1.2915250845253468
+          p95_ms: 1.7946129664778707
+          p99_ms: 3.208331055939199
+          max_ms: 5.5752107873559

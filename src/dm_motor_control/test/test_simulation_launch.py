@@ -63,11 +63,47 @@ def test_single_motor_defaults_to_hardware_without_a_virtual_device(monkeypatch)
     assert nodes[-1]["parameters"][0]["simulation"] is False
 
 
+def test_measured_plant_selection_uses_id_not_display_name():
+    composition, context = load("motor.launch.py", simulation="true")
+    parameters = composition.simulation_device_parameters(
+        context, "right", {"motor_id": 2, "master_id": 0, "mode": 1}, "/virtual/can")
+    assert parameters["motor_name"] == "right"
+    assert parameters["model_key"] == "motor_2"
+    model = yaml.safe_load(Path(parameters["model_file"]).read_text())
+    assert parameters["inertia"] == model["motors"]["motor_2"]["parameters"]["inertia"]
+    assert parameters["inertia"] != model["defaults"]["parameters"]["inertia"]
+    assert parameters["viscous_saturation_velocity"] == model["motors"]["motor_2"]["parameters"]["viscous_saturation_velocity"]
+    assert parameters["velocity_delay"] == model["motors"]["motor_2"]["parameters"]["velocity_delay"]
+    assert parameters["command_delay"] == .001
+
+
+def test_explicit_simulation_overrides_win_over_measured_model(tmp_path, monkeypatch):
+    config = ConfigManager()
+    data = yaml.safe_load(config.path.read_text())
+    defaults = data["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+    defaults["model_file"] = str((config.path.parent / defaults["model_file"]).resolve())
+    defaults["inertia"] = .013
+    variant = data["packages"]["dm_motor_control"]["launches"]["motor.launch.py"]["variants"]["simulation"]
+    variant["devices"] = {"motor_1": {"inertia": .021, "encoder_resolution": .0001}}
+    path = tmp_path / "model-overrides.yaml"
+    path.write_text(yaml.safe_dump(data))
+    composition, context = load("motor.launch.py", simulation="true", config_file=str(path))
+    monkeypatch.setattr(composition, "Node", lambda **kwargs: kwargs)
+    device = next(node for node in composition.launch_motor(context) if node["executable"] == "sim_motor_node")
+    parameters = device["parameters"][0]
+    assert parameters["inertia"] == .021
+    assert parameters["encoder_resolution"] == .0001
+    assert parameters["coulomb_friction"] == pytest.approx(.1470528020277679)
+
+
 @pytest.mark.parametrize("filename,entry", [
     ("motor.launch.py", "launch_motor"), ("dashboard.launch.py", "launch_dashboard"),
 ])
 def test_simulation_variant_selects_its_own_dashboard_port(tmp_path, monkeypatch, filename, entry):
     data = yaml.safe_load(ConfigManager().path.read_text())
+    sim_model = data["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+    if sim_model.get("model_file"):
+        sim_model["model_file"] = str((ConfigManager().path.parent / sim_model["model_file"]).resolve())
     variant = data["packages"]["dm_motor_control"]["launches"][filename]["variants"]["simulation"]
     variant.setdefault("parameters", {})["dashboard_port"] = 18997
     path = tmp_path / "ports.yaml"
@@ -82,6 +118,9 @@ def test_simulation_variant_selects_its_own_dashboard_port(tmp_path, monkeypatch
 @pytest.mark.parametrize("devices", [{"unknown_motor": {}}, {"motor_1": {"inertai": 1.0}}])
 def test_unknown_simulation_device_settings_fail_explicitly(tmp_path, devices):
     data = yaml.safe_load(ConfigManager().path.read_text())
+    sim_model = data["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+    if sim_model.get("model_file"):
+        sim_model["model_file"] = str((ConfigManager().path.parent / sim_model["model_file"]).resolve())
     data["packages"]["dm_motor_control"]["launches"]["bus.launch.py"]["variants"]["simulation"]["devices"] = devices
     path = tmp_path / "devices.yaml"
     path.write_text(yaml.safe_dump(data))
@@ -125,6 +164,9 @@ def test_single_motor_rate_and_fd_overrides_reach_driver_and_bus(monkeypatch):
 def test_native_position_observation_config_and_explicit_override(
         tmp_path, monkeypatch, configured, override, expected):
     data = yaml.safe_load(ConfigManager().path.read_text())
+    sim_model = data["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+    if sim_model.get("model_file"):
+        sim_model["model_file"] = str((ConfigManager().path.parent / sim_model["model_file"]).resolve())
     defaults = data["packages"]["dm_motor_control"]["nodes"]["motor_node"]
     if configured is None:
         defaults.pop("native_position_observation_rate", None)
@@ -146,6 +188,9 @@ def test_native_position_observation_config_and_explicit_override(
 def test_event_feedback_uses_config_and_explicit_override_with_legacy_fallback(
         tmp_path, monkeypatch, configured, override, expected):
     data = yaml.safe_load(ConfigManager().path.read_text())
+    sim_model = data["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+    if sim_model.get("model_file"):
+        sim_model["model_file"] = str((ConfigManager().path.parent / sim_model["model_file"]).resolve())
     defaults = data["packages"]["dm_motor_control"]["nodes"]["motor_node"]
     if configured is None:
         defaults.pop("event_driven_feedback", None)
@@ -163,6 +208,9 @@ def test_event_feedback_uses_config_and_explicit_override_with_legacy_fallback(
 @pytest.mark.parametrize("location", ["nodes", "parameters", "variant"])
 def test_event_feedback_honors_selected_profile_and_simulation_variant(tmp_path, monkeypatch, location):
     data = yaml.safe_load(ConfigManager().path.read_text())
+    sim_model = data["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+    if sim_model.get("model_file"):
+        sim_model["model_file"] = str((ConfigManager().path.parent / sim_model["model_file"]).resolve())
     data["packages"]["dm_motor_control"]["nodes"]["motor_node"].pop("event_driven_feedback", None)
     profile = data["packages"]["dm_motor_control"]["launches"]["motor.launch.py"]
     if location == "parameters":
@@ -189,6 +237,9 @@ def test_event_feedback_rejects_non_boolean_launch_override(monkeypatch, invalid
 
 def test_bus_event_feedback_preserves_shared_and_per_motor_yaml_values(tmp_path, monkeypatch):
     data = yaml.safe_load(ConfigManager().path.read_text())
+    sim_model = data["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+    if sim_model.get("model_file"):
+        sim_model["model_file"] = str((ConfigManager().path.parent / sim_model["model_file"]).resolve())
     data["packages"]["dm_motor_control"]["nodes"]["motor_node"]["event_driven_feedback"] = True
     profile = data["packages"]["dm_motor_control"]["launches"]["bus.launch.py"]
     profile["system"]["motors"]["motor_2"]["event_driven_feedback"] = False
@@ -205,6 +256,9 @@ def test_bus_event_feedback_preserves_shared_and_per_motor_yaml_values(tmp_path,
 @pytest.mark.parametrize("backend,port", [("serial", "/dev/ttyACM0"), ("socketcan", "can0"), ("virtual", "/dev/ttyACM0")])
 def test_simulation_scene_rejects_every_physical_transport(tmp_path, backend, port):
     data = yaml.safe_load(ConfigManager().path.read_text())
+    sim_model = data["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+    if sim_model.get("model_file"):
+        sim_model["model_file"] = str((ConfigManager().path.parent / sim_model["model_file"]).resolve())
     profile = data["packages"]["dm_motor_control"]["launches"]["bus.launch.py"]["variants"]["simulation"]
     profile["system"]["buses"]["main"].update(backend=backend, port=port)
     path = tmp_path / "invalid.yaml"

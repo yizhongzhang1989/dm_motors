@@ -9,6 +9,7 @@ uint8 TASK_CANCEL=8
 uint8 LEGACY_ENABLE=9
 uint8 LEGACY_RESET=10
 uint8 TARGET=11
+uint8 THERMAL_LIMITS=13
 uint8 ACQUIRE=1
 uint8 RENEW=2
 uint8 RELEASE=3
@@ -20,8 +21,10 @@ uint8 CLEAR_MOTOR_FAULT=5
 uint8 SET_DEVICE_ZERO=6
 uint8 SET_SOFTWARE_ZERO=7
 uint8 SAVE_PARAMETERS=8
-# Opt-in streamed torque-only manual drag; ordinary ENABLE retains measured-speed protection.
+# Torque-only manual drag input contract; both enable paths use the same thermal policy.
 uint8 ENABLE_MANUAL_DRAG=9
+# Withdraw this client's active output while leaving the motor enabled.
+uint8 NEUTRAL=10
 std_msgs/Header header
 string client_id
 uint64 request_id
@@ -42,3 +45,6 @@ uint32[] raw_values
 uint64 operation_id
 uint64 task_id
 MotorTask task
+# THERMAL_LIMITS updates both thresholds atomically; values are degrees Celsius.
+float64 mos_temperature_stop
+float64 rotor_temperature_stop

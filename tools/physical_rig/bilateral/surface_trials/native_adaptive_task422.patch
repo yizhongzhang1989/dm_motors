@@ -1,0 +1,202 @@
+--- 422/motor_node.cpp
++++ 425/motor_node.cpp
+@@ -1,4 +1,7 @@
+ #include "dm_motor_control/finite_mit_sequence.hpp"
++#include "dm_motor_control/native_mit_adaptive.hpp"
++#include <can_bus/msg/frame.hpp>
++#include <std_msgs/msg/float64_multi_array.hpp>
+ #include <cstdlib>
+ #include <yaml-cpp/yaml.h>
+ #include "dm_motor_control/runtime.hpp"
+@@ -93,7 +96,9 @@
+   api::msg::MotorPositionObservation>;
+ using OutputObservationPublication = std::pair<rclcpp::Publisher<api::msg::MotorOutputPositionObservation>::SharedPtr,
+   api::msg::MotorOutputPositionObservation>;
+-using TelemetryPublication = std::variant<FeedbackPublication, TaskPublication, ReplyPublication,
++using NativeAdaptivePublication = std::pair<rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr,
++  std_msgs::msg::Float64MultiArray>;
++using TelemetryPublication = std::variant<FeedbackPublication, TaskPublication, ReplyPublication, NativeAdaptivePublication,
+   ObservationPublication, OutputObservationPublication>;
+ struct CachedControl
+ {
+@@ -309,6 +314,12 @@
+       }
+       private_mit_sequence_.configure(std::move(points));
+     }
++    private_native_enabled_=declare_parameter<bool>("private_native_mit_adaptive",false,startup_only);
++    if(private_native_enabled_) {
++      const auto domain=std::getenv("ROS_DOMAIN_ID");
++      if(!domain||std::string(domain)!="209"||rate_!=500)
++        throw std::invalid_argument("Private native adaptive task requires domain209 and500Hz");
++    }
+     configure_single();
+     if (event_driven_feedback_) {
+       for (auto & axis : axes_) {
+@@ -322,6 +333,22 @@
+     target_executor_->add_callback_group(target_callback_group_, get_node_base_interface());
+     const auto state_qos = rclcpp::QoS(1).reliable().durability_volatile();
+     for (auto & axis : axes_) {create_axis_interfaces(*axis, state_qos);}
++    if(private_native_enabled_) {
++      const auto bus=get_parameter("can_bus_namespace").as_string();
++      if(bus.rfind("/dwell_relative_private418_",0)!=0 || axes_.size()!=1 || axes_[0]->config.id!=3)
++        throw std::invalid_argument("Private native adaptive fixture namespace/axis required");
++      rclcpp::SubscriptionOptions peer_options;peer_options.callback_group=target_callback_group_;
++      native_peer_=create_subscription<can_bus::msg::Frame>(bus+"/rx",rclcpp::QoS(512).reliable(),
++        [this](can_bus::msg::Frame::ConstSharedPtr message) {
++          if(message->can_id!=0||message->channel||message->extended||message->rtr||message->error||
++            message->fd||message->brs||message->length!=8||message->data.size()!=8)return;
++          Frame frame;frame.id=0;frame.length=8;
++          std::copy(message->data.begin(),message->data.end(),frame.data.begin());
++          const auto sample=decode_feedback(frame,1,0,Mapping{12.5,50,10});
++          if(sample)native_reading(0,*sample,message->received_steady*1e-9);
++        },peer_options);
++      native_trace_=create_publisher<std_msgs::msg::Float64MultiArray>("native_adaptive_trace",rclcpp::QoS(512).reliable());
++    }
+     joint_pub_ = create_publisher<sensor_msgs::msg::JointState>("joint_states", state_qos);
+     diagnostics_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("diagnostics", 1);
+     parameters_callback_ = add_on_set_parameters_callback(
+@@ -647,6 +674,7 @@
+   void end_task(Axis & axis, bool success, const std::string & reason)
+   {
+     if (!axis.task) {return;}
++    if(axis.task->get_goal()->kind==9)native_retire();
+     auto result = std::make_shared<Task::Result>();
+     result->success = success; result->message = reason;
+     result->final_position = joint_position(axis, axis.bus->snapshot(axis.config.name, steady_seconds()));
+@@ -878,6 +906,7 @@
+           const double time = steady_seconds();
+           check_feedback_protection(axis, sample, time, std::max(0.0, time - received));
+         }
++        if(private_native_enabled_&&axis.config.id==3)native_reading(1,sample.feedback,received);
+         api::msg::MotorFeedback msg;
+         msg.motor_id = axis.config.id; msg.feedback_count = sample.feedback_count;
+         msg.receive_time = received;
+@@ -1307,6 +1336,7 @@
+           end_task(axis, false, "Superseded by a newer task");
+           axis.task = goal; axis.task_start = steady_seconds();
+           if(definition->kind==FiniteMitSequence::task_kind)private_mit_sequence_.arm();
++          if(definition->kind==9)native_arm(axis.task_start);
+           // Modes 1--3 retain independent finite tasks. Mode 4 remains leased.
+           if (axis.mode4_session.empty()) {axis.active_session.clear();}
+           else {axis.active_session = axis.mode4_session;}
+@@ -1450,6 +1480,19 @@
+     {
+       throw std::runtime_error("task requires confirmed enabled, fresh motor feedback");
+     }
++    if(goal.kind==9) {
++      if(!private_native_enabled_||!axis.transport->simulated()||axis.transport->backend()!="sim"||
++        axis.config.id!=3||state.mode!=Mode::Mit||state.mapping.p!=12.5||state.mapping.v!=50||state.mapping.t!=10||
++        std::abs(goal.duration-6.)>1e-9||goal.target.mode!=1||goal.target.position!=0||goal.target.velocity!=0||
++        goal.target.kp!=0||goal.target.kd!=0||goal.target.torque!=0||goal.target.velocity_limit!=0||
++        goal.target.current_ratio!=0||!goal.times.empty()||!goal.positions.empty())
++        throw std::invalid_argument("Invalid private native adaptive task request");
++      std::lock_guard<std::mutex> guard(native_mutex_);
++      for(const auto &last:native_latest_)
++        if(!last||last->feedback.status!=1||time-last->time<0||time-last->time>.004)
++          throw std::invalid_argument("Both native axes must be enabled and acquired within4ms");
++      return;
++    }
+     if(goal.kind==FiniteMitSequence::task_kind) {
+       if(!private_mit_sequence_.configured()||!axis.transport->simulated()||axis.transport->backend()!="sim"||
+         axis.config.id!=3||state.mode!=Mode::Mit||
+@@ -1568,6 +1611,75 @@
+     if (target.mode == Mode::Mit) {target.velocity = (to - from) * derivative;}
+   }
+ 
++  struct NativeReading {double time;Feedback feedback;};
++  void native_reading(size_t index,const Feedback & feedback,double acquired) {
++    std::lock_guard<std::mutex> guard(native_mutex_);
++    if(!std::isfinite(acquired)||acquired<=0||acquired>steady_seconds()+1e-6||
++      !std::isfinite(feedback.p)||!std::isfinite(feedback.v)||!std::isfinite(feedback.t)||
++      (native_latest_[index]&&acquired<=native_latest_[index]->time)) {
++      if(native_running_)native_error_="Native feedback time/value invalid";
++      return;
++    }
++    native_latest_[index]=NativeReading{acquired,feedback};
++    if(native_running_) {
++      if(native_pending_[index].size()>=256) {native_error_="Native feedback queue overflow";return;}
++      native_pending_[index].push_back(*native_latest_[index]);
++    }
++  }
++  void native_arm(double time) {
++    std::lock_guard<std::mutex> guard(native_mutex_);
++    native_policy_=std::make_unique<native_mit_adaptive::Policy>(time);
++    native_tick_=0;native_error_.clear();native_running_=true;
++    for(size_t n=0;n<2;++n) {
++      native_pending_[n].clear();native_pending_[n].push_back(*native_latest_[n]);
++      native_origin_[n]=native_latest_[n]->feedback.p;native_used_[n].reset();
++    }
++  }
++  void native_retire() {
++    std::lock_guard<std::mutex> guard(native_mutex_);native_running_=false;
++    for(auto &q:native_pending_)q.clear();
++  }
++  void native_adaptive_tick(Axis & axis,double time) {
++    try {
++      std::array<std::deque<NativeReading>,2> incoming;
++      {
++        std::lock_guard<std::mutex> guard(native_mutex_);
++        if(!native_running_||!native_policy_)throw std::runtime_error("Native adaptive task not armed");
++        if(!native_error_.empty())throw std::runtime_error(native_error_);
++        for(size_t n=0;n<2;++n)while(!native_pending_[n].empty()&&native_pending_[n].front().time<=time) {
++          incoming[n].push_back(native_pending_[n].front());native_pending_[n].pop_front();
++        }
++      }
++      for(size_t n=0;n<2;++n)for(const auto &reading:incoming[n]) {
++        const auto &f=reading.feedback;
++        if(f.status!=1||std::abs(f.p-native_origin_[n])>.015||std::abs(f.v)>.1||std::abs(f.t)>.8)
++          throw std::runtime_error(n==0?"A native motion/status limit":"C native motion/status limit");
++        native_policy_->observe_axis(n==0,reading.time,f.p,f.v+50./4095.);
++        native_used_[n]=reading;
++      }
++      const auto decision=native_policy_->at(native_tick_,time);
++      const int kd=decision.damping_code;
++      const int ff=native_mit_adaptive::Policy::baseline_ff(kd)-int(std::floor(decision.force*4095./20.+.5));
++      const auto &a=*native_used_[0],&c=*native_used_[1];
++      std_msgs::msg::Float64MultiArray trace;
++      trace.data={double(native_tick_),time,a.time,a.feedback.p,a.feedback.v,c.time,c.feedback.p,c.feedback.v,
++        double(decision.phase),decision.force,double(kd),double(ff)};
++      queue_publication(NativeAdaptivePublication{native_trace_,std::move(trace)});
++      ++native_tick_;
++      if(decision.phase==native_mit_adaptive::Failed)throw std::runtime_error("Native adaptive finite motion condition failed");
++      if(decision.phase==native_mit_adaptive::Stop) {
++        native_retire();axis.task_success=true;axis.task_stopping=true;
++        axis.task_message="Native adaptive moving release complete; disabled feedback confirmed";
++        axis.bus->disable(axis.config.name,time);reset_targets(axis);return;
++      }
++      Target target;target.mode=Mode::Mit;target.kd=(kd+.5)*5/4095.;target.torque=(ff+.5)*20/4095.-10;
++      auto &o=target.provenance;o.present=true;o.source_id=axis.active_source;o.publisher_id="driver-native-adaptive";
++      o.lifecycle=axis.task->task_id;o.sequence=native_tick_;o.source_stamp_ns=now().nanoseconds();
++      o.accepted_steady=static_cast<uint64_t>(time*1e9);o.valid_until_steady=o.accepted_steady+4000000;
++      submit(axis,target,time);
++    } catch(const std::exception &error) {stop_axis(axis,error.what());}
++  }
++
+   void task_tick(Axis & axis, const MotorSnapshot & state, double time)
+   {
+     if (!axis.task) {return;}
+@@ -1587,6 +1699,7 @@
+       axis.bus->disable(axis.config.name, time); reset_targets(axis); return;
+     }
+     const auto goal = axis.task->get_goal();
++    if(goal->kind==9) {native_adaptive_tick(axis,time);return;}
+     if(goal->kind==FiniteMitSequence::task_kind) {
+       if(private_mit_sequence_.complete()) {
+         axis.task_success=true;axis.task_stopping=true;axis.task_message="Private sequence complete; disabled feedback confirmed";
+@@ -2146,6 +2259,16 @@
+     diagnostics_pub_->publish(array);
+   }
+ 
++  bool private_native_enabled_{false},native_running_{false};
++  mutable std::mutex native_mutex_;
++  std::array<std::optional<NativeReading>,2> native_latest_,native_used_;
++  std::array<std::deque<NativeReading>,2> native_pending_;
++  std::array<double,2> native_origin_{};
++  std::string native_error_;
++  std::unique_ptr<native_mit_adaptive::Policy> native_policy_;
++  int native_tick_{0};
++  rclcpp::Subscription<can_bus::msg::Frame>::SharedPtr native_peer_;
++  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr native_trace_;
+   FiniteMitSequence private_mit_sequence_;
+   std::vector<std::unique_ptr<Bus>> buses_;
+   std::vector<std::unique_ptr<Axis>> axes_;

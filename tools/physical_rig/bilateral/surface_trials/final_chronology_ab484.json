@@ -1,0 +1,118 @@
+{
+  "scope": "AB484 recorded content and clocks. Raw RX and active TX arrival are recorder callbacks; zero observation and feedback callback are monitor callbacks. Offline mixed-observer delivery schedule tests policy, not a reconstruction of actual monitor callback order. Original hardware trial FAILED.",
+  "originals": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/AB-surfaceK20-scoped-contact26-484/monitor-result.json",
+      "sha256": "11105a048abe9a9ca175e2647b215b635c7938a8f2556f83ae4f1c7278741efd"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/AB-surfaceK20-scoped-contact26-484/data/wire.jsonl",
+      "sha256": "a0baa53209a880489b2c7650c7b8bfd81797963331fc24ef7361140d28348d98"
+    }
+  ],
+  "end": 3879906.633224217,
+  "entry": {
+    "sample": {
+      "motor_id": 3,
+      "feedback_count": 448886,
+      "receive_time": 3879906.6330080484,
+      "position": 11.71625355421983,
+      "native_position": 11.71606775005722,
+      "absolute_position": 11.71625355421983,
+      "absolute_position_valid": true,
+      "velocity": -0.012210012210012167,
+      "torque": 0.5152625152625152,
+      "target_active": false,
+      "applied_target_sequence": 0,
+      "mos_temperature": 28,
+      "rotor_temperature": 26
+    },
+    "callback": 3879906.635131207,
+    "evidence": null
+  },
+  "neutral_request": {
+    "client_id": "identify_0634fec0883d4371a6343873d4ca9f48",
+    "request_id": 4611686018427387904,
+    "kind": 2,
+    "operation": 10,
+    "write": false,
+    "addresses": [],
+    "raw_values": [],
+    "operation_id": 0,
+    "header": {
+      "stamp": {
+        "sec": 1795819457,
+        "nanosec": 284601828
+      },
+      "frame_id": ""
+    },
+    "valid_for": 0.05,
+    "source_stamp_ns": 1795819457284601828,
+    "source_now_ns": 1795819457285033058,
+    "source_clock_before_ns": 3879906633665685,
+    "source_clock_after_ns": 3879906633673546,
+    "observed_at": 3879906.633643448
+  },
+  "neutral_reply": {
+    "client_id": "identify_0634fec0883d4371a6343873d4ca9f48",
+    "request_id": 4611686018427387904,
+    "kind": 2,
+    "success": true,
+    "operation_ids": [],
+    "operation_id": 0,
+    "state": 0,
+    "address": 0,
+    "raw_value": 0,
+    "ready": false,
+    "message": "Request sent, not yet confirmed. Check state.phase/status.",
+    "target_sequence": 0,
+    "source_stamp_ns": 1795819457284706917,
+    "source_now_ns": 1795819457285227660,
+    "source_clock_before_ns": 3879906633860574,
+    "source_clock_after_ns": 3879906633867208,
+    "observed_at": 3879906.633850055
+  },
+  "first_zero": 3879906.634159514,
+  "zero_observed": 3879906.634959238,
+  "frames": [
+    {
+      "kind": "RX",
+      "host_ns": 3879906634307251,
+      "can_id": 0,
+      "received_steady": 3879906633008048,
+      "source_stamp_ns": 1795819457284388035,
+      "fd": false,
+      "error": false,
+      "extended": false,
+      "rtr": false,
+      "length": 8,
+      "data_hex": "13f7f87ff8691c1a"
+    },
+    {
+      "kind": "TX",
+      "host_ns": 3879906632726392,
+      "can_id": 3,
+      "received_steady": 3879906632186316,
+      "source_stamp_ns": 1795819457283551646,
+      "fd": false,
+      "error": false,
+      "extended": false,
+      "rtr": false,
+      "length": 8,
+      "data_hex": "f8807ff0520a47ff"
+    },
+    {
+      "kind": "TX",
+      "host_ns": 3879906635702223,
+      "can_id": 3,
+      "received_steady": 3879906634159514,
+      "source_stamp_ns": 1795819457285524864,
+      "fd": false,
+      "error": false,
+      "extended": false,
+      "rtr": false,
+      "length": 8,
+      "data_hex": "7fff7ff0000007ff"
+    }
+  ]
+}

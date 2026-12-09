@@ -132,10 +132,10 @@ def test_reference_and_limits_remain_bounded():
     values = np.array([reference(t, settings) for t in np.linspace(0, settings.duration, 10000)])
     assert np.max(np.abs(values[:, 0])) < settings.max_travel
     assert np.max(np.abs(values[:, 1])) < settings.max_speed
-    for position, velocity, torque, temperature in ((3, 0, 0, 25), (0, 4, 0, 25),
-                                                   (0, 0, 2, 25), (0, 0, 0, 60), (0, math.nan, 0, 25)):
-        with pytest.raises(CalibrationError):
-            guard(position, velocity, torque, temperature, settings)
+    for values in ((3, 0, 0, 25), (0, 40, 0, 25), (0, 0, 9.5, 25), (0, 0, 0, 80)):
+        guard(*values)  # Planned excitation bounds do not discard measured excursions.
+    with pytest.raises(CalibrationError, match="Nonfinite"):
+        guard(0, math.nan, 0, 25)
     with pytest.raises(CalibrationError):
         replace(settings, amplitude=3)
 
@@ -156,7 +156,7 @@ def test_native_pd_budget_includes_wire_quantization_and_coordinate_mapping(dire
 def test_native_pd_budget_rejects_unrepresentable_or_unsafe_requests():
     assert decoded_mit_value(1.2, 0, 500, 12) == pytest.approx(9 * 500 / 4095)
     assert decoded_mit_value(0, -10, 10, 12) == pytest.approx(-10 / 4095)
-    for kwargs in ({"kd": 2.0}, {"budget": 0.001}, {"target_position": 13.0}, {"direction": 0.0}):
+    for kwargs in ({"kd": 5.01}, {"budget": 0.001}, {"target_position": 13.0}, {"direction": 0.0}):
         values = dict(position=0.0, velocity=0.0, target_position=0.2, target_velocity=0.1,
                       kp=1.2, kd=0.5, torque=0.0, budget=0.4, pmax=12.5, vmax=50.0, tmax=10.0)
         values.update(kwargs)
@@ -170,6 +170,15 @@ def test_precise_return_preserves_damping_before_allocating_stiffness():
     assert plan.kd == 1.0
     assert plan.kp < 100
     assert abs(plan.feedback(0.02, -0.15) + plan.decoded_torque) <= 0.4
+
+
+def test_native_calibration_uses_full_damping_protocol_and_shared_physics_fields(simulator):
+    plan = bounded_mit_pd(0, 0, 0, 0, 0, 5, 0, .4, pmax=12.5, vmax=50, tmax=10)
+    assert plan.kd == 5
+    with SimulatedMotor({"viscous_saturation_velocity": 6., "actuator_gain": .5}, simulator) as motor:
+        state = motor.step_mit(0, 0, 0, 5, .2)
+        assert 0 < state["physical_torque"] < .2
+        motor.step(0, enabled=False)
 
 
 def test_simulator_rejects_invalid_plant_and_does_not_leak_a_process(simulator):
@@ -259,6 +268,17 @@ def test_reporting_chain_does_not_change_native_damping_or_plant(simulator):
         assert a["torque"] != b["torque"]
 
 
+@pytest.mark.parametrize("source", ["internal", "physical"])
+def test_internal_velocity_delay_is_distinct_from_report_source(simulator, source):
+    parameters = ideal_plant(initial_velocity=.2, velocity_delay=.0015,
+                            feedback_velocity_source=source)
+    with SimulatedMotor(parameters, simulator) as motor:
+        state = motor.step(0, dt=.01, external=1, enabled=False)
+        assert state["physical_velocity"] == pytest.approx(.21, abs=1e-14)
+        assert state["internal_velocity"] == pytest.approx(.2085, abs=1e-14)
+        assert state["velocity"] == pytest.approx(.2085 if source == "internal" else .21, abs=1e-14)
+
+
 def test_constant_torque_knee_and_saturation_observer_use_same_envelope(simulator):
     common = ideal_plant(inertia=1000, initial_velocity=5, max_torque=7.87, no_load_speed=50)
     with SimulatedMotor({**common, "constant_torque_speed": 8}, simulator) as flat:
@@ -274,6 +294,7 @@ def test_constant_torque_knee_and_saturation_observer_use_same_envelope(simulato
 @pytest.mark.parametrize("parameter,value", [
     ("integration_step", 0), ("integration_step", 0.002),
     ("feedback_velocity_source", "unknown"), ("velocity_time_constant", -0.1),
+    ("velocity_delay", math.nan), ("velocity_delay", .101),
     ("feedback_velocity_time_constant", math.nan), ("feedback_velocity_delay", 0.101),
     ("feedback_torque_time_constant", -0.001), ("feedback_torque_delay", math.inf),
     ("constant_torque_speed", 50),

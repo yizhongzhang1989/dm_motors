@@ -116,7 +116,7 @@ function controls() {
   el("claim-fields").disabled = Boolean(session || state?.debug) || busy || releasing || Boolean(state?.release_pending);
   el("claim").disabled = !available || el("claim-fields").disabled;
   el("release").disabled = !session && !claimPending;
-  el("release").textContent = claimPending ? "取消路由申请" : "释放调试租约";
+  el("release").textContent = claimPending ? "取消路由申请" : "停止并释放调试租约";
   el("send-fields").disabled = !session || busy;
   el("send").disabled = !available || !session || busy;
   el("extended").disabled = state?.status?.backend === "serial";
@@ -137,7 +137,7 @@ function controls() {
     : "申请成功后显示固定路由；修改路由需要先释放。";
 }
 
-async function releaseSession(reason) {
+async function releaseSession(reason, stop = false) {
   generation += 1;
   const previous = session;
   const pending = claimPending;
@@ -152,7 +152,7 @@ async function releaseSession(reason) {
   controls();
   message(`${reason} 已停止续约，正在请求释放。`);
   try {
-    const result = await api("/api/release", {session: previous.session}, true);
+    const result = await api("/api/release", {session: previous.session, stop}, true);
     message(`${reason} 释放非即时生效；等待总线租约过期（约 ${result.lease_expiry_seconds} s）。`);
   } catch (error) {
     message(`${reason} 释放未确认：${error.message} 已停止续约，请等待看门狗过期；软件无法保证设备停止。`, true);
@@ -179,7 +179,7 @@ async function action(fn) {
 }
 
 el("release").addEventListener("click", () => {
-  void releaseSession(claimPending ? "已取消路由申请。" : "已主动释放调试会话。");
+  void releaseSession(claimPending ? "已取消路由申请。" : "已提交停止帧并释放调试会话。", true);
 });
 el("claim-form").addEventListener("submit", event => {
   event.preventDefault();

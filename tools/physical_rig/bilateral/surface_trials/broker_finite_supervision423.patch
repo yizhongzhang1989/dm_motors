@@ -1,0 +1,278 @@
+--- a/can_bus/src/bus_node.cpp
++++ b/can_bus/src/bus_node.cpp
+@@ -2,6 +2,8 @@
+ #include "can_bus/mit_tx_context_ros.hpp"
+ #include "can_bus/msg/tx_completion.hpp"
+ #include "can_bus/router.hpp"
++#include "can_bus/finite_supervision.hpp"
++#include <std_msgs/msg/u_int64_multi_array.hpp>
+ #include "common/config.hpp"
+ #include "common/process_lock.hpp"
+ #include "can_bus/msg/frame.hpp"
+@@ -70,6 +72,7 @@
+   common::ProcessLock graph_owner_;
+   can_bus::Router router_;
+   can_bus::FfSendBoundary completion_boundary_;
++  can_bus::FiniteSupervision supervision_;
+   std::unique_ptr<can_bus::Transport> transport_;
+   std::string backend_, error_;
+   std::string port_;
+@@ -81,11 +84,13 @@
+   rclcpp::Publisher<Removed>::SharedPtr optional_removed_;
+   rclcpp::Publisher<Completed>::SharedPtr completed_tx_;
+   rclcpp::Publisher<can_bus::msg::Status>::SharedPtr status_;
++  rclcpp::Publisher<std_msgs::msg::UInt64MultiArray>::SharedPtr supervision_status_;
+   std::map<std::string, rclcpp::Publisher<Wire>::SharedPtr> client_rx_;
+   std::map<std::string, std::string> client_errors_;
+   rclcpp::Subscription<Wire>::SharedPtr wire_rx_;
+   rclcpp::Subscription<can_bus::msg::TxFrame>::SharedPtr tx_sub_;
+   rclcpp::Subscription<can_bus::msg::Heartbeat>::SharedPtr heartbeat_;
++  std::array<rclcpp::Subscription<std_msgs::msg::UInt64MultiArray>::SharedPtr, 2> supervision_heartbeats_;
+   rclcpp::Service<can_bus::srv::RegisterClient>::SharedPtr registration_;
+   rclcpp::Service<can_bus::srv::Maintenance>::SharedPtr maintenance_;
+   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr emergency_stop_;
+@@ -94,7 +99,8 @@
+   std::condition_variable observer_condition_;
+   using Observation = std::variant<std::pair<rclcpp::Publisher<Wire>::SharedPtr, Wire>,
+     std::pair<rclcpp::Publisher<Removed>::SharedPtr, Removed>,
+-    std::pair<rclcpp::Publisher<Completed>::SharedPtr, Completed>>;
++    std::pair<rclcpp::Publisher<Completed>::SharedPtr, Completed>,
++    std::pair<rclcpp::Publisher<std_msgs::msg::UInt64MultiArray>::SharedPtr, std_msgs::msg::UInt64MultiArray>>;
+   std::deque<Observation> observer_queue_;
+   std::atomic<bool> observer_running_{false};
+   std::atomic<uint64_t> observer_dropped_{0};
+@@ -144,6 +150,18 @@
+   {
+     return ready_ && ((backend_ != "sim" && backend_ != "virtual") ||
+       (wire_tx_->get_subscription_count() > 0 && wire_rx_->get_publisher_count() > 0));
++  }
++  void publish_supervision()
++  {
++    const auto steady = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
++    std_msgs::msg::UInt64MultiArray status;
++    // Version, epoch, generated ns, enabled, active, ready, latched, start ns,
++    // owner accepted sequence/sent ns, monitor accepted sequence/sent ns.
++    status.data = {1, router_.epoch, steady, supervision_.enabled(), supervision_.active(),
++      ready_ && supervision_.ready_now(steady), !ready_ || supervision_.latched(), supervision_.started(),
++      supervision_.peer_sequence(0), supervision_.peer_sent(0),
++      supervision_.peer_sequence(1), supervision_.peer_sent(1)};
++    observe(supervision_status_, status);
+   }
+   void publish_status()
+   {
+@@ -181,6 +199,7 @@
+         (publisher != client_rx_.end() && publisher->second->get_subscription_count() > 0));
+     }
+     status_->publish(s);
++    publish_supervision();
+   }
+   void dispatch(can_bus::Frame f)
+   {
+@@ -249,11 +268,15 @@
+   }
+   void drain_transmit()
+   {
++    if (check_supervision()) {return;}
+     for (auto & item : router_.clients) {
+       item.second.receive_ready = item.second.rx.empty() ||
+         client_rx_.at(item.first)->get_subscription_count() > 0;
+     }
+-    for (const auto & frame : router_.drain_dispatch(can_bus::steady_seconds(), endpoint_ready())) {transmit(frame);}
++    for (const auto & frame : router_.drain_dispatch(can_bus::steady_seconds(), endpoint_ready())) {
++      if (check_supervision()) {return;}
++      transmit(frame);
++    }
+   }
+   void fail_ff_guard(const can_bus::FfGuardFault & error)
+   {
+@@ -273,12 +296,12 @@
+     // Failed/revoked driver sessions remain invalid and require fresh startup.
+     publish_status();
+   }
+-  bool emergency_stop(std::string & message)
++  bool emergency_stop(std::string & message, const std::string & reason = "operator request")
+   {
+     // This callback runs in the same mutually exclusive group as TX ingress.
+     // Revoke before draining, so queued targets and restarted clients cannot rearm.
+     ready_ = false; ff_fault_receive_ = true;
+-    error_ = "Emergency STOP latched; broker restart required";
++    error_ = "Emergency STOP latched: " + reason + "; broker restart required";
+     router_.shutdown();
+     bool sent = true;
+     size_t count = 0;
+@@ -296,6 +319,24 @@
+     publish_status();
+     return sent && count > 0;
+   }
++  bool check_supervision()
++  {
++    if (!supervision_.expired(static_cast<uint64_t>(can_bus::steady_seconds() * 1e9))) {return false;}
++    std::string message;
++    emergency_stop(message, supervision_.reason());
++    return true;
++  }
++  bool guarded_command(const can_bus::msg::TxFrame & message, const can_bus::Frame & frame) const
++  {
++    // Router still authenticates priority-one as an exact registered STOP.
++    if (message.priority == 1) {return false;}
++    if (message.active) {return true;}
++    const auto client = router_.clients.find(message.token);
++    if (client == router_.clients.end()) {return false;}
++    // A motor control frame cannot bypass supervision by clearing active.
++    return std::any_of(client->second.stops.begin(), client->second.stops.end(),
++      [&](const auto & stop) {return stop.id == frame.id && stop.channel == frame.channel;});
++  }
+   void fail_bus(const std::exception & error)
+   {
+     error_ = error.what(); ready_ = false; router_.withdraw();
+@@ -338,7 +379,9 @@
+     }
+   }
+ public:
+-  BusNode() : Node("can_bus"), router_(epoch()), completion_boundary_(router_.epoch, declare_parameter<int64_t>("ff_residual_axis",0, rcl_interfaces::msg::ParameterDescriptor{}.set__read_only(true)))
++  BusNode() : Node("can_bus"), router_(epoch()), completion_boundary_(router_.epoch, declare_parameter<int64_t>("ff_residual_axis",0, rcl_interfaces::msg::ParameterDescriptor{}.set__read_only(true))), supervision_(router_.epoch,
++    declare_parameter<int64_t>("supervision_timeout_ms", 0, rcl_interfaces::msg::ParameterDescriptor{}.set__read_only(true)),
++    declare_parameter<int64_t>("supervision_duration_ms", 16000, rcl_interfaces::msg::ParameterDescriptor{}.set__read_only(true)))
+   {
+     const char * domain = std::getenv("ROS_DOMAIN_ID");
+     graph_owner_.acquire("can_bus:" + std::string(domain ? domain : "0") + ":" + get_namespace());
+@@ -390,8 +433,18 @@
+             throw std::invalid_argument("missing or stale activity timestamp");
+           }
+           if (backend_ == "serial") {can_bus::serial_packet(can_bus::legacy_serial_frame(f));}
++          const auto guard_now = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
++          const bool guarded = guarded_command(*m, f);
++          if (guarded && !supervision_.ready(guard_now)) {
++            throw std::runtime_error("Both fresh supervision heartbeats required before motor output");
++          }
+           removed = router_.enqueue(m->token, m->epoch, m->sequence, ttl - std::max(0.0, age),
+             m->priority, f, can_bus::steady_seconds(), m->active, m->sent_steady, can_bus::decode_context(m->context));
++          if (guarded) {
++            const bool was_active = supervision_.active();
++            supervision_.activate(guard_now);
++            if (!was_active && supervision_.active()) {publish_supervision();}
++          }
+           accepted = true;
+         }
+         catch (const std::exception & e) {
+@@ -435,6 +488,24 @@
+         }
+         catch (...) {++router_.rejected;}
+       });
++    supervision_status_ = create_publisher<std_msgs::msg::UInt64MultiArray>("supervision_status", rclcpp::QoS(1).reliable());
++    if (supervision_.enabled()) {
++      for (size_t peer = 0; peer < supervision_heartbeats_.size(); ++peer) {
++        const std::string topic = peer == 0 ? "supervision_owner" : "supervision_monitor";
++        supervision_heartbeats_[peer] = create_subscription<std_msgs::msg::UInt64MultiArray>(
++          topic, rclcpp::QoS(1).reliable(),
++          [this, peer](std_msgs::msg::UInt64MultiArray::ConstSharedPtr message) {
++            if (!ready_ || check_supervision()) {return;}
++            const auto received = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
++            // [broker epoch, strictly increasing sequence, host steady send ns].
++            if (!message->layout.dim.empty() || message->layout.data_offset || message->data.size() != 3 ||
++              !supervision_.heartbeat(peer, message->data[0], message->data[1], message->data[2], received)) {
++              ++router_.rejected;
++            }
++            publish_supervision();
++          });
++      }
++    }
+     emergency_stop_ = create_service<std_srvs::srv::Trigger>("emergency_stop",
+       [this](const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+       std::shared_ptr<std_srvs::srv::Trigger::Response> response) {
+--- a/can_bus/CMakeLists.txt
++++ b/can_bus/CMakeLists.txt
+@@ -21,7 +21,7 @@
+   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
+ add_executable(can_bus_node src/bus_node.cpp)
+ target_link_libraries(can_bus_node can_bus_transport)
+-ament_target_dependencies(can_bus_node rclcpp rcl_interfaces common std_srvs)
++ament_target_dependencies(can_bus_node rclcpp rcl_interfaces common std_msgs std_srvs)
+ rosidl_get_typesupport_target(typesupport ${PROJECT_NAME} "rosidl_typesupport_cpp")
+ target_link_libraries(can_bus_node "${typesupport}")
+ install(TARGETS can_bus_transport EXPORT can_bus_targets
+--- /dev/null
++++ b/can_bus/include/can_bus/finite_supervision.hpp
+@@ -0,0 +1,82 @@
++#pragma once
++#include <array>
++#include <cstdint>
++#include <stdexcept>
++#include <string>
++
++namespace can_bus
++{
++// Broker-local lease. Both peers use the broker epoch and this host's steady
++// clock; heartbeat acceptance cannot reset the finite activity deadline.
++class FiniteSupervision
++{
++  struct Peer {uint64_t sequence{0}, sent{0};};
++  std::array<Peer, 2> peers_{};
++  uint64_t epoch_, timeout_, duration_, started_{0};
++  bool active_{false}, latched_{false};
++  std::string reason_;
++
++  bool fresh(const Peer & p, uint64_t now) const
++  {
++    return p.sequence && p.sent && p.sent <= now && now - p.sent < timeout_;
++  }
++public:
++  FiniteSupervision(uint64_t epoch, int64_t timeout_ms, int64_t duration_ms)
++  : epoch_(epoch), timeout_(0), duration_(0)
++  {
++    if (timeout_ms == 0) {return;}
++    if (timeout_ms < 5 || timeout_ms > 100 || duration_ms < 100 || duration_ms > 60000) {
++      throw std::invalid_argument("Supervision timeout must be 5..100 ms; duration 100..60000 ms");
++    }
++    timeout_ = uint64_t(timeout_ms) * 1000000;
++    duration_ = uint64_t(duration_ms) * 1000000;
++  }
++  bool enabled() const {return timeout_ != 0;}
++  bool active() const {return active_;}
++  uint64_t started() const {return started_;}
++  const std::string & reason() const {return reason_;}
++
++  bool expired(uint64_t now)
++  {
++    if (latched_) {return true;}
++    if (!enabled() || !active_) {return false;}
++    if (now < started_ || now - started_ >= duration_) {
++      reason_ = "finite supervision duration expired";
++    } else if (!fresh(peers_[0], now)) {
++      reason_ = "control owner heartbeat expired";
++    } else if (!fresh(peers_[1], now)) {
++      reason_ = "independent monitor heartbeat expired";
++    } else {return false;}
++    latched_ = true;
++    return true;
++  }
++  bool heartbeat(size_t peer, uint64_t epoch, uint64_t sequence, uint64_t sent, uint64_t now)
++  {
++    // Check old leases before accepting a late heartbeat: reception cannot heal
++    // an already expired active session, even if the IO timer has not run yet.
++    if (!enabled() || expired(now) || peer >= peers_.size() || epoch != epoch_ ||
++      !sequence || !sent || sent > now || now - sent >= timeout_ ||
++      sequence <= peers_[peer].sequence || sent <= peers_[peer].sent) {return false;}
++    peers_[peer] = {sequence, sent};
++    return true;
++  }
++  bool latched() const {return latched_;}
++  uint64_t peer_sequence(size_t peer) const {return peers_.at(peer).sequence;}
++  uint64_t peer_sent(size_t peer) const {return peers_.at(peer).sent;}
++  bool ready_now(uint64_t now) const
++  {
++    return !enabled() || (!latched_ && fresh(peers_[0], now) && fresh(peers_[1], now) &&
++      (!active_ || (now >= started_ && now - started_ < duration_)));
++  }
++  bool ready(uint64_t now)
++  {
++    return !expired(now) && ready_now(now);
++  }
++  void activate(uint64_t now)
++  {
++    if (!enabled()) {return;}
++    if (!ready(now)) {throw std::runtime_error("Both supervision heartbeats required before motion");}
++    if (!active_) {started_ = now; active_ = true;}
++  }
++};
++}

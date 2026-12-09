@@ -1,0 +1,156 @@
+{
+  "completed": true,
+  "script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/root_t7_c26_response_figures_v1.py",
+    "sha256": "da3ea99674e19a639e91808a90aa66f513b9ec69f0cb4c9cae1bdc0548411a75"
+  },
+  "scores": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-c26-smoothness-results001/SMOOTHNESS.json",
+    "sha256": "f228474d39239d8e4fdb5c1e461ecbc18740ffd3fa8af07319cd688082febebe"
+  },
+  "final": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-t7-cp82d32-26-results001/FINAL.json",
+    "sha256": "fa88e0149c257955d45319ffcd394f0406ee994e8559aa9d444ee7dce7318516"
+  },
+  "all_six_metrics_met_in_both_new_windows": [
+    "K500-J1-original-upper200",
+    "K500-J1-original-upper20000",
+    "K500-J1-zero-upper200",
+    "K500-J1-zero-upper20000",
+    "K500-J4-original-upper200",
+    "K500-J4-original-upper20000",
+    "K1000-J1-original-upper200",
+    "K1000-J1-original-upper20000",
+    "K1000-J1-zero-upper200",
+    "K1000-J1-zero-upper20000",
+    "K1000-J4-original-upper200"
+  ],
+  "count": 11,
+  "guarded_cases": [
+    {
+      "name": "K500-J4-zero-upper200",
+      "trace": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-t7-cp82d32-26-results001/cases/K500-J4-zero-upper200/trace.csv",
+        "sha256": "8cc632571d976c2a9a9b47a8b03b970e1b5305d5873c536447b119b2fa67ee6d"
+      },
+      "guard": {
+        "tick": 143808,
+        "reason": "delivered_travel",
+        "axis": 3,
+        "value": 0.05035477225909801,
+        "limit": 0.05,
+        "evidence": "full raw reply plus sampled MIT tuple"
+      },
+      "guard_time_s": 4.494,
+      "C_truth_travel_at_guard": 0.05062903192971735,
+      "C_reported_travel_at_guard": 0.05035477225909801,
+      "C_truth_velocity_at_guard": 0.2105819713437988,
+      "upper_wall_torque_at_guard": 0.0,
+      "last_contact_s": 1.16615625,
+      "C_isolated_static_reference_at_guard": 0.04147884840772646,
+      "C_truth_minus_reference_at_guard": 0.009150183521990887,
+      "scope": "Point descriptions through first STOP request. Zero-speed reference omits AC external force and is not the coupled equilibrium or a stability bound."
+    },
+    {
+      "name": "K500-J4-zero-upper20000",
+      "trace": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-t7-cp82d32-26-results001/cases/K500-J4-zero-upper20000/trace.csv",
+        "sha256": "8c544fbc38d9974de211faa73d3d3223f4932cdfe261d61b139086a5826015ac"
+      },
+      "guard": {
+        "tick": 143424,
+        "reason": "delivered_travel",
+        "axis": 3,
+        "value": 0.05035477225909801,
+        "limit": 0.05,
+        "evidence": "full raw reply plus sampled MIT tuple"
+      },
+      "guard_time_s": 4.482,
+      "C_truth_travel_at_guard": 0.050737037698951326,
+      "C_reported_travel_at_guard": 0.05035477225909801,
+      "C_truth_velocity_at_guard": 0.21031703330249957,
+      "upper_wall_torque_at_guard": 0.0,
+      "last_contact_s": 1.16025,
+      "C_isolated_static_reference_at_guard": 0.04147884840772646,
+      "C_truth_minus_reference_at_guard": 0.009258189291224864,
+      "scope": "Point descriptions through first STOP request. Zero-speed reference omits AC external force and is not the coupled equilibrium or a stability bound."
+    },
+    {
+      "name": "K1000-J4-zero-upper200",
+      "trace": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-t7-cp82d32-26-results001/cases/K1000-J4-zero-upper200/trace.csv",
+        "sha256": "7a3cac4f1b84b5c83794d93da110a8a1f3ee15f5163d7957d994c0a1f53e63c2"
+      },
+      "guard": {
+        "tick": 157120,
+        "reason": "delivered_travel",
+        "axis": 3,
+        "value": 0.05035477225909801,
+        "limit": 0.05,
+        "evidence": "full raw reply plus sampled MIT tuple"
+      },
+      "guard_time_s": 4.91,
+      "C_truth_travel_at_guard": 0.05057458966739947,
+      "C_reported_travel_at_guard": 0.05035477225909801,
+      "C_truth_velocity_at_guard": 0.16210771565148688,
+      "upper_wall_torque_at_guard": 0.0,
+      "last_contact_s": 1.6895625,
+      "C_isolated_static_reference_at_guard": 0.04684470206626303,
+      "C_truth_minus_reference_at_guard": 0.0037298876011364404,
+      "scope": "Point descriptions through first STOP request. Zero-speed reference omits AC external force and is not the coupled equilibrium or a stability bound."
+    },
+    {
+      "name": "K1000-J4-zero-upper20000",
+      "trace": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-t7-cp82d32-26-results001/cases/K1000-J4-zero-upper20000/trace.csv",
+        "sha256": "5ecfbc374fe154d6586227a8562a06038b5d3b45429afde9e109d9c6b6e108c1"
+      },
+      "guard": {
+        "tick": 165056,
+        "reason": "delivered_travel",
+        "axis": 3,
+        "value": 0.05035477225909801,
+        "limit": 0.05,
+        "evidence": "full raw reply plus sampled MIT tuple"
+      },
+      "guard_time_s": 5.158,
+      "C_truth_travel_at_guard": 0.050188846032483525,
+      "C_reported_travel_at_guard": 0.05035477225909801,
+      "C_truth_velocity_at_guard": 0.008321731637205516,
+      "upper_wall_torque_at_guard": 0.0,
+      "last_contact_s": 1.66109375,
+      "C_isolated_static_reference_at_guard": 0.04928372645650692,
+      "C_truth_minus_reference_at_guard": 0.0009051195759766026,
+      "scope": "Point descriptions through first STOP request. Zero-speed reference omits AC external force and is not the coupled equilibrium or a stability bound."
+    }
+  ],
+  "figures": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-c26-response-figures001/t7-c26-release-smoothness001.png",
+      "sha256": "f2853db4f03c9463eda95f8f7f036259152ca24814434d0e94bdae96141d3a3e"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-c26-response-figures001/t7-c26-release-smoothness001.svg",
+      "sha256": "055d662ff30fc7ba672f6584f8cbafefcc63b8634e1749816598a8f61e4bca07"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-c26-response-figures001/t7-c26-release-smoothness001.pdf",
+      "sha256": "1ef6d18ba4a13fb0f119e7dd5145ee94aebef88235ad270ca9c11fb9269a0e2f"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-c26-response-figures001/t7-c26-guarded-travel001.png",
+      "sha256": "5fabd6688209a61b6e623010ca34961bc18ccec95706dd045858b7cbf0c18c5b"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-c26-response-figures001/t7-c26-guarded-travel001.svg",
+      "sha256": "ec6cd1b80b2eb25040633ddf03d77a1c196506e9919cfe0b6f5a95934b7d737d"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/t7-c26-response-figures001/t7-c26-guarded-travel001.pdf",
+      "sha256": "293c9da0049f3ff4a1958c140446befa66effc9324613301a610d7290d3f10bc"
+    }
+  ],
+  "models_executed": false,
+  "hardware_qualified": false,
+  "qualification": "Finite model diagnostics only. Numerical zero in quantized reported positions does not establish zero sub-bin physical motion."
+}

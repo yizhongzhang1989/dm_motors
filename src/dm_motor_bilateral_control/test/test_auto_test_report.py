@@ -169,9 +169,7 @@ def preflight_scene(monkeypatch, mode='shared_reference', budget=0.0):
     configuration = dict(control_mode=mode, required_velocity_bandwidth=0.0, direction=1, stiffness=50.0,
         coupling_damping=.995 if mode == 'native' else .4975, local_damping=.005,
         max_torque=budget, friction_compensation_enabled=False, friction_compensation_fraction=.6,
-        friction_torque_limit=.2, rate=500.0, operator_timeout=1.0, target_validity=.05,
-        motion_limits_enabled=False, max_travel=.3, max_feedback_torque=1.0,
-        warning_temperature=45.0, max_temperature=55.0)
+        friction_torque_limit=.2, rate=500.0, operator_timeout=1.0, target_validity=.05)
     args = SimpleNamespace(motor_a='/a', motor_b='/b', hardware=False, test_kind='angle_offset',
                            offset_radians=math.pi / 6, torque=.2)
     node = SimpleNamespace(args=args, axes=['/a', '/b'], report=dict(
@@ -190,7 +188,7 @@ def preflight_scene(monkeypatch, mode='shared_reference', budget=0.0):
         operator=SimpleNamespace(service_is_ready=lambda: True),
         angle_service=SimpleNamespace(service_is_ready=lambda: True),
         future=lambda response: response, armed=False, settings_changed=False, guard=None,
-        start_guard=Mock(), home=Mock(), run_coupling=Mock(), disable=Mock(),
+        start_guard=Mock(), home=Mock(), run_coupling=Mock(), disable=Mock(), neutral_both=Mock(), interrupted=False,
         parameter_overrides={}, after_parameters=lambda: None, after_capabilities=lambda axis: None)
 
     def phase(name):
@@ -246,8 +244,8 @@ def test_preflight_validates_and_records_actual_native_gain_mapping(monkeypatch,
     assert node.report['configuration'] == configuration
     assert node.report['native_gains'] == {'kp': kp, 'kd': 1.}
     assert node.report['driver_gain_limits'] == {axis: {'kp': driver_kp, 'kd': 1.} for axis in node.axes}
-    assert 'control_mode' in auto_test.CONFIGURATION and 'control_mode' not in auto_test.EDITED
-    assert 'control_mode' not in node.old_settings
+    assert 'control_mode' in auto_test.CONFIGURATION
+    assert 'motion_limits_enabled' not in auto_test.CONFIGURATION
     node.start_guard.assert_not_called()
     node.home.assert_not_called()
 
@@ -287,18 +285,19 @@ def test_wrong_typed_nonfinite_or_negative_gain_never_arms_homing(monkeypatch, v
 
 
 @pytest.mark.parametrize('mode, gain, value', [
-    ('shared_reference', 'stiffness', 250.01), ('shared_reference', 'coupling_damping', .5),
-    ('native', 'stiffness', 500.01), ('differential_torque', 'coupling_damping', .5)])
+    ('shared_reference', 'stiffness', 250.01), ('shared_reference', 'coupling_damping', 2.5),
+    ('native', 'stiffness', 500.01), ('differential_torque', 'coupling_damping', 2.5)])
 def test_protocol_gain_limit_is_checked_before_any_home_enable(monkeypatch, mode, gain, value):
     node, configuration = preflight_scene(monkeypatch, mode)
     configuration[gain] = value
     assert_rejected_before_homing(node, 'Mapped controller MIT gains exceed protocol limits')
 
 
-def test_differential_stiffness_limit_is_not_hidden_by_native_p_zero(monkeypatch):
+def test_differential_host_stiffness_does_not_consume_native_p_range(monkeypatch):
     node, configuration = preflight_scene(monkeypatch, 'differential_torque')
     configuration['stiffness'] = 500.01
-    assert_rejected_before_homing(node, 'Differential host stiffness exceeds')
+    assert node.preflight() > 0
+    assert node.report['native_gains']['kp'] == 0
 
 
 def test_differential_preflight_still_requires_homing_p40(monkeypatch):
@@ -367,8 +366,8 @@ def test_preflight_records_readonly_bandwidth_requirement(monkeypatch, required)
     node.follow.required_velocity_bandwidth = required
     node.preflight()
     assert node.report['required_velocity_bandwidth'] == required
-    assert 'required_velocity_bandwidth' not in node.old_settings
-    assert 'required_velocity_bandwidth' not in auto_test.EDITED
+    assert not hasattr(node, 'old_settings')  # Test preflight no longer changes controller policy.
+    assert 'required_velocity_bandwidth' in auto_test.CONFIGURATION
 
 
 @pytest.mark.parametrize('value, state_value, error', [
@@ -417,8 +416,9 @@ def test_first_active_bandwidth_failure_stops_before_offset_or_pulse(monkeypatch
     result = auto_test.AutomaticTest.execute(node)
     assert result['result'] == 'failed' and 'velocity bandwidth' in result['error']
     assert not result['velocity_bandwidth']['matches_requirement']
-    node.disable.assert_called_once()
-    node.stop_both.assert_called_once()
+    node.disable.assert_not_called()
+    node.stop_both.assert_not_called()
+    node.neutral_both.assert_called_once()
     node.run_angle_offset.assert_not_called()
     node.finish_observation.assert_not_called()
 
@@ -457,21 +457,22 @@ def test_readback_comparison_is_exactly_float32_without_an_arbitrary_tolerance()
     (100., {'required_velocity_bandwidth': False}, True),
     (100., {'motor_a_velocity_bandwidth': float('nan')}, True),
 ])
-def test_guard_checks_bandwidth_on_active_callback_and_directly_disables(monkeypatch, required, changes, fails):
+def test_guard_checks_bandwidth_on_active_callback_and_neutralizes(monkeypatch, required, changes, fails):
     guard = SimpleNamespace(config={'required_velocity_bandwidth': required}, angle_test=False,
         armed=True, phase='coupling', stop_time=None, active_time=None, failed=False, reason='',
         counts={'bilateral_states': 0}, axes={'a': '/a', 'b': '/b'}, feedback={}, states={},
-        record=Mock(), disable=Mock())
+        record=Mock(), withdraw=Mock())
     guard.stop = lambda reason, failure=False: auto_test_guard.Guard.stop(guard, reason, failure)
     monkeypatch.setattr(auto_test_guard, 'message_to_ordereddict', lambda message: vars(message))
     auto_test_guard.Guard.bilateral(guard, active_bandwidth_state(required, **changes))
     assert guard.failed is fails
     assert guard.velocity_bandwidth['matches_requirement'] is not fails
     if fails:
-        guard.disable.assert_called_once()
-        assert guard.phase == 'stopping' and guard.reason.startswith('velocity_bandwidth:')
+        guard.withdraw.assert_called_once()
+        assert guard.phase == 'neutral_failed' and guard.reason.startswith('velocity_bandwidth:')
+        assert guard.stop_operation == auto_test.MotorRequest.NEUTRAL
     else:
-        guard.disable.assert_not_called()
+        guard.withdraw.assert_not_called()
         guard.phase = 'stopping'
         # STOP clears verification/readbacks; this is not a new failure.
         for phase in (BilateralState.STOPPING, BilateralState.IDLE):
@@ -525,7 +526,8 @@ def guard_handshake_scene(monkeypatch, tmp_path, *, acknowledge_arm=True):
             required_velocity_bandwidth=100., homing={'origins': {'/a': 0., '/b': 0.}}),
         guard=process, guard_status=None, guard_seen=None, guard_watchdog_started=None,
         guard_buffer=b'', guard_ping=0., armed=False, coupling=False, interrupted=False,
-        tokens={}, pending_renewals={}, renewed={}, settings_changed=False)
+        tokens={}, pending_renewals={}, renewed={}, settings_changed=False, axes=['/a', '/b'],
+        session='test-session', topics={a: SimpleNamespace(client_id='home'+a) for a in ('/a','/b')})
     node.send_guard = lambda op, **values: auto_test.AutomaticTest.send_guard(node, op, **values)
     node._spin_once = lambda **kwargs: auto_test.AutomaticTest._spin_once(node, **kwargs)
     node.pump = lambda stopping=False: auto_test.AutomaticTest.pump(node, stopping)
@@ -598,7 +600,7 @@ def test_arm_dispatch_without_any_status_starts_guard_watchdog(monkeypatch, tmp_
 
 
 @pytest.mark.parametrize('fresh_unarmed_status', [False, True])
-def test_lost_arm_acknowledgement_stops_both_before_any_homing(monkeypatch, tmp_path, fresh_unarmed_status):
+def test_lost_arm_acknowledgement_neutralizes_before_any_homing(monkeypatch, tmp_path, fresh_unarmed_status):
     node, _, status, sent = guard_handshake_scene(monkeypatch, tmp_path, acknowledge_arm=False)
     status(.01, ready=True)
     if fresh_unarmed_status:
@@ -607,21 +609,25 @@ def test_lost_arm_acknowledgement_stops_both_before_any_homing(monkeypatch, tmp_
     node.preflight = lambda: 1.
     node.home, node.run_coupling = Mock(), Mock()
     stops = []
-    node.disable = lambda: stops.append('direct dual DISABLE')
-    def stop_both(*_args):
+    node.disable = Mock()
+    node.stop_both = Mock()
+    def neutral_both(*_args):
         assert node.armed
-        stops.append('confirmed dual STOP')
-        node.report['stop_confirmed'] = True
-        node.guard_status['stop_confirmed'] = True
-    node.stop_both = stop_both
+        stops.append('source neutral')
+        node.report['neutral_confirmed'] = True
+        node.guard_status['neutral_confirmed'] = True
+    node.neutral_both = neutral_both
     def phase(name):
         node.report['phase'] = name
         node.report['phases'].append({'name': name})
     node.phase = phase
     result = auto_test.AutomaticTest.execute(node)
-    assert node.armed and result['result'] == 'failed' and result['stop_confirmed']
+    assert node.armed and result['result'] == 'failed' and not result['stop_confirmed']
+    assert result['neutral_confirmed']
+    node.disable.assert_not_called()
+    node.stop_both.assert_not_called()
     assert ('Timed out waiting' if fresh_unarmed_status else 'guard heartbeat lost') in result['error']
-    assert stops == ['direct dual DISABLE', 'confirmed dual STOP']
+    assert stops == ['source neutral']
     assert [message['op'] for _, message in sent].count('arm') == 1
     node.home.assert_not_called()
     node.run_coupling.assert_not_called()
@@ -789,29 +795,25 @@ def test_second_STOP_cannot_reuse_first_STOP_controller_confirmation(monkeypatch
     assert node.report['stop_confirmation']['controller_response']['monotonic'] > first['monotonic']
 
 
-@pytest.mark.parametrize('replay_cached_controller', [False, True])
-def test_configuration_restore_uses_the_same_STOP_generation(monkeypatch, replay_cached_controller):
-    node, clock = stop_scene(monkeypatch)
-    node.report.update(result='failed', phases=[])
-    node.preflight = lambda: 1.
-    node.start_guard = node.home = lambda duration: None
-    node.run_coupling = lambda: None
-    node.armed, node.settings_changed, node.guard = True, True, None
-    node.old_settings = {'max_travel': .3}
-    node.set_params = SimpleNamespace(call_async=Mock(return_value=SimpleNamespace(
-        result=SimpleNamespace(successful=True))))
-    node.future = lambda value, **kwargs: value
-    node.wait = lambda predicate, timeout, **kwargs: auto_test.AutomaticTest.wait(node, predicate, timeout, **kwargs)
-    node.phase = lambda name: node.report['phases'].append(dict(name=name))
-    def stop_both(*args):
-        auto_test.AutomaticTest.stop_both(node, *args)
-        if replay_cached_controller:
-            node.follow.header.stamp = Time(seconds=1100).to_msg()
-            node.follow_received = clock[0]
-            node.controller_mode = 'queued_old'
-    node.stop_both = stop_both
-    result = auto_test.AutomaticTest.execute(node)
-    assert result['stop_confirmed']
-    assert result['configuration_restored'] is not replay_cached_controller
-    assert node.set_params.call_async.called is not replay_cached_controller
-    assert result['result'] == ('failed' if replay_cached_controller else 'passed')
+@pytest.mark.parametrize('outcome', ['normal', 'failure', 'operator'])
+def test_execute_selects_stop_only_for_completion_or_operator(outcome):
+    report = dict(result='failed', stop_confirmed=False, phases=[])
+    node = SimpleNamespace(report=report, armed=True, interrupted=outcome == 'operator', guard=None,
+        preflight=lambda: 1., start_guard=lambda _: None, home=lambda _: None,
+        disabled=lambda: False, neutral_both=Mock(), stop_both=Mock(),
+        phase=lambda name: report['phases'].append({'name': name}))
+    def run():
+        if outcome != 'normal':
+            raise RuntimeError('operator interrupted' if outcome == 'operator' else 'feedback expired')
+    node.run_coupling = run
+    node.stop_both.side_effect = lambda *args, **kwargs: report.update(stop_confirmed=True)
+    auto_test.AutomaticTest.execute(node)
+    if outcome == 'failure':
+        node.stop_both.assert_not_called()
+        node.neutral_both.assert_called_once_with('feedback expired')
+        assert report['result'] == 'failed' and not report['stop_confirmed']
+    else:
+        node.neutral_both.assert_not_called()
+        node.stop_both.assert_called_once()
+        assert node.stop_both.call_args.kwargs['operator'] is (outcome == 'operator')
+        assert report['result'] == ('passed' if outcome == 'normal' else 'failed')

@@ -60,71 +60,64 @@ SIMULATION_PROFILES = [
     ("dm_motor_bringup", "lead_follow.launch.py"),
 ]
 
-SOFT_MOTOR_LIMITS = (
+LEGACY_MOTION_FIELDS = (
     "position_limit", "velocity_limit", "torque_limit", "measured_velocity_limit",
-    "measured_torque_limit", "estimated_torque_limit", "mos_temperature_stop", "rotor_temperature_stop",
+    "measured_torque_limit", "estimated_torque_limit",
 )
 
 
-def test_simulation_motion_defaults_disabled():
+def assert_protocol_and_thermal_defaults(parameters):
+    assert parameters["kp_limit"] == 500.0
+    assert parameters["kd_limit"] == 5.0
+    assert parameters["mos_temperature_stop"] > 0
+    assert parameters["rotor_temperature_stop"] > 0
+
+
+def test_simulation_uses_protocol_ranges_and_positive_thermal_thresholds():
     config = ConfigManager()
     for profile in SIMULATION_PROFILES:
         motor = config.node_parameters("dm_motor_control", "motor_node", profile, variant="simulation")
-        assert motor["host_protection_enabled"] is False
-        assert all(motor[field] == 0 for field in SOFT_MOTOR_LIMITS)
-    follow = config.node_parameters("dm_motor_lead_follow", "lead_follow_node",
-        ("dm_motor_bringup", "lead_follow.launch.py"), variant="simulation")
-    assert follow["motion_limits_enabled"] is False
+        assert_protocol_and_thermal_defaults(motor)
 
 
 @pytest.mark.parametrize("profile", SIMULATION_PROFILES)
-def test_simulation_does_not_inherit_base_hardware_soft_limits(tmp_path, profile):
+def test_legacy_motion_fields_do_not_replace_protocol_or_thermal_defaults(tmp_path, profile):
     document = yaml.safe_load(ConfigManager().path.read_text())
     defaults = document["packages"]["dm_motor_control"]["nodes"]["motor_node"]
-    defaults.update({field: 0.1 for field in SOFT_MOTOR_LIMITS})
+    defaults.update({field: 0.1 for field in LEGACY_MOTION_FIELDS})
     defaults.update(host_protection_enabled=True, position_min=-0.1, position_max=0.1)
-    path = tmp_path / "hardware-limits.yaml"
+    path = tmp_path / "legacy-fields.yaml"
     path.write_text(yaml.safe_dump(document))
     config = ConfigManager(path)
-    hardware = config.node_parameters("dm_motor_control", "motor_node", profile)
-    simulation = config.node_parameters("dm_motor_control", "motor_node", profile, variant="simulation")
-    assert hardware["host_protection_enabled"] is True
-    assert hardware["position_min"] == -0.1 and hardware["position_max"] == 0.1
-    assert all(hardware[field] == 0.1 for field in SOFT_MOTOR_LIMITS)
-    assert simulation["host_protection_enabled"] is False
-    assert simulation["position_min"] < -1e100 and simulation["position_max"] > 1e100
-    assert all(simulation[field] == 0 for field in SOFT_MOTOR_LIMITS)
+    for variant in (None, "simulation"):
+        parameters = config.node_parameters("dm_motor_control", "motor_node", profile, variant=variant)
+        assert_protocol_and_thermal_defaults(parameters)
 
 
 @pytest.mark.parametrize("profile", SIMULATION_PROFILES[1:])
-@pytest.mark.parametrize("explicit_test_limits", [False, True])
-def test_simulation_discards_only_inherited_topology_limits(tmp_path, profile, explicit_test_limits):
+@pytest.mark.parametrize("explicit_thermal", [False, True])
+def test_simulation_preserves_explicit_axis_thermal_thresholds(tmp_path, profile, explicit_thermal):
     document = yaml.safe_load(ConfigManager().path.read_text())
     launch = document["packages"][profile[0]]["launches"][profile[1]]
     launch["system"].update(host_protection_enabled=True, velocity_limit=0.1)
     launch["system"]["motors"]["motor_1"].update(
         host_protection_enabled=True, position_min=-0.1, position_max=0.1, torque_limit=0.1)
-    if explicit_test_limits:
+    if explicit_thermal:
         launch["variants"]["simulation"]["system"]["motors"] = {
-            "motor_1": {"host_protection_enabled": True, "estimated_torque_limit": 5.0},
+            "motor_1": {"mos_temperature_stop": 47.0, "rotor_temperature_stop": 49.0},
         }
-    path = tmp_path / "axis-limits.yaml"
+    path = tmp_path / "thermal-thresholds.yaml"
     path.write_text(yaml.safe_dump(document))
     context = LaunchContext()
     context.launch_configurations.update(config_file=str(path), config_package=profile[0], config_launch=profile[1],
                                          simulation="true", config_variant="simulation")
     parameters = load_parameters(context)
+    assert_protocol_and_thermal_defaults(parameters)
     motor = parameters["motors"]["motor_1"]
-    assert parameters["velocity_limit"] == 0
-    assert motor["position_min"] < -1e100 and motor["position_max"] > 1e100
-    assert motor["torque_limit"] == 0
-    assert motor["host_protection_enabled"] is explicit_test_limits
-    assert motor["estimated_torque_limit"] == (5.0 if explicit_test_limits else 0.0)
+    assert motor["mos_temperature_stop"] == (47.0 if explicit_thermal else parameters["mos_temperature_stop"])
+    assert motor["rotor_temperature_stop"] == (49.0 if explicit_thermal else parameters["rotor_temperature_stop"])
     context.launch_configurations.update(simulation="false", config_variant="")
-    hardware = load_parameters(context)
-    assert hardware["velocity_limit"] == 0.1
-    assert hardware["motors"]["motor_1"]["host_protection_enabled"] is True
-    assert hardware["motors"]["motor_1"]["torque_limit"] == 0.1
+    assert_protocol_and_thermal_defaults(load_parameters(context))
 
 
 @pytest.mark.parametrize("filename,node_count,backend", [
@@ -359,9 +352,7 @@ def test_bilateral_hardware_defaults_to_no_added_torque_budget_or_fixed_driver_t
     profile = ("dm_motor_bringup", "bilateral_control.launch.py")
     motor = config.node_parameters("dm_motor_control", "motor_node", profile)
     controller = config.node_parameters("dm_motor_bilateral_control", "bilateral_control_node", profile)
-    assert motor["estimated_torque_limit"] == 0
-    assert motor["measured_torque_limit"] == 0
-    assert motor["host_protection_enabled"] is True
+    assert_protocol_and_thermal_defaults(motor)
     assert motor["mos_temperature_stop"] == 55
     assert motor["rotor_temperature_stop"] == 55
     assert controller["max_torque"] == 0.0
@@ -386,6 +377,9 @@ def test_follow_dashboard_conflicts_are_checked_before_any_component_starts():
 
 def test_root_launch_profiles_do_not_mix_topology_parameters_or_ports(tmp_path, monkeypatch):
     document = yaml.safe_load(ConfigManager().path.read_text())
+    sim_model = document["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+    if sim_model.get("model_file"):
+        sim_model["model_file"] = str((ConfigManager().path.parent / sim_model["model_file"]).resolve())
     profiles = document["packages"]["dm_motor_bringup"]["launches"]
     dual = profiles["dual_motor.launch.py"]
     follow = profiles["lead_follow.launch.py"]

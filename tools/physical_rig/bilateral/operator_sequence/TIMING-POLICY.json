@@ -1,0 +1,25 @@
+{
+  "kind": "separate_parent15_observer_reserved15_at50s_v1",
+  "observer": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1893-runtime-heartbeat-integration001/observer/main_thread_timing_capture_57s.py",
+    "sha256": "5ccecadb5b1e5beaa1a5aff0587d85afb02a570f5dd8c5e562873a0ac1cf3dc4"
+  },
+  "qualification": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1893-runtime-heartbeat-integration001/OBSERVER-QUALIFICATION.json",
+    "sha256": "b3aabdede98da3bac69554abe38f73e645d3948d012f50ebcd180413169cb400"
+  },
+  "duration_s": 50.0,
+  "reserved_cpus": [
+    15
+  ],
+  "ordinary_owner_cpus": "0-15",
+  "parent_cpu": 15,
+  "parent_priority": 1,
+  "selected_parent_scheduling": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1877-current-operating-contract001/candidate004/positive/runtime/active/supervisor/finite_parent_scheduling.py",
+    "sha256": "5550cfd2ca8cee2dee9a09181368bef01a2f643078b3a7f7fdf930ad1f696528"
+  },
+  "controller_changes": 0,
+  "original_owner_unchanged": true,
+  "hardware_admission": false
+}

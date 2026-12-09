@@ -1,0 +1,378 @@
+#include "plan_build_info.hpp"
+#include "plan.hpp"
+
+#include <dm_motor_interfaces/msg/motor_setpoint.hpp>
+#include <dm_motor_interfaces/msg/motor_request.hpp>
+#include <rclcpp/rclcpp.hpp>
+
+#include <cerrno>
+#include <chrono>
+#include <csignal>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <iostream>
+#include <memory>
+#include <thread>
+
+#include <fcntl.h>
+#include <unistd.h>
+
+namespace {
+using Message = dm_motor_interfaces::msg::MotorSetpoint;
+using Request = dm_motor_interfaces::msg::MotorRequest;
+constexpr double period = 0.002;
+constexpr double valid_for = 0.05;
+constexpr uint64_t neutral_control_request_id = uint64_t{1} << 62;
+volatile std::sig_atomic_t interrupted = 0;
+void on_signal(int signal) { interrupted = signal; }
+double mono() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+std::string json(const std::string &text) {
+  std::ostringstream result;
+  result << '"';
+  for (const unsigned char c : text) {
+    if (c == '"' || c == '\\') result << '\\' << c;
+    else if (c < 32) result << "\\u" << std::hex << std::setw(4) << std::setfill('0') << unsigned(c);
+    else result << c;
+  }
+  result << '"';
+  return result.str();
+}
+struct Options {
+  std::string plan, client, commands, summary;
+  double ready_timeout{10}, arm_timeout{10}, go_timeout{30};
+};
+Options options(int argc, char **argv) {
+  if ((argc - 1) % 2) throw std::runtime_error("Every option requires a value; see --help");
+  Options out;
+  std::map<std::string, std::string> values;
+  for (int i = 1; i < argc; i += 2) {
+    if (!values.emplace(argv[i], argv[i + 1]).second) throw std::runtime_error("Repeated option");
+  }
+  for (const auto &[key, value] : values) {
+    if (key == "--plan") out.plan = value;
+    else if (key == "--client") out.client = value;
+    else if (key == "--commands") out.commands = value;
+    else if (key == "--summary") out.summary = value;
+    else if (key == "--ready-timeout") out.ready_timeout = rig_plan::number(value);
+    else if (key == "--arm-timeout") out.arm_timeout = rig_plan::number(value);
+    else if (key == "--go-timeout") out.go_timeout = rig_plan::number(value);
+    else throw std::runtime_error("Unknown option: " + key);
+  }
+  if (out.plan.empty() || out.client.empty() || out.commands.empty() || out.summary.empty() ||
+      out.ready_timeout <= 0 || out.arm_timeout <= 0 || out.go_timeout <= 0) {
+    throw std::runtime_error("--plan, --client, --commands and --summary are required; timeouts must be positive");
+  }
+  if (std::filesystem::exists(out.commands) || std::filesystem::exists(out.summary) ||
+      std::filesystem::absolute(out.commands).lexically_normal() ==
+      std::filesystem::absolute(out.summary).lexically_normal()) {
+    throw std::runtime_error("Existing or identical output paths refused");
+  }
+  return out;
+}
+struct Axis {
+  rclcpp::Publisher<Message>::SharedPtr publisher;
+  rclcpp::Publisher<Request>::SharedPtr control;
+  uint64_t sequence{}, arm_count{}, plan_count{}, neutral_count{};
+  bool neutral_dds_acked{false};
+  double last{}, max_gap{}, max_publish_duration{};
+};
+
+int run(const Options &config, const rig_plan::Plan &plan) {
+  // ROS signal shutdown would invalidate publishers before neutralization.
+  // The supervisor still owns explicit STOP and independent wire confirmation.
+  rclcpp::init(0, nullptr, rclcpp::InitOptions{}, rclcpp::SignalHandlerOptions::None);
+  std::signal(SIGINT, on_signal);
+  std::signal(SIGTERM, on_signal);
+  std::signal(SIGPIPE, SIG_IGN);
+  auto node = std::make_shared<rclcpp::Node>("rig_planned_target_stream");
+  rclcpp::executors::SingleThreadedExecutor executor;
+  executor.add_node(node);
+  std::map<int, Axis> axes;
+  for (const auto &[axis, knots] : plan.axes) {
+    (void)knots;
+    auto publisher = node->create_publisher<Message>("/motor_" + std::to_string(axis) + "/target",
+      rclcpp::QoS(1).reliable());
+    auto control = node->create_publisher<Request>("/motor_" + std::to_string(axis) + "/control",
+      rclcpp::QoS(1).reliable());
+    axes.emplace(axis, Axis{publisher, control});
+  }
+
+  std::vector<char> log_buffer(4 * 1024 * 1024);
+  std::ofstream log;
+  log.rdbuf()->pubsetbuf(log_buffer.data(), static_cast<std::streamsize>(log_buffer.size()));
+  log.open(config.commands);
+  std::ofstream output(config.summary);
+  log << std::setprecision(17);
+  std::cout << std::setprecision(17);
+  bool armed = false, started = false, finished = false, success = false;
+  double arm_start = 0, start = 0, end = 0;
+  std::string reason;
+  std::vector<std::string> neutral_errors;
+
+  const auto publish = [&](int id, const rig_plan::Target &target, double sample_elapsed,
+      bool neutral, bool preparing = false) {
+    auto &axis = axes.at(id);
+    Message message;
+    message.header.stamp = node->now();
+    message.client_id = config.client;
+    message.sequence = neutral ? axis.sequence : ++axis.sequence;
+    message.request_id = message.sequence;
+    message.valid_for = valid_for;
+    message.hold_until_lease_expiry = false;
+    message.target.mode = 1;
+    message.target.position = target.position;
+    message.target.velocity = target.velocity;
+    message.target.kp = target.kp;
+    message.target.kd = target.kd;
+    message.target.torque = target.torque;
+    Request withdrawal;
+    if (neutral) {
+      withdrawal.header = message.header;
+      withdrawal.client_id = config.client;
+      withdrawal.request_id = neutral_control_request_id;
+      withdrawal.valid_for = valid_for;
+      withdrawal.kind = Request::OPERATION;
+      withdrawal.operation = Request::NEUTRAL;
+    }
+    const double before = mono();
+    if (neutral) axis.control->publish(withdrawal);
+    else axis.publisher->publish(message);
+    const double after = mono();
+    if (axis.last > 0) axis.max_gap = std::max(axis.max_gap, before - axis.last);
+    axis.last = before;
+    axis.max_publish_duration = std::max(axis.max_publish_duration, after - before);
+    if (neutral) ++axis.neutral_count;
+    else if (preparing) ++axis.arm_count;
+    else ++axis.plan_count;
+    log << "{\"axis\":" << id << ",\"sequence\":" << message.sequence
+        << ",\"request_id\":" << (neutral ? withdrawal.request_id : message.request_id)
+        << ",\"message_type\":" << (neutral ? "\"MotorRequest\"" : "\"MotorSetpoint\"")
+        << ",\"operation\":" << (neutral ? int(Request::NEUTRAL) : 0)
+        << ",\"source\":" << json(config.client)
+        << ",\"elapsed\":" << (started ? before - start : 0)
+        << ",\"arm_elapsed\":" << (armed ? before - arm_start : 0)
+        << ",\"sample_elapsed\":" << sample_elapsed
+        << ",\"monotonic_before\":" << before << ",\"monotonic_after\":" << after
+        << ",\"publish_duration\":" << after - before
+        << ",\"stamp_sec\":" << message.header.stamp.sec
+        << ",\"stamp_nanosec\":" << message.header.stamp.nanosec
+        << ",\"mode\":1,\"position\":" << target.position << ",\"velocity\":" << target.velocity
+        << ",\"kp\":" << target.kp << ",\"kd\":" << target.kd << ",\"torque\":" << target.torque
+        << ",\"valid_for\":" << valid_for << ",\"hold_until_lease_expiry\":false,\"phase\":"
+        << (neutral ? "\"neutral\"" : preparing ? "\"arming\"" : "\"plan\"") << "}\n";
+    if (!log) throw std::runtime_error("command_log_write_failed");
+  };
+
+  const int original_flags = fcntl(STDIN_FILENO, F_GETFL);
+  try {
+    if (!log) throw std::runtime_error("command_log_open_failed");
+    if (!output) throw std::runtime_error("summary_open_failed");
+    if (original_flags < 0 || fcntl(STDIN_FILENO, F_SETFL, original_flags | O_NONBLOCK) < 0) {
+      throw std::runtime_error("stdin_nonblocking_failed");
+    }
+    rig_plan::InputGate gate;
+    const double boot = mono();
+    double ready_at = 0, next_tick = 0;
+    bool ready = false;
+    while (!finished) {
+      executor.spin_some();
+      if (interrupted || !rclcpp::ok()) {
+        reason = interrupted ? "signal_" + std::to_string(interrupted) : "ros_shutdown";
+        break;
+      }
+      if (!ready) {
+        ready = std::all_of(axes.begin(), axes.end(), [](const auto &entry) {
+          return entry.second.publisher->get_subscription_count() > 0 &&
+                 entry.second.control->get_subscription_count() > 0;
+        });
+        if (ready) {
+          ready_at = mono();
+          std::cout << "{\"type\":\"READY\",\"client_id\":" << json(config.client)
+                    << ",\"duration\":" << plan.duration << ",\"axes\":[";
+          bool first = true;
+          for (const auto &[id, axis] : axes) {
+            (void)axis;
+            if (!first) std::cout << ',';
+            first = false;
+            std::cout << id;
+          }
+          std::cout << "]}" << std::endl;
+        }
+      }
+      char buffer[128];
+      const auto count = read(STDIN_FILENO, buffer, sizeof(buffer));
+      rig_plan::InputEvent event;
+      if (count == 0) event = gate.eof();
+      else if (count > 0) event = gate.feed(std::string(buffer, static_cast<size_t>(count)), ready);
+      else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+        throw std::runtime_error("stdin_read_failed");
+      }
+      if (event.kind == rig_plan::InputKind::Abort || event.kind == rig_plan::InputKind::Failure) {
+        reason = event.reason;
+        break;
+      }
+      if (event.kind == rig_plan::InputKind::Arm) {
+        armed = true;
+        arm_start = mono();
+        next_tick = arm_start;
+        std::cout << "{\"type\":\"ARMED\",\"armed\":" << arm_start << "}" << std::endl;
+      }
+      if (event.kind == rig_plan::InputKind::Start) {
+        started = true;
+        start = mono();
+        next_tick = start;
+        std::cout << "{\"type\":\"START\",\"started\":" << start << "}" << std::endl;
+      }
+      const double now = mono();
+      if (!ready && now - boot >= config.ready_timeout) {
+        reason = "discovery_timeout";
+        break;
+      }
+      if (ready && !armed && now - ready_at >= config.arm_timeout) {
+        reason = "arm_timeout";
+        break;
+      }
+      if (armed && !started && now - arm_start >= config.go_timeout) {
+        reason = "go_timeout_while_arming";
+        break;
+      }
+      if (armed && now >= next_tick) {
+        const double elapsed = started ? now - start : 0;
+        if (started && elapsed >= plan.duration) {
+          success = true;
+          finished = true;
+          reason = "completed";
+        } else {
+          for (const auto &[id, axis] : axes) {
+            (void)axis;
+            publish(id, plan.sample(id, elapsed), elapsed, false, !started);
+          }
+          // Missed ticks are logged as gaps, never replayed in a catch-up burst.
+          const double clock_origin = started ? start : arm_start;
+          next_tick = clock_origin + (std::floor((mono() - clock_origin) / period) + 1) * period;
+        }
+      }
+      if (!finished) std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+  } catch (const std::exception &error) {
+    success = false;
+    reason = error.what();
+  }
+  end = mono();
+  // Withdraw only this stream's source on every termination path, even before
+  // GO. A zero target here could replace a newer owner's effort; source-scoped
+  // NEUTRAL is a no-op for unrelated active sources. Never enable/disable.
+  for (const auto &[id, axis] : axes) {
+    (void)axis;
+    try { publish(id, {}, started ? end - start : 0, true); }
+    catch (const std::exception &error) {
+      success = false;
+      neutral_errors.push_back("axis " + std::to_string(id) + ": " + error.what());
+    }
+  }
+  // publish() may only enqueue in the middleware. Do not tear down the context
+  // before the final source withdrawal reaches matched reliable subscribers.
+  // DDS acknowledgement is not evidence that the driver/CAN applied it.
+  for (auto &[id, axis] : axes) {
+    try {
+      axis.neutral_dds_acked = axis.neutral_count > 0 && axis.control->get_subscription_count() > 0 &&
+        axis.control->wait_for_all_acked(std::chrono::milliseconds(200));
+      if (!axis.neutral_dds_acked) throw std::runtime_error("neutral DDS acknowledgement unavailable");
+    } catch (const std::exception &error) {
+      success = false;
+      neutral_errors.push_back("axis " + std::to_string(id) + ": " + error.what());
+    }
+  }
+  if (!neutral_errors.empty()) reason += "; neutral_publish_or_log_failed";
+  if (original_flags >= 0) fcntl(STDIN_FILENO, F_SETFL, original_flags);
+  log.close();
+  if (!log) { success = false; reason += "; command_log_finalize_failed"; }
+  double max_gap = 0, max_publish_duration = 0;
+  uint64_t commands = 0;
+  std::ostringstream summary;
+  summary << std::setprecision(17) << "{\"success\":" << (success ? "true" : "false")
+    << ",\"reason\":" << json(reason) << ",\"source\":" << json(config.client)
+    << ",\"plan\":" << json(config.plan) << ",\"planned_duration\":" << plan.duration
+    << ",\"armed\":" << arm_start << ",\"arming_duration\":" << (armed ? (started ? start : end) - arm_start : 0)
+    << ",\"started\":" << start << ",\"ended\":" << end
+    << ",\"actual_duration\":" << (started ? end - start : 0)
+    << ",\"frequency_hz\":500,\"valid_for\":" << valid_for
+    << ",\"neutral_control_request_id\":" << neutral_control_request_id
+    << ",\"source_sha256\":\"" << RIG_SOURCE_SHA256
+    << "\",\"plan_header_sha256\":\"" << RIG_PLAN_HEADER_SHA256
+    << "\",\"cmake_sha256\":\"" << RIG_CMAKE_SHA256 << "\",\"axes\":{";
+  bool first = true;
+  for (const auto &[id, axis] : axes) {
+    if (!first) summary << ',';
+    first = false;
+    summary << json(std::to_string(id)) << ":{\"commands\":" << axis.arm_count + axis.plan_count + axis.neutral_count
+      << ",\"arm_commands\":" << axis.arm_count
+      << ",\"plan_commands\":" << axis.plan_count << ",\"neutral_commands\":" << axis.neutral_count
+      << ",\"neutral_dds_acked\":" << (axis.neutral_dds_acked ? "true" : "false")
+      << ",\"last_sequence\":" << axis.sequence << ",\"max_gap\":" << axis.max_gap
+      << ",\"max_publish_duration\":" << axis.max_publish_duration << '}';
+    commands += axis.arm_count + axis.plan_count + axis.neutral_count;
+    max_gap = std::max(max_gap, axis.max_gap);
+    max_publish_duration = std::max(max_publish_duration, axis.max_publish_duration);
+  }
+  summary << "},\"commands\":" << commands << ",\"max_gap\":" << max_gap
+    << ",\"max_publish_duration\":" << max_publish_duration << ",\"neutral_errors\":[";
+  first = true;
+  for (const auto &error : neutral_errors) {
+    if (!first) summary << ',';
+    first = false;
+    summary << json(error);
+  }
+  summary << "]}";
+  output << summary.str() << '\n';
+  output.close();
+  if (!output) { success = false; reason += "; summary_finalize_failed"; }
+  std::cout << "{\"type\":\"DONE\",\"success\":" << (success ? "true" : "false")
+    << ",\"reason\":" << json(reason) << ",\"commands\":" << commands
+    << ",\"max_gap\":" << max_gap << "}" << std::endl;
+  rclcpp::shutdown();
+  return success ? 0 : 1;
+}
+}  // namespace
+
+int main(int argc, char **argv) {
+  if (argc == 2 && std::string(argv[1]) == "--build-info") {
+    std::cout << "{\"source\":\"plan_stream.cpp\",\"source_sha256\":\"" << RIG_SOURCE_SHA256
+      << "\",\"plan_header_sha256\":\"" << RIG_PLAN_HEADER_SHA256
+      << "\",\"cmake_sha256\":\"" << RIG_CMAKE_SHA256
+      << "\",\"compiler_id\":\"" << RIG_COMPILER_ID
+      << "\",\"compiler_version\":\"" << RIG_COMPILER_VERSION
+      << "\",\"build_type\":\"" << RIG_BUILD_TYPE << "\"}\n";
+    return 0;
+  }
+  if (argc == 2 && std::string(argv[1]) == "--help") {
+    std::cout << "Usage: rig_plan_stream --plan plan.csv --client ID --commands commands.jsonl "
+      "--summary summary.json [--ready-timeout 10] [--arm-timeout 10] [--go-timeout 30]\n"
+      "CSV: time,axis,position,velocity,kp,kd,torque; axes 1/2/3, radians/rad/s/Nm.\n"
+      "Each axis starts at 0, times strictly increase, final times agree. Last rows define "
+      "duration; their target values are never sent. Intermediate rows use zero-order hold.\n"
+      "Each initial target must have velocity=torque=0. After READY send ARM\\n to repeat that target.\n"
+      "READY/ARMED are producer states, not proof of driver delivery. The supervisor must verify actual applied wire output.\n"
+      "After that verification, GO\\n starts elapsed=0 with continuous sequence numbers. No GO means no trajectory advance.\n"
+      "ABORT\\n, EOF or handshake timeout terminates with failure.\n"
+      "Every termination sends source-scoped NEUTRAL requests. No enable/disable operation is sent.\n"
+      "Use a fresh client ID per run; neutral_control_request_id=4611686018427387904.\n"
+      "A supervisor sharing that source must use a higher control request ID for later cleanup.\n"
+      "The supervisor validates native physical ranges, enables, records feedback and explicitly stops.\n";
+    return 0;
+  }
+  try {
+    const auto config = options(argc, argv);
+    std::ifstream input(config.plan);
+    if (!input) throw std::runtime_error("Cannot open plan");
+    const auto plan = rig_plan::parse(input);
+    return run(config, plan);
+  } catch (const std::exception &error) {
+    std::cerr << error.what() << '\n';
+    if (rclcpp::ok()) rclcpp::shutdown();
+    return 1;
+  }
+}

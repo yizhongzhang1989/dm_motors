@@ -25,7 +25,8 @@ TEST(Router, OptionalPositionReadHasNarrowClassicInactiveWhitelist)
   EXPECT_NO_THROW(router.enqueue(token, 42, 1, .02, 3, good, .01));
   EXPECT_THROW(router.enqueue(token, 42, 2, .02, 3, good, .01, true), std::invalid_argument);
   std::vector<can_bus::Frame> bad;
-  auto f = good; f.data[3] = 81; bad.push_back(f);
+  auto f = good; f.data[3] = 79; bad.push_back(f);
+  f = good; f.data[3] = 82; bad.push_back(f);
   f = good; f.data[2] = 0x55; bad.push_back(f);
   f = good; f.data[0] = 4; bad.push_back(f);
   f = good; f.data[1] = 1; bad.push_back(f);
@@ -56,6 +57,20 @@ TEST(Router, OptionalReadNeedsAnExplicitNonzeroOwnedMotorPrefix)
     EXPECT_THROW(router.enqueue(token, 42, 1, .02, 3,
       position_read(variant == 3 ? 0 : 3), .01), std::invalid_argument);
   }
+}
+TEST(Router, Output81SharesOptionalSlotAndStopRemovalWith80)
+{
+  can_bus::Router router(42);
+  const auto c = client("device", 3); const auto token = router.add(c, 0);
+  router.heartbeat(token, 42, 1, true, false, 0);
+  auto output = position_read(3); output.data[3] = 81;
+  EXPECT_NO_THROW(router.enqueue(token, 42, 1, .02, 3, output, .01, false, 10000000));
+  EXPECT_THROW(router.enqueue(token, 42, 2, .02, 3, position_read(3), .011), std::invalid_argument);
+  EXPECT_EQ(router.queue_depth(), 1u); EXPECT_EQ(router.clients.at(token).tx_sequence, 1u);
+  const auto removed = router.enqueue(token, 42, 2, .02, 1, c.stops.front(), .012, false, 12000000);
+  ASSERT_EQ(removed.size(), 1u); EXPECT_EQ(removed[0].frame.data[3], 81);
+  ASSERT_EQ(router.drain(.013).size(), 1u); EXPECT_TRUE(router.drain(.014).empty());
+  EXPECT_TRUE(router.clients.at(token).quiet);
 }
 TEST(Router, OptionalDuplicateRejectsWithoutReplacementOrActivityMutation)
 {
@@ -205,7 +220,7 @@ TEST(Router, RegistrationNeedsFreshHeartbeatBeforeNormalTrafficOrMaintenance)
   ASSERT_NO_THROW(router.heartbeat(token, 42, 1, false, false, .7, 700000000));
   router.enqueue(token, 42, 2, .1, 0, command, .71, true, 710000000);
   EXPECT_EQ(router.drain(.72).size(), 1u);
-  EXPECT_EQ(router.drain(1.21).size(), 1u);
+  EXPECT_TRUE(router.drain(1.21).empty());
   EXPECT_TRUE(router.clients.at(token).revoked);
 }
 TEST(Router, UnactivatedRegistrationIsBoundedAndStopsStillBypassTheHandshake)
@@ -217,7 +232,7 @@ TEST(Router, UnactivatedRegistrationIsBoundedAndStopsStillBypassTheHandshake)
   ASSERT_EQ(router.drain(.02).size(), 1u);
   EXPECT_TRUE(router.drain(1.9).empty());
   EXPECT_FALSE(router.clients.at(token).revoked);
-  EXPECT_EQ(router.drain(2.01).size(), 1u);
+  EXPECT_TRUE(router.drain(2.01).empty());
   EXPECT_TRUE(router.clients.at(token).revoked);
   EXPECT_THROW(router.heartbeat(token, 42, 1, true, false, 2.02), std::invalid_argument);
 }
@@ -232,15 +247,18 @@ TEST(Router, MaintenanceWaitsForEveryClientHeartbeatHandshake)
   router.heartbeat(b, 42, 1, true, false, .04);
   EXPECT_TRUE(router.maintenance(a, 42, true, .6, .05));
 }
-TEST(Router, HeartbeatExpiryStopsAndLatchesGroup)
+TEST(Router, HeartbeatExpiryNeutralizesAndLatchesGroup)
 {
   can_bus::Router router(42);
   const auto a = router.add(client("a", 3), 0);
   const auto b = router.add(client("b", 4), 0);
-  router.heartbeat(a, 42, 1, true, false, 0);
-  router.heartbeat(b, 42, 1, true, false, .3);
+  can_bus::Frame neutral_a; neutral_a.id = 3;
+  can_bus::Frame neutral_b; neutral_b.id = 4;
+  router.heartbeat(a, 42, 1, false, false, 0, 0, neutral_a);
+  router.heartbeat(b, 42, 1, false, false, .3, 0, neutral_b);
   const auto frames = router.drain(.51);
   ASSERT_EQ(frames.size(), 2u);
+  EXPECT_EQ(frames[0].data[7], 0); EXPECT_EQ(frames[1].data[7], 0);
   EXPECT_TRUE(router.clients.at(a).revoked);
   EXPECT_TRUE(router.clients.at(b).revoked);
   EXPECT_EQ(router.group_faults.count("arm"), 1u);
@@ -259,14 +277,16 @@ TEST(Router, ExplicitRelaunchGetsNewTokenAndCannotReviveOldEpochLease)
   EXPECT_THROW(router.heartbeat(first, 42, 2, true, false, .71), std::invalid_argument);
   EXPECT_NO_THROW(router.heartbeat(second, 42, 1, true, false, .71));
 }
-TEST(Router, UngroupedFaultStopsButRetainsPollingAndExplicitReset)
+TEST(Router, UngroupedFaultNeutralizesButRetainsPollingAndExplicitReset)
 {
   can_bus::Router router(42);
   auto c = client("device", 3); c.group.clear();
   const auto token = router.add(c, 0);
-  router.heartbeat(token, 42, 1, true, true, .01);
-  const auto stops = router.drain(.02);
-  ASSERT_EQ(stops.size(), 1u);
+  can_bus::Frame neutral; neutral.id = 3;
+  router.heartbeat(token, 42, 1, false, true, .01, 0, neutral);
+  const auto frames = router.drain(.02);
+  ASSERT_EQ(frames.size(), 1u);
+  EXPECT_EQ(frames.front().data[7], 0);
   EXPECT_FALSE(router.clients.at(token).revoked);
   can_bus::Frame poll; poll.id = 0x7ff; poll.data[0] = 3;
   EXPECT_NO_THROW(router.enqueue(token, 42, 1, .1, 0, poll, .03));
@@ -426,7 +446,7 @@ TEST(Router, EndpointReadinessHoldsTrafficWithoutPausingTtlOrLease)
   EXPECT_EQ(router.rejected, 1u);
   EXPECT_TRUE(router.drain(.6, false).empty());
   EXPECT_TRUE(router.clients.at(token).revoked);
-  EXPECT_EQ(router.drain(.61, true).size(), 1u);
+  EXPECT_TRUE(router.drain(.61, true).empty());
 }
 TEST(Router, PrivateReceiveReadinessHoldsOnlyItsOwnNormalTraffic)
 {
@@ -547,4 +567,60 @@ TEST(Router, InvalidStopCannotEraseOrCertifyOptionalRead)
   EXPECT_THROW(router.enqueue(token, 42, 2, .1, 1, bad, .011), std::invalid_argument);
   EXPECT_THROW(router.enqueue(token, 41, 2, .1, 1, c.stops[0], .011), std::invalid_argument);
   ASSERT_EQ(router.queue_depth(), 1u); EXPECT_EQ(router.clients.at(token).pending[0].sequence, 1u);
+}
+
+TEST(Router, NeutralFallbackRequiresOwnedRouteAndCannotBeDisable)
+{
+  can_bus::Router router(42);
+  auto c = client("device", 3); c.group.clear();
+  const auto token = router.add(c, 0);
+  can_bus::Frame foreign; foreign.id = 4;
+  EXPECT_THROW(router.heartbeat(token, 42, 1, false, false, .01, 0, foreign), std::invalid_argument);
+  EXPECT_THROW(router.heartbeat(token, 42, 1, false, false, .01, 0, c.stops[0]), std::invalid_argument);
+  EXPECT_EQ(router.clients.at(token).heartbeat_sequence, 0u);
+  can_bus::Frame neutral; neutral.id = 3;
+  router.heartbeat(token, 42, 1, false, false, .01, 0, neutral);
+  ASSERT_TRUE(router.clients.at(token).neutral);
+  // Withdrawing the binding means unknown mode: never guess a fallback.
+  router.heartbeat(token, 42, 2, false, false, .02);
+  EXPECT_FALSE(router.clients.at(token).neutral);
+  EXPECT_TRUE(router.drain(.6).empty());
+}
+TEST(Router, RevocationPreservesAlreadyRequestedStopInsteadOfReplacingWithNeutral)
+{
+  can_bus::Router router(42);
+  auto c = client("device", 3); c.group.clear();
+  const auto token = router.add(c, 0);
+  can_bus::Frame neutral; neutral.id = 3;
+  router.heartbeat(token, 42, 1, false, false, .01, 0, neutral);
+  router.enqueue(token, 42, 1, .1, 1, c.stops[0], .02);
+  const auto frames = router.drain(.6);
+  ASSERT_EQ(frames.size(), 1u);
+  EXPECT_EQ(frames.front().data, c.stops[0].data);
+}
+TEST(Router, ExplicitShutdownStillRequestsRegisteredDisable)
+{
+  can_bus::Router router(42);
+  auto c = client("device", 3); c.group.clear();
+  const auto token = router.add(c, 0);
+  can_bus::Frame neutral; neutral.id = 3;
+  router.heartbeat(token, 42, 1, false, false, .01, 0, neutral);
+  router.shutdown();
+  const auto frames = router.drain(.02);
+  ASSERT_EQ(frames.size(), 1u);
+  EXPECT_EQ(frames.front().data, c.stops[0].data);
+}
+
+TEST(Router, ExplicitShutdownAlsoDisablesPreviouslyRevokedNeutralSource)
+{
+  can_bus::Router router(42);
+  auto c = client("device", 3); c.group.clear();
+  const auto token = router.add(c, 0);
+  can_bus::Frame neutral; neutral.id = 3;
+  router.heartbeat(token, 42, 1, false, false, .01, 0, neutral);
+  const auto fallback = router.drain(.6);
+  ASSERT_EQ(fallback.size(), 1u); EXPECT_EQ(fallback.front().data, neutral.data);
+  router.shutdown();
+  const auto stopped = router.drain(.61);
+  ASSERT_EQ(stopped.size(), 1u); EXPECT_EQ(stopped.front().data, c.stops[0].data);
 }

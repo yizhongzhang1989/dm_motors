@@ -1,0 +1,18 @@
+{
+  "score": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/scoring-preparation/DIRECT-reference-plus-001-analysis001/RESULT.json",
+    "sha256": "79b5a4205e95b8cf7661a1ee011c4a5c68fddf1ffa037a06517d6d7ce7035885"
+  },
+  "rms_mrad": {
+    "A": 0.4502934202766768,
+    "B": 0.6314893998549088,
+    "relative": 0.9398731175836024
+  },
+  "final_half_second_reported_abs_velocity_p95": {
+    "A": 0.0366300366300365,
+    "B": 0.06105006105006083,
+    "C": 0.012210012210012167
+  },
+  "single_case_descriptive": true,
+  "raw_reanalysis": false
+}

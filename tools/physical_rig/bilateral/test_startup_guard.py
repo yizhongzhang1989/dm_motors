@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def states():
-    return {axis: SimpleNamespace(phase=0, status=0, active_source='', target_active=False)
+    return {axis: SimpleNamespace(phase=0, status=0, active_source='', target_active=False, output_inhibited=False)
             for axis in (1, 2, 3)}
 
 
@@ -58,6 +58,18 @@ def test_complete_coupled_startup_accepts_only_known_source_transitions():
     s[3].active_source = 'c_enable_source'
     with pytest.raises(RuntimeError, match='active phase/source'):
         check(b, s, 'active')
+
+
+def test_planned_completion_accepts_source_withdrawal_but_not_early_or_foreign_output():
+    b, s = controller(), states()
+    enable_ab(b, s)
+    s[3].phase, s[3].status, s[3].output_inhibited = 2, 1, True
+    check(b, s, 'finishing')
+    with pytest.raises(RuntimeError, match='active phase/source'):
+        check(b, s, 'active')
+    s[3].active_source, s[3].target_active = 'foreign', True
+    with pytest.raises(RuntimeError, match='completion phase/source'):
+        check(b, s, 'finishing')
 
 
 @pytest.mark.parametrize('stage', ['ab_starting', 'ab_active', 'c_enabling', 'active'])
@@ -183,7 +195,7 @@ def test_explicit_old_new_a_viscosity_is_in_atomic_plan_and_other_settings_match
     assert not (tmp_path / 'new-output').exists()
 
 
-@pytest.mark.parametrize('value', ['nan', 'inf', '-.001', '.051'])
+@pytest.mark.parametrize('value', ['nan', 'inf', '-.001'])
 def test_invalid_viscosity_cannot_reach_ros_or_create_output(tmp_path, value):
     result = plan(tmp_path, '--extra-viscous-a', value)
     assert result.returncode == 2
@@ -197,3 +209,33 @@ def test_passive_plan_has_no_controller_override_and_rejects_viscosity_option(tm
     assert json.loads(result.stdout)['controller_settings'] == {}
     rejected = plan(tmp_path, '--condition', 'passive', '--extra-viscous-a', '0')
     assert rejected.returncode == 2
+
+
+def test_planned_pulse_requires_exact_axis_torque_and_identity():
+    b,s=controller(),states();enable_ab(b,s)
+    s[3].phase,s[3].status,s[3].active_source,s[3].target_active=2,1,'native_source',True
+    b.disturbance_active=True;b.disturbance_axis=1;b.disturbance_torque=.3;b.disturbance_id=7
+    args=dict(stage='active',passive=False,controller_source='bilateral_source',driver_source='native_source',enable_source='c_enable_source',idle_command_count=123)
+    check_stage(b,s,allowed_disturbance=(1,.3,7),**args)
+    for wrong in [None,(0,.3,7),(1,-.3,7),(1,.3,8)]:
+        with pytest.raises(RuntimeError,match='Unplanned'):
+            check_stage(b,s,allowed_disturbance=wrong,**args)
+    b.angle_offset_active=True
+    with pytest.raises(RuntimeError,match='Unplanned'):
+        check_stage(b,s,allowed_disturbance=(1,.3,7),**args)
+
+
+def test_position_dwell_does_not_send_until_raw_submit_gate_and_keeps_deadline():
+    current, submitted = [0.], []
+    def pump():current[0] += .01
+    def submit(deadline):
+        submitted.append(current[0])
+        return SimpleNamespace(done=lambda: True,result=lambda: SimpleNamespace(success=True,message='accepted'))
+    reply=prepare_start(lambda after:(.1,.1,.1,.1),submit,pump,lambda:current[0],lambda event:None,
+                        stationary_test=lambda:True,ready_to_submit=lambda:current[0]>=.25)
+    assert reply.success and len(submitted)==1 and submitted[0]>=.25
+    current[0]=0.;submitted.clear()
+    with pytest.raises(TimeoutError):
+        prepare_start(lambda after:(.1,.1,.1,.1),submit,pump,lambda:current[0],lambda event:None,
+                      stationary_test=lambda:True,ready_to_submit=lambda:False)
+    assert not submitted

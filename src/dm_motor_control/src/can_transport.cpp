@@ -1,4 +1,5 @@
 #include "dm_motor_control/can_transport.hpp"
+#include "dm_motor_control/enable_barrier.hpp"
 #include "can_bus/msg/frame.hpp"
 #include "can_bus/msg/frame_filter.hpp"
 #include "can_bus/msg/tx_frame.hpp"
@@ -32,6 +33,11 @@ bool stop(const Frame & f)
   return f.length == 8 && f.data[7] == 0xfd &&
     std::all_of(f.data.begin(), f.data.begin() + 7, [](uint8_t b) {return b == 255;});
 }
+bool enable_frame(const Frame & f)
+{
+  return f.length == 8 && f.data[7] == 0xfc &&
+    std::all_of(f.data.begin(), f.data.begin() + 7, [](uint8_t b) {return b == 255;});
+}
 bool maintenance_frame(const Frame & f)
 {
   return parameter(f) || (f.length == 8 &&
@@ -43,6 +49,11 @@ bool query(const Frame & f)
   return f.id == 0x7ff && f.length == 8 && f.data[1] == 0 && f.data[2] == 0xcc;
 }
 bool active(const Frame & f) {return !stop(f) && !maintenance_frame(f) && f.id != 0x7ff;}
+bool same_frame(const Frame & a, const Frame & b)
+{
+  return a.id == b.id && a.length == b.length && a.channel == b.channel &&
+    a.fd == b.fd && a.brs == b.brs && a.data == b.data;
+}
 Wire encode(const Frame & f)
 {
   Wire w; w.can_id = f.id; w.channel = f.channel; w.fd = f.fd; w.brs = f.brs;
@@ -104,6 +115,9 @@ struct CanTransport::Impl
   bool endpoint_ready{false}, endpoint_seen{false};
   bool broker_rx_ready{false};
   bool heartbeat_confirmed{false};
+  std::optional<Frame> neutral;
+  uint64_t neutral_sequence{0};
+  bool neutral_confirmed{false};
   bool receive_verified{false};
   bool require_virtual{false};
   bool allow_native_observation{false};
@@ -116,6 +130,9 @@ struct CanTransport::Impl
     uint64_t epoch{0}, sequence{0}, removed_steady{0}, removal_stop_sequence{0};
   };
   std::optional<PositionRead> position_read;
+  std::optional<EnableBarrier> activation;
+  uint64_t activation_epoch{0};
+  std::string activation_token;
   std::vector<PositionReadDispatch> position_dispatches;
   std::vector<PositionReadRemoval> position_removals;
   double last_probe{0};
@@ -131,9 +148,43 @@ struct CanTransport::Impl
   void fail(const std::string & reason)
   {
     if (failure.empty()) {
-      failure = reason; outgoing.clear();
+      // A failed activation has a confirmed, registered mode from send_enable.
+      // Cancel that specific attempt with its exact registered STOP. Ordinary
+      // unrelated transport failures retain their existing neutral-only policy.
+      std::optional<Wire> activation_stop;
+      if (activation) {
+        const auto route = activation->enable().id;
+        for (const auto & frame : request.stop_frames) {
+          if (frame.can_id == route) {activation_stop = frame; break;}
+        }
+      }
+      failure = reason; outgoing.clear(); activation.reset();
       position_read.reset(); position_dispatches.clear(); position_removals.clear();
+      try {publish_neutral();} catch (...) {}
+      if (registered && activation_stop && !shutting_down) {
+        try {
+          can_bus::msg::TxFrame message;
+          message.token = token; message.epoch = epoch; message.sequence = ++sequence;
+          message.valid_for.nanosec = 100000000;
+          message.priority = 1; message.active = false;
+          message.sent_steady = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
+          message.frame = *activation_stop; message.frame.header.stamp = node->now();
+          tx->publish(message);
+          stop_published = true; last_stop_sequence = message.sequence;
+        } catch (...) {}  // Failure stays latched; never report STOP as confirmed.
+      }
     }
+  }
+  void publish_neutral()
+  {
+    if (!registered || !neutral || shutting_down) {return;}
+    can_bus::msg::TxFrame message;
+    message.token = token; message.epoch = epoch; message.sequence = ++sequence;
+    message.valid_for.nanosec = 100000000;
+    message.priority = 0; message.active = false;
+    message.sent_steady = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
+    message.frame = encode(*neutral); message.frame.header.stamp = node->now();
+    tx->publish(message);
   }
   bool channels_ready() const
   {
@@ -218,6 +269,7 @@ struct CanTransport::Impl
         if (registered) {
           quiet_confirmed = false;
           heartbeat_confirmed = false;
+          neutral_confirmed = false;
           for (size_t i = 0; i < s->client_tokens.size(); ++i) {
             if (s->client_tokens[i] == token && i < s->client_rx_ready.size()) {
               broker_rx_ready = s->client_rx_ready[i];
@@ -226,6 +278,8 @@ struct CanTransport::Impl
               i < s->client_quiet.size())
             {
               heartbeat_confirmed = s->heartbeat_sequences[i] > 0;
+              neutral_confirmed = neutral_sequence > 0 &&
+                s->heartbeat_sequences[i] >= neutral_sequence;
               quiet_confirmed = s->client_quiet[i] && s->heartbeat_sequences[i] >= quiet_sequence;
             }
           }
@@ -242,11 +296,14 @@ struct CanTransport::Impl
           }
         }
       });
-    // Default-off clients incur no full-bus TX subscription or callback work.
-    // Opt-in constructs the reader before native observations can be scheduled.
+    // Every enable requires actual broker TX evidence. Optional position reads
+    // share this subscription but remain separately opt-in and single-flight.
+    position_tx_sub = node->create_subscription<Wire>(bus + "/tx_observed",
+      rclcpp::QoS(1024).reliable(), [this](Wire::ConstSharedPtr w) {
+        activation_tx_callback(*w);
+        if (allow_native_observation) {position_tx_callback(*w);}
+      });
     if (allow_native_observation) {
-      position_tx_sub = node->create_subscription<Wire>(bus + "/tx_observed",
-        rclcpp::QoS(1024).reliable(), [this](Wire::ConstSharedPtr w) {position_tx_callback(*w);});
       position_removed_sub = node->create_subscription<Removed>(bus + "/optional_read_removed",
         rclcpp::QoS(64).reliable(), [this](Removed::ConstSharedPtr m) {position_removed_callback(*m);});
     }
@@ -262,6 +319,8 @@ struct CanTransport::Impl
     can_bus::msg::Heartbeat h;
     h.token = token; h.epoch = epoch; h.sequence = ++heartbeat_sequence;
     h.sent_steady = static_cast<uint64_t>(now * 1e9);
+    h.neutral_frame_valid = neutral.has_value();
+    if (neutral) {h.neutral_frame = encode(*neutral);}
     h.quiet = quiet; h.fault = fault; heartbeat->publish(h); last_heartbeat = now;
     if (fault_clear_pending && !fault && !fault_clear_sequence) {fault_clear_sequence = h.sequence;}
   }
@@ -303,6 +362,7 @@ struct CanTransport::Impl
     const double now = can_bus::steady_seconds();
     if (registered && now - last_heartbeat >= .05) {publish_heartbeat(now);}
     if (!failure.empty() || shutting_down) {return;}
+    if (activation && !activation_ready(static_cast<uint64_t>(now * 1e9))) {return;}
     if (registered && now - last_status > std::max(timeout, .5)) {
       fail("CAN bus status timed out; relaunch required"); return;
     }
@@ -381,6 +441,9 @@ struct CanTransport::Impl
       fail("remote CAN send expired before transmission"); return;
     }
     const auto & f = pending.first;
+    // Initial target and FC are outside the coalescing ordinary queue. Even an
+    // early enabled feedback cannot let a target erase the pending FC at broker.
+    if (activation && !stop(f) && !query(f)) {return;}
     if (!stop(f) && !query(f) && (maintenance_pending || releasing ||
       external_maintenance_locked() || (maintenance_frame(f) && !maintenance_owned))) {return;}
     can_bus::msg::TxFrame m;
@@ -420,6 +483,52 @@ struct CanTransport::Impl
     const auto notification = receive_notification;
     lock.unlock();
     if (notification) {notification();}
+  }
+  bool activation_ready(uint64_t now)
+  {
+    if (!activation) {return false;}
+    if (activation->expired(now) || activation_epoch != epoch || activation_token != token ||
+      seen_epoch != epoch || !ready_locked() || !position_tx_sub ||
+      position_tx_sub->get_publisher_count() != 1 || fault || fault_clear_pending ||
+      !owner.empty() || maintenance_pending || maintenance_owned || releasing || service_pending)
+    {fail("CAN enable dispatch witness missing, expired or context changed"); return false;}
+    return true;
+  }
+  void publish_activation(const Frame & frame, uint64_t now)
+  {
+    if (!activation_ready(now)) {throw std::runtime_error(failure);}
+    can_bus::msg::TxFrame message;
+    message.token = token; message.epoch = epoch; message.sequence = ++sequence;
+    message.priority = 0; message.active = true;
+    message.frame = encode(frame); message.frame.header.stamp = node->now();
+    // Broker queue expiry uses valid_for and the frame header's publication
+    // age. Send only the remaining original lifetime, not a fresh 100 ms.
+    // Capture the steady publication time after the header to be conservative.
+    const auto published = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
+    if (!activation_ready(published)) {throw std::runtime_error(failure);}
+    message.sent_steady = published;
+    message.valid_for.nanosec = static_cast<uint32_t>(activation->deadline() - published);
+    tx->publish(message);
+  }
+  void activation_tx_callback(const Wire & w)
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!activation || !failure.empty() || shutting_down) {return;}
+    const auto now = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
+    if (!activation_ready(now)) {return;}
+    if (w.extended || w.rtr || w.error || w.length > 8 || w.data.size() != w.length) {return;}
+    Frame f; f.id = w.can_id; f.channel = w.channel; f.length = w.length;
+    f.fd = w.fd; f.brs = w.brs; f.received_steady = w.received_steady;
+    if (w.can_id > 0x7ff) {return;}
+    std::copy(w.data.begin(), w.data.end(), f.data.begin());
+    const auto event = activation->observe(f, now);
+    if (event == EnableBarrier::Event::PublishEnable) {
+      try {publish_activation(activation->enable(), now);}
+      catch (const std::exception & e) {fail(e.what());}
+    } else if (event == EnableBarrier::Event::Complete) {
+      activation.reset();
+      flush_outgoing(can_bus::steady_seconds());
+    }
   }
   void position_tx_callback(const Wire & w)
   {
@@ -478,17 +587,12 @@ struct CanTransport::Impl
   {
     {
       std::lock_guard<std::mutex> lock(mutex);
-      shutting_down = true;
       if (registered && node->get_node_base_interface()->get_context()->is_valid()) {
-        // Exact registered stop bypasses ordinary fault/maintenance queues.
-        can_bus::msg::TxFrame m;
-        m.token = token; m.epoch = epoch; m.sequence = ++sequence;
-        m.valid_for.nanosec = 100000000; m.priority = 1;
-        for (const auto & f : request.stop_frames) {
-          m.sequence = ++sequence; m.frame = f; m.frame.header.stamp = node->now();
-          try {tx->publish(m);} catch (...) {}
-        }
+        // Explicit owner shutdown already requested STOP through Bus::disable.
+        // Destruction alone must not invent a disable request or guess a mode.
+        try {publish_neutral();} catch (...) {}
       }
+      activation.reset(); shutting_down = true;
     }
     executor.cancel();
     if (thread.joinable()) {thread.join();}
@@ -505,8 +609,18 @@ void CanTransport::send(const Frame & f)
 {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   const bool fd = impl_->request.stop_frames.front().fd;
+  if (enable_frame(f)) {throw std::invalid_argument("ENABLE requires send_enable dispatch barrier");}
+  if (impl_->activation && maintenance_frame(f)) {
+    throw std::runtime_error("maintenance blocked during enable dispatch barrier");
+  }
   if (f.length > 8 || f.id > 0x7ff || f.channel || (f.brs && !f.fd) || (f.fd && !fd)) {
     throw std::invalid_argument("invalid DM remote CAN frame");
+  }
+  auto wire_frame = f;
+  wire_frame.fd = fd;
+  if (!impl_->ready_locked() && impl_->neutral && same_frame(wire_frame, *impl_->neutral)) {
+    impl_->publish_neutral();
+    return;
   }
   if (!impl_->ready_locked() && !stop(f)) {
     throw std::runtime_error(impl_->failure.empty() ? "CAN transport not registered/ready" : impl_->failure);
@@ -528,6 +642,7 @@ void CanTransport::send(const Frame & f)
     impl_->quiet = false; impl_->activity_requires_stop = true; impl_->stop_published = false;
   }
   if (stop(f)) {
+    impl_->activation.reset();
     // STOP priority/queue retirement is independent of diagnostic association.
     // Runtime hard cancellation clears it explicitly; a normal native80 retire
     // still needs a possibly delayed TX witness. Keep only that association:
@@ -536,6 +651,20 @@ void CanTransport::send(const Frame & f)
     queue.erase(std::remove_if(queue.begin(), queue.end(), [&](const auto & p) {
       return !stop(p.first) || p.first.id == f.id;
     }), queue.end());
+    if (impl_->registered && !impl_->failure.empty()) {
+      // An explicit operator STOP remains deliverable even when this client's
+      // ordinary send loop is inhibited. The broker still validates its epoch,
+      // owned registered STOP frame and current token.
+      can_bus::msg::TxFrame message;
+      message.token = impl_->token; message.epoch = impl_->epoch;
+      message.sequence = ++impl_->sequence; message.valid_for.nanosec = 100000000;
+      message.priority = 1; message.active = false;
+      message.sent_steady = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
+      message.frame = encode(wire_frame); message.frame.header.stamp = impl_->node->now();
+      impl_->tx->publish(message);
+      impl_->stop_published = true; impl_->last_stop_sequence = message.sequence;
+      return;
+    }
   }
   else if (!maintenance_frame(f)) {
     auto & queue = impl_->outgoing;
@@ -544,14 +673,51 @@ void CanTransport::send(const Frame & f)
     }), queue.end());
   }
   if (impl_->outgoing.size() >= 32) {throw std::runtime_error("remote CAN transmit queue full");}
-  auto wire_frame = f;
-  wire_frame.fd = fd;
   impl_->outgoing.emplace_back(wire_frame, can_bus::steady_seconds());
   if (!maintenance_frame(f) && impl_->registered && !impl_->shutting_down &&
     impl_->failure.empty())
   {
     impl_->flush_outgoing(can_bus::steady_seconds());
   }
+}
+void CanTransport::send_enable(const Frame & initial, const Frame & enable)
+{
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  if (!impl_->ready_locked() || impl_->shutting_down || impl_->activation ||
+    !impl_->neutral || !impl_->neutral_confirmed || !impl_->owner.empty() ||
+    impl_->maintenance_pending || impl_->maintenance_owned || impl_->releasing ||
+    impl_->service_pending || impl_->fault || impl_->fault_clear_pending ||
+    !impl_->position_tx_sub || impl_->position_tx_sub->get_publisher_count() != 1)
+  {throw std::runtime_error("enable requires ready exclusive TX observation and idle ownership");}
+  const bool fd = impl_->request.stop_frames.front().fd;
+  if ((initial.fd || enable.fd) && !fd) {
+    throw std::invalid_argument("enable cannot downgrade CAN FD frames");
+  }
+  Frame first = initial, fc = enable; first.fd = fd; fc.fd = fd;
+  const bool own_mode = first.id == impl_->id || first.id == impl_->id + 0x100 ||
+    first.id == impl_->id + 0x200 || first.id == impl_->id + 0x300;
+  if (!own_mode || first.channel || fc.channel || first.brs || fc.brs ||
+    (first.length != 4 && first.length != 8) || stop(first) || enable_frame(first) ||
+    maintenance_frame(first) || (first.id == impl_->id && !same_frame(first, *impl_->neutral)))
+  {throw std::invalid_argument("enable requires own initial target and canonical MIT neutral");}
+  // Retire stale local targets before creating a boundary which ordinary send()
+  // cannot coalesce. Queries are independent; an older pending STOP forbids enable.
+  if (std::any_of(impl_->outgoing.begin(), impl_->outgoing.end(),
+    [](const auto & p) {return stop(p.first) || maintenance_frame(p.first);}))
+  {throw std::runtime_error("enable forbidden with pending STOP or maintenance");}
+  auto & queue = impl_->outgoing;
+  queue.erase(std::remove_if(queue.begin(), queue.end(),
+    [](const auto & p) {return active(p.first);}), queue.end());
+  const auto now = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
+  impl_->activation.emplace(first, fc, now);
+  impl_->activation_epoch = impl_->epoch; impl_->activation_token = impl_->token;
+  if (impl_->quiet) {
+    impl_->quiet_sequence = impl_->heartbeat_sequence + 1;
+    impl_->quiet_confirmed = false; impl_->all_quiet = false; impl_->last_heartbeat = 0;
+  }
+  impl_->quiet = false; impl_->activity_requires_stop = true; impl_->stop_published = false;
+  try {impl_->publish_activation(first, now);}
+  catch (const std::exception & e) {impl_->fail(e.what()); throw;}
 }
 std::vector<Frame> CanTransport::receive()
 {
@@ -596,9 +762,31 @@ bool CanTransport::activity_available() const
 {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   return impl_->ready_locked() && impl_->owner.empty() &&
+    impl_->neutral && impl_->neutral_confirmed &&
     !impl_->maintenance_pending && !impl_->maintenance_owned &&
     !impl_->releasing && !impl_->service_pending && !impl_->fault &&
-    !impl_->fault_clear_pending;
+    !impl_->fault_clear_pending && !impl_->activation && impl_->position_tx_sub &&
+    impl_->position_tx_sub->get_publisher_count() == 1;
+}
+void CanTransport::set_neutral_frame(const std::optional<Frame> & frame)
+{
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  auto next = frame;
+  if (next) {
+    next->fd = impl_->request.stop_frames.front().fd;
+    const bool own_mode = next->id == impl_->id || next->id == impl_->id + 0x100 ||
+      next->id == impl_->id + 0x200 || next->id == impl_->id + 0x300;
+    if (!own_mode || next->channel || (next->length != 4 && next->length != 8) ||
+      stop(*next) || maintenance_frame(*next))
+    {throw std::invalid_argument("neutral fallback must be a confirmed own-mode command");}
+  }
+  if (bool(next) == bool(impl_->neutral) && (!next || same_frame(*next, *impl_->neutral))) {return;}
+  if (impl_->activation) {impl_->fail("neutral binding changed during enable dispatch barrier");}
+  impl_->neutral = next;
+  impl_->neutral_confirmed = false;
+  impl_->neutral_sequence = impl_->heartbeat_sequence + 1;
+  impl_->last_heartbeat = 0;
+  if (impl_->registered) {impl_->publish_heartbeat(can_bus::steady_seconds());}
 }
 bool CanTransport::native_position_observation_supported() const
 {
@@ -619,14 +807,11 @@ bool CanTransport::try_send_native_position_read(const Frame & f, uint64_t read_
     impl_->request.stop_frames.front().fd ||
     impl_->position_tx_sub->get_publisher_count() == 0) {return false;}
   const bool fd = impl_->request.stop_frames.front().fd;
-  if (!read_id || f.id != 0x7ff || f.length != 8 || f.channel || f.brs || f.fd ||
-    f.data[0] != impl_->id || f.data[1] != 0 || f.data[2] != 0x33 ||
-    f.data[3] != 80 ||
-    !std::all_of(f.data.begin() + 4, f.data.end(), [](uint8_t b) {return b == 0;}))
-  {throw std::invalid_argument("position observation permits only own read-only p_m80 frames");}
+  if (!read_id || !position_observation_request_allowed(f, impl_->id))
+  {throw std::invalid_argument("position observation permits only own read-only p_m80 or xout81 frames");}
   const auto now_ns = static_cast<uint64_t>(can_bus::steady_seconds() * 1e9);
   if (expires_steady <= now_ns || expires_steady - now_ns > 20000000) {return false;}
-  if (!impl_->ready_locked() || impl_->shutting_down || impl_->position_read ||
+  if (!impl_->ready_locked() || impl_->shutting_down || impl_->position_read || impl_->activation ||
     !impl_->outgoing.empty() || !impl_->owner.empty() || impl_->maintenance_pending ||
     impl_->maintenance_owned || impl_->releasing || impl_->service_pending ||
     impl_->fault || impl_->fault_clear_pending) {return false;}
@@ -704,7 +889,10 @@ void CanTransport::set_fault(bool value)
   if (impl_->group.empty() && impl_->fault && !value) {
     impl_->fault_clear_pending = true; impl_->fault_clear_sequence = 0;
   }
-  if (value) {impl_->fault_clear_pending = false; impl_->fault_clear_sequence = 0;}
+  if (value) {
+    if (impl_->activation) {impl_->fail("motor fault cancelled enable dispatch barrier");}
+    impl_->fault_clear_pending = false; impl_->fault_clear_sequence = 0;
+  }
   impl_->fault = impl_->group.empty() ? value : (impl_->fault || value);
 }
 void CanTransport::spin_shutdown()

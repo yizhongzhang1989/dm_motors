@@ -42,8 +42,9 @@ VirtualMotor::VirtualMotor(DeviceParameters parameters, double time)
 : parameters_(parameters), physics_(parameters.physics),
   feedback_dynamics_({parameters.velocity_time_constant, parameters.feedback_velocity_source,
       parameters.feedback_velocity_time_constant, parameters.feedback_velocity_delay,
-      parameters.feedback_torque_time_constant, parameters.feedback_torque_delay},
+      parameters.feedback_torque_time_constant, parameters.feedback_torque_delay, parameters.velocity_delay},
     parameters.physics.initial_velocity, time), time_(time), last_command_(time),
+  next_encoder_sample_(time), encoder_random_(static_cast<uint32_t>(parameters.encoder_noise_seed)),
   voltage_(parameters.bus_voltage)
 {
   dm_motor::validate_mapping(parameters.motor.mapping);
@@ -55,6 +56,20 @@ VirtualMotor::VirtualMotor(DeviceParameters parameters, double time)
   {
     throw std::invalid_argument("Invalid device ID, integration step or voltage");
   }
+  for (double value : {parameters.encoder_resolution, parameters.encoder_noise_stddev,
+      parameters.encoder_sample_period, parameters.command_delay, parameters.feedback_delay})
+  {
+    if (!std::isfinite(value) || value < 0) {
+      throw std::invalid_argument("Encoder and transport parameters must be finite and nonnegative");
+    }
+  }
+  if (parameters.encoder_noise_seed < 0 || parameters.encoder_noise_seed > UINT32_MAX ||
+    (parameters.encoder_sample_period > 0 && parameters.encoder_sample_period < 1e-5) ||
+    parameters.command_delay > .1 || parameters.feedback_delay > .1)
+  {
+    throw std::invalid_argument("Invalid encoder seed, sample period below 10us or transport delay above 100ms");
+  }
+  sample_encoder(time);
   for (double gain : {parameters.velocity_kp, parameters.velocity_ki,
       parameters.position_kp, parameters.position_ki})
   {
@@ -158,6 +173,21 @@ double VirtualMotor::commanded_torque(double dt)
   return std::clamp(torque, -limit, limit);
 }
 
+void VirtualMotor::sample_encoder(double time)
+{
+  if (time + 1e-12 < next_encoder_sample_) {return;}
+  double measurement = state().position;
+  if (parameters_.encoder_noise_stddev > 0) {
+    measurement += parameters_.encoder_noise_stddev * encoder_noise_(encoder_random_);
+  }
+  if (parameters_.encoder_resolution > 0) {
+    measurement = std::round(measurement / parameters_.encoder_resolution) * parameters_.encoder_resolution;
+  }
+  encoder_sample_ = measurement;
+  next_encoder_sample_ = parameters_.encoder_sample_period > 0 ?
+    next_encoder_sample_ + parameters_.encoder_sample_period : time;
+}
+
 void VirtualMotor::advance(double time)
 {
   if (!std::isfinite(time) || time < time_) {throw std::invalid_argument("Simulation time must be finite and monotonic");}
@@ -167,7 +197,10 @@ void VirtualMotor::advance(double time)
     throw std::runtime_error("Simulation stalled over two seconds; dynamics not extrapolated, device fault latched");
   }
   while (time_ + 1e-12 < time) {
-    const double dt = std::min(parameters_.integration_step, time - time_);
+    double dt = std::min(parameters_.integration_step, time - time_);
+    if (parameters_.encoder_sample_period > 0 && next_encoder_sample_ > time_ + 1e-12) {
+      dt = std::min(dt, next_encoder_sample_ - time_);
+    }
     const auto fault = physical_fault();
     if (fault) {status_ = fault;}
     const double watchdog = registers_.at(9) * 50e-6;
@@ -180,6 +213,7 @@ void VirtualMotor::advance(double time)
       }
       physics_.step(dt, status_ == 1 ? commanded_torque(dt) : 0, external_ + anchor_torque(), status_ == 1);
       feedback_dynamics_.advance(dt, time_ + dt, state().velocity, state().motor_torque);
+      sample_encoder(time_ + dt);
     } catch (const std::exception &) {
       time_ = time; status_ = 13; external_ = 0; external_deadline_ = time; spring_ = false;
       clear_anchor();
@@ -370,7 +404,7 @@ std::vector<dm_motor::Frame> VirtualMotor::receive(const dm_motor::Frame & frame
         if (status_ != 0 || std::abs(state().velocity) > 0.1) {
           throw std::runtime_error("Device zero requires disabled stationary device");
         }
-        zero_offset_ = state().position;
+        zero_offset_ = encoder_sample_;
       } else {throw std::invalid_argument("Unsupported special command");}
     } else {
       dm_motor::Target target; target.mode = motor.mode;

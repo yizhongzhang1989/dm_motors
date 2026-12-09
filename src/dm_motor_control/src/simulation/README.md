@@ -14,6 +14,19 @@ default; the reporting source and dynamics can be selected independently below.
 The estimate starts at `initial_velocity` and remains continuous through disable,
 device zero, and virtual power-cycle operations.
 
+`velocity_delay` adds a pure delay after this internal estimator, before the MIT
+or native velocity loop uses it. Its default is 0 and its supported range is
+`[0, 0.1]` seconds. It shares the bounded, fractional-step history used by the
+reporting channels. With `feedback_velocity_source: internal`, reporting starts
+from this delayed servo signal; `physical` continues to bypass it. A pure delay
+preserves sinusoid amplitude, unlike a first-order low-pass filter.
+
+The B-axis November 9 torque-only and native-Kd experiments constrain an effective
+internal delay of about 1.68 ms, separately from its approximately 3.32 ms torque
+response and its reporting chain. See the shared model and
+[dynamic evidence](../../../../config/b_motor_dynamics_20261109.yaml) for the
+conditional fit, assumed observation-delay split and independent residual errors.
+
 This setting and `torque_time_constant` describe different dynamics: the former
 delays the velocity estimate, while the latter delays actuator torque. Nonzero
 velocity-estimator settings are robustness-test assumptions unless measured on

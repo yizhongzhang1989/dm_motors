@@ -46,7 +46,15 @@ TEST(BilateralDifferential, EffectiveGainsAndCapabilitiesAreCheckedBeforeRecover
   EXPECT_DOUBLE_EQ(native_gains(settings).kd, 1);
   settings.stiffness = 500;
   EXPECT_NO_THROW(settings.validate());
-  settings.stiffness = 500.001;
+  settings.stiffness = 1e6;
+  EXPECT_NO_THROW(settings.validate());  // Host differential spring never enters the native Kp field.
+  EXPECT_DOUBLE_EQ(native_gains(settings).kp, 0);
+  settings.stiffness = std::numeric_limits<double>::infinity();
+  EXPECT_THROW(settings.validate(), std::invalid_argument);
+  settings = differential();
+  settings.coupling_damping = (5 - settings.local_damping) / 2;
+  EXPECT_DOUBLE_EQ(native_gains(settings).kd, 5);
+  settings.coupling_damping += .000001;
   EXPECT_THROW(settings.validate(), std::invalid_argument);
   settings = differential();
   const std::array<Sample, 2> samples{{{1, 0, 0, 0, 1}, {1, 0, 0, 0, 1}}};

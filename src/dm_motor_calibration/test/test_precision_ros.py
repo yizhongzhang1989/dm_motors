@@ -121,7 +121,7 @@ def test_inactive_precision_budget_is_accepted_during_node_initialization(tmp_pa
 
 def test_precision_launch_starts_only_a_disabled_protected_virtual_scene(tmp_path, monkeypatch):
     monkeypatch.setenv("ROS_DOMAIN_ID", os.environ.get("DM_MOTOR_TEST_DOMAIN", str(216 + os.getpid() % 12)))
-    monkeypatch.setenv("ROS_LOCALHOST_ONLY", "1")
+    monkeypatch.setenv("ROS_LOCALHOST_ONLY", "0")
     rclpy.init()
     prefix = f"/precision_launch_{os.getpid()}_{time.monotonic_ns()}"
     node = Node("precision_launch_probe")
@@ -143,12 +143,12 @@ def test_precision_launch_starts_only_a_disabled_protected_virtual_scene(tmp_pat
                 if received.get("status", {}).get("can_start"):
                     break
                 assert process.poll() is None, log_path.read_text()[-5000:]
-            assert received.get("status", {}).get("can_start"), (received, log_path.read_text()[-5000:])
+            assert received.get("status", {}).get("can_start"), (received.get("status", {}).get("blocked_reason"), log_path.read_text()[-5000:])
             assert received["status"]["experiment"] == "precision"
             assert received["motor"].simulated and received["motor"].phase == MotorState.DISABLED
-            assert received["motor"].host_protection_enabled
-            assert received["motor"].position_min == -350.0
-            assert received["motor"].position_max == 350.0
+            assert received["motor"].velocity_limit == received["motor"].vmax
+            assert received["motor"].position_min == received["motor"].software_offset - received["motor"].pmax
+            assert received["motor"].position_max == received["motor"].software_offset + received["motor"].pmax
         finally:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGINT)
@@ -163,7 +163,7 @@ def test_precision_launch_starts_only_a_disabled_protected_virtual_scene(tmp_pat
             rclpy.shutdown()
 
 
-def test_precision_refuses_legacy_limits_and_unapproved_hardware():
+def test_precision_requires_hardware_approval_without_obsolete_motion_trips():
     controller = SimpleNamespace(experiment="precision", precision_settings=PrecisionSettings(warmup_profile="grid"), allow_multiturn=False,
                                  run_open=False, precision_engine=None, resume_checkpoint=None)
     state = MotorState(simulated=False, position=0.0, direction=1.0, software_offset=0.0,
@@ -173,13 +173,11 @@ def test_precision_refuses_legacy_limits_and_unapproved_hardware():
         CalibrationNode.precision_preflight(controller, state)
     state.simulated = True
     state.position_min, state.position_max = -0.7, 0.7
-    with pytest.raises(CalibrationError, match="travel margin"):
-        CalibrationNode.precision_preflight(controller, state)
+    CalibrationNode.precision_preflight(controller, state)
     state.position_min, state.position_max = -64.0, 64.0
     configuration = MotorConfiguration(host_protection_enabled=True, measured_velocity_limit=1.5,
                                        measured_torque_limit=0.5, estimated_torque_limit=0.5)
-    with pytest.raises(CalibrationError, match="high-speed"):
-        CalibrationNode.precision_preflight(controller, state, configuration)
+    CalibrationNode.precision_preflight(controller, state, configuration)
     configuration.measured_velocity_limit = 7.5
     CalibrationNode.precision_preflight(controller, state, configuration)
 
@@ -197,47 +195,17 @@ def precision_preflight_configuration():
     return controller, state, configuration
 
 
-@pytest.mark.parametrize("field,value,required", [
-    ("measured_velocity_limit", 1.5, "6.34602 < value <= 8.64 rad/s"),
-    ("measured_velocity_limit", math.tau * 1.01, "6.34602 < value <= 8.64 rad/s"),
-    ("measured_velocity_limit", 9.0, "6.34602 < value <= 8.64 rad/s"),
-    ("measured_torque_limit", 0.39, "0.4 <= value <= 0.6 Nm"),
-    ("measured_torque_limit", 1.0, "0.4 <= value <= 0.6 Nm"),
-    ("estimated_torque_limit", 0.0, "0 < value <= 0.6 Nm"),
-    ("estimated_torque_limit", 1.0, "0 < value <= 0.6 Nm"),
-])
-def test_precision_preflight_reports_actual_protection_limits_and_ranges(
-        precision_preflight_configuration, field, value, required):
-    controller, state, configuration = precision_preflight_configuration
-    setattr(configuration, field, value)
-    with pytest.raises(CalibrationError) as rejected:
-        CalibrationNode.precision_preflight(controller, state, configuration)
-    assert f"{field}={value:g}" in str(rejected.value)
-    assert required in str(rejected.value)
-
-
 @pytest.mark.parametrize("field,value", [
-    ("measured_velocity_limit", 7.2 * 1.2),
-    ("measured_torque_limit", 0.4), ("measured_torque_limit", 0.4 * 1.5),
-    ("estimated_torque_limit", 0.4 * 1.5),
+    ("measured_velocity_limit", 0.), ("measured_velocity_limit", 1.5),
+    ("measured_velocity_limit", 26.), ("measured_torque_limit", 0.),
+    ("measured_torque_limit", 1.), ("estimated_torque_limit", 0.),
+    ("estimated_torque_limit", 1.), ("host_protection_enabled", False),
 ])
-def test_precision_preflight_still_accepts_inclusive_protection_boundaries(
+def test_precision_preflight_does_not_require_obsolete_motion_trips(
         precision_preflight_configuration, field, value):
     controller, state, configuration = precision_preflight_configuration
     setattr(configuration, field, value)
     CalibrationNode.precision_preflight(controller, state, configuration)
-
-
-def test_precision_preflight_reports_all_incompatible_protection_fields(precision_preflight_configuration):
-    controller, state, configuration = precision_preflight_configuration
-    configuration.host_protection_enabled = False
-    configuration.measured_velocity_limit = 26.0
-    configuration.measured_torque_limit = configuration.estimated_torque_limit = 1.0
-    with pytest.raises(CalibrationError) as rejected:
-        CalibrationNode.precision_preflight(controller, state, configuration)
-    for field in ("host_protection_enabled=False", "measured_velocity_limit=26",
-                  "measured_torque_limit=1", "estimated_torque_limit=1"):
-        assert field in str(rejected.value)
 
 
 def test_static_review_rechecks_the_original_datum_not_a_second_plan_from_the_last_angle():
@@ -255,8 +223,7 @@ def test_static_review_rechecks_the_original_datum_not_a_second_plan_from_the_la
     CalibrationNode.precision_preflight(controller, state)
     controller.run_open = True
     state.position = 63.0
-    with pytest.raises(CalibrationError, match="travel margin"):
-        CalibrationNode.precision_preflight(controller, state)
+    CalibrationNode.precision_preflight(controller, state)
 
 
 def test_resume_preflight_uses_the_original_datum_before_returning_home():
@@ -267,8 +234,7 @@ def test_resume_preflight_uses_the_original_datum_before_returning_home():
                        position_min=-64.0, position_max=64.0)
     CalibrationNode.precision_preflight(controller, state)
     state.position = 64.1
-    with pytest.raises(CalibrationError, match="travel margin"):
-        CalibrationNode.precision_preflight(controller, state)
+    CalibrationNode.precision_preflight(controller, state)
 
 
 def test_precision_control_requires_fresh_acquisition_even_with_live_state():
@@ -282,10 +248,11 @@ def test_precision_control_requires_fresh_acquisition_even_with_live_state():
         CalibrationNode.precision_control(controller, 10.0, state)
 
 
-def test_precision_control_budgets_using_newest_feedback_not_delayed_state():
+@pytest.mark.parametrize("offset", [-40., 0., 40.])
+def test_precision_control_budgets_fresh_feedback_with_encodable_neutral_p(offset):
     published = []
     engine = SimpleNamespace(
-        latest=Sample(9.99, 0.0, 0.8, 0.0, 25.0), origin=0.0, epoch=9.0,
+        latest=Sample(9.99, offset + 100., 0.8, 0.0, 25.0), origin=offset + 100., epoch=9.0,
         static_trial=0, phase="ramp", display_phase="ramp", warmup_active=False, warmup_index=0,
         cell_index=0, motion_limits=PrecisionSettings(warmup_repetitions=0),
         control=lambda _now: Drive(kd=1.0), tags=lambda: {})
@@ -295,11 +262,12 @@ def test_precision_control_budgets_using_newest_feedback_not_delayed_state():
         commands=OrderedDict(), get_clock=lambda: Clock(), targets=SimpleNamespace(publish=published.append),
         record_message=Mock(), precision_active_target_seen=False)
     state = MotorState(
-        position=0.0, velocity=0.1, feedback_receive_time=9.98,
+        position=offset + 100., software_offset=offset, velocity=0.1, feedback_receive_time=9.98,
         kp_limit=500.0, kd_limit=1.0, pmax=12.5, vmax=50.0, tmax=10.0, direction=1.0)
     CalibrationNode.precision_control(controller, 10.0, state)
     assert len(published) == 1
     assert controller.commands[1]["mit_kd"] <= 0.5
+    assert published[0].target.position == offset and published[0].target.kp == 0
 
 
 def test_stop_cancels_pending_quality_independent_continuation():
@@ -314,20 +282,21 @@ def test_stop_cancels_pending_quality_independent_continuation():
     assert controller.error == "Control scheduler deadline missed"
 
 
-def test_precision_keeps_the_fault_sample_before_enforcing_motion_protection():
+def test_precision_retains_out_of_plan_sample_and_records_quality_issue():
     from dm_motor_calibration.precision import PrecisionExperiment
     recorded = []
     controller = SimpleNamespace(
         precision_engine=PrecisionExperiment(PrecisionSettings(warmup_repetitions=0), 0.0),
-        commands={}, precision_samples=0,
+        commands={}, precision_samples=0, precision_settings=PrecisionSettings(warmup_repetitions=0),
+        display_rows=[], display_json=[], append_display=lambda row: None,
         precision_recorder=SimpleNamespace(append=recorded.append))
     sample = MotorFeedback(receive_time=1.0, position=0.0, velocity=8.0, torque=0.1,
                            rotor_temperature=25, target_active=False)
-    with pytest.raises(CalibrationError, match="protection"):
-        CalibrationNode.precision_feedback(controller, sample)
+    CalibrationNode.precision_feedback(controller, sample)
+    assert "planned_motion_range" in controller.precision_engine.collection_notes
     assert controller.precision_samples == len(recorded) == 1
     assert recorded[0]["velocity"] == 8.0
-    assert recorded[0]["analysis_valid"] == 0
+    assert recorded[0]["analysis_valid"] == 1
 
 
 def test_disabled_static_review_drains_backlog_without_relaxing_motion_freshness():
@@ -397,7 +366,7 @@ def test_disabled_baseline_waits_out_release_motion_before_the_enable_stationari
 
 
 @pytest.mark.parametrize("field,value,reason", [
-    ("velocity", 8.0, "Speed limit"), ("phase", MotorState.ENABLED, "confirmed disabled"),
+    ("velocity", float("nan"), "Nonfinite"), ("phase", MotorState.ENABLED, "confirmed disabled"),
     ("target_active", True, "confirmed disabled"),
 ])
 def test_baseline_settling_keeps_actual_safety_checks(field, value, reason):

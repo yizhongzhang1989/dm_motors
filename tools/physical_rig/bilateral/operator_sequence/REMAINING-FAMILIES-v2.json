@@ -1,0 +1,397 @@
+{
+  "families": {
+    "positive": {
+      "family": "positive",
+      "selected_runtime": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1975-disabled-entry-coherence001/packages/positive/runtime/BUILD.json",
+        "sha256": "6efbb53579c9c9e74a527cfd8bbb570dd0bc0df02ddcad3fdf78292bd4dcd35a"
+      },
+      "selected_owner": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1988-canonical-cancellation-and-live-trigger001/owners-v2/positive/BUILD.json",
+        "sha256": "20a4dab9a650b07f7857dbd34f47202521f3b148db6195ee2f293e07bf8a49ed"
+      },
+      "selected_lifecycle": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1975-disabled-entry-coherence001/packages/positive/lifecycle/BUILD.json",
+        "sha256": "4b8ee6ab7afc86e9ebe12076b1605910ad3a2fc28f585bc29e77dcd4f1d2be04"
+      },
+      "selected_evaluation": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1975-disabled-entry-coherence001/packages/positive/evaluation/BUILD.json",
+        "sha256": "129e9898853493b741a246dd47c64ac02e782840d52c06f0c106c9bed0c31732"
+      },
+      "actual_successful_template": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1855-K20-positive-low-coupling-repeat001/AB888",
+      "actual_terminal": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1855-K20-positive-low-coupling-repeat001/AB888/task/TERMINAL.json",
+        "sha256": "c1a1c24ddf3f4bc31e70d177c3ee15cb76a26394cfb54b973ecaecd479017329"
+      },
+      "actual_profile": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1855-K20-positive-low-coupling-repeat001/AB888/profile/PROFILE.json",
+        "sha256": "4e6cf5a0fc7e2ac168c5124fe956248a402f6829370a1abe2e592f65173928a3"
+      },
+      "actual_monitor": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1855-K20-positive-low-coupling-repeat001/AB888/task/MONITOR-CONFIG.json",
+        "sha256": "10624ee62989d780978645ed0c5e8b80b799666d265e2422feca3fe39368943f"
+      },
+      "entry_review": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1975-disabled-entry-coherence001/entry-positive/REVIEW.json",
+        "sha256": "aea9cefb12be93ad725352ab819f537396d635af8deb825e5f418d05810f2326"
+      },
+      "profile_id": "positive_bounded_stationary_hold_p246_to_p82_d1638_cycle26_v1",
+      "release_face": "positive_stationary_hold_complete26",
+      "release_kind": "causal_moving_withdrawal",
+      "source_duration_s": 26,
+      "active_duration_s": 32.0,
+      "max_total_duration_s": 40.0,
+      "max_process_duration_s": 46.0,
+      "release_observation_s": 5,
+      "held_12s_qualification_transferred": false,
+      "retained_limits": {
+        "speed": 0.5,
+        "travel": 0.4,
+        "torque": 0.8
+      },
+      "archived_terminal_B": -329.3381652832031,
+      "archived_terminal_lower_gap": 5.34530653618549,
+      "archived_terminal_upper_gap": 0.34689917579129315,
+      "archived_terminal_is_future_entry_admission": false,
+      "tooling": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1975-disabled-entry-coherence001/packages/positive/tooling",
+      "installation": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1975-disabled-entry-coherence001/entry-positive/INSTALLATION.json",
+        "sha256": "0a404b4ce882d8dd4bf48bc47be878cf8c8af8a9f3d1d133022200c986c5d3ca"
+      },
+      "registered_reference": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1587-positive-P82-interval-cycle001/REGISTERED-REFERENCE001.json",
+        "sha256": "75dc002ba8e5937135780e666173826f5cf41f56de0355061a700f755879c100"
+      },
+      "scoring_binding": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1775-relative-terminal-scoring001/entry_tools/relative_terminal_binding.py",
+        "sha256": "1cef6c74522e662e458e3ecd92a6be161d295be9b54a3647b4de97a074ac703f"
+      },
+      "controller": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1974-outward-recovery-timescale-audit001/candidate/build/bilateral_control_node",
+        "sha256": "02046cf2b58e1868270d91118f1121ebb6ccd18f913b5dc75631ecb13233ecc4"
+      },
+      "controller_replay": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1974-outward-recovery-timescale-audit001/ACTUAL-REPLAY-CONSUMER.json",
+        "sha256": "b33e66eae5c700c6c7c54d589d542afa7e54135fd505aed72839342691ddbddf"
+      },
+      "producer": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1694-stationary-hold-margin001/source-candidate/build/rig_plan_stream",
+        "sha256": "71f0ca12a0e3cd76b65ed4957f17ea574204b2e5699465cc516a18ec23e92405"
+      },
+      "scoring_preparer": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1775-relative-terminal-scoring001/entry_tools/prepare_complete_cycle_evaluation.py",
+        "sha256": "f7d4949d269ff6af673a250a5a5d38892e95de1d56ea4c28f45fa6fd84178902"
+      },
+      "coherent_entry_component": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1927-coherent-entry-two-face-continuation001/ADJACENT-COMPONENT-REVIEW.json",
+        "sha256": "ae4bce1cf6b83f9f12b83c8e1131d1900344cf121525dbcc8904a930023e4df3"
+      },
+      "coherent_entry_readonly": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1927-coherent-entry-two-face-continuation001/ADJACENT-LIVE-READONLY-REVIEW.json",
+        "sha256": "822b792ff497ceeab14b43b719e92379232a36bee0b079486ff908005a59c538"
+      },
+      "runtime_priority_candidate": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1928-release-endpoint-monitor-audit001/MONITOR-CANDIDATE.json",
+        "sha256": "2eb1eaf361c7cfbe25af7f33a8dd764876a7825273cc5e407337ac8e3975bbcf"
+      },
+      "scoring_preflight": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1961-remaining-acceptance-preparation001/validate_moving_evaluation_load.py",
+        "sha256": "cacd3c31cbecba8d4ac43c726770729ea48f74d06b87c7beb2c3d97c11600d99"
+      },
+      "receiver_binary": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1969-parent-output-ingress-audit001/build/output_observation_reader",
+        "sha256": "06229ae172610d9a065bb110f8341e8cfb3d26284fe12dae339f8f7d2c4cb757"
+      },
+      "receiver_component_software": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1969-parent-output-ingress-audit001/RECEIVER-SOFTWARE-REVIEW.json",
+        "sha256": "99340431a66e99665b20e359f5050ee459e149251823d52e570128cf4ec75221"
+      },
+      "receiver_hardware_qualified": false
+    },
+    "negative": {
+      "family": "negative",
+      "selected_runtime": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/packages/negative/runtime/BUILD.json",
+        "sha256": "b185c2735155fdc1cfdb002dd6cbceecdabe4c6b3738603683dd9db46a55c787"
+      },
+      "selected_owner": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1988-canonical-cancellation-and-live-trigger001/owners-v2/negative/BUILD.json",
+        "sha256": "0c7e810f28ee41a734da69c64b4fb1ce70c7100e269a5be041a0e5a228f726c2"
+      },
+      "selected_lifecycle": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/packages/negative/lifecycle/BUILD.json",
+        "sha256": "a54954ee7a4664d68e8b50fd557ee785a6abf03feaed7f39dcfe22ad0b72c943"
+      },
+      "selected_evaluation": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/packages/negative/evaluation/BUILD.json",
+        "sha256": "ce4ed34c377e7b3e0d1844bada9b2583b125ac09c977bc0795bce78dbf7f448c"
+      },
+      "actual_successful_template": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1851-K1000-negative-anchored-third001/AB887",
+      "actual_terminal": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1851-K1000-negative-anchored-third001/AB887/task/TERMINAL.json",
+        "sha256": "974fc571874dcede07d14d41439af7f5381cbd780667c04f542910143600d3a2"
+      },
+      "actual_profile": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1851-K1000-negative-anchored-third001/AB887/profile/PROFILE.json",
+        "sha256": "b02fa2448cb0d404ebb98190225495e9ddfecd83e0064244779d85f35d55d163"
+      },
+      "actual_monitor": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1851-K1000-negative-anchored-third001/AB887/task/MONITOR-CONFIG.json",
+        "sha256": "291c82c677e59a3655b2d9e82e6fae55bad8d9228b3a20514ba3237ab6b89a16"
+      },
+      "entry_review": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/entry-negative/REVIEW.json",
+        "sha256": "0874fbd4932b731a28c39b0294a7f5fec69ba543472a4095e53f679cae661b19"
+      },
+      "profile_id": "causal_negative_p123_load25_free060_entry_sum_v1",
+      "release_face": "negative_p123_active_current26",
+      "release_kind": "causal_moving_withdrawal",
+      "source_duration_s": 26,
+      "active_duration_s": 32.0,
+      "max_total_duration_s": 40.0,
+      "max_process_duration_s": 46.0,
+      "release_observation_s": 5,
+      "held_12s_qualification_transferred": false,
+      "retained_limits": {
+        "speed": 0.5,
+        "travel": 0.4,
+        "torque": 0.8
+      },
+      "archived_terminal_B": -334.3473205566406,
+      "archived_terminal_lower_gap": 0.3361512627479897,
+      "archived_terminal_upper_gap": 5.356054449228793,
+      "archived_terminal_is_future_entry_admission": false,
+      "tooling": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/packages/negative/tooling",
+      "installation": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/entry-negative/INSTALLATION.json",
+        "sha256": "51b97407720c75fc71e45e366f1815449faf673a7ec1092796ec0e02e73c91e6"
+      },
+      "registered_reference": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1565-K20-normalized-cycle001/REGISTERED-REFERENCE001.json",
+        "sha256": "9996c3d88084b916fbe568578a62a25b76b44764080715d714731e2b803e9f05"
+      },
+      "scoring_binding": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1775-relative-terminal-scoring001/entry_tools/relative_terminal_binding.py",
+        "sha256": "1cef6c74522e662e458e3ecd92a6be161d295be9b54a3647b4de97a074ac703f"
+      },
+      "controller": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1974-outward-recovery-timescale-audit001/candidate/build/bilateral_control_node",
+        "sha256": "02046cf2b58e1868270d91118f1121ebb6ccd18f913b5dc75631ecb13233ecc4"
+      },
+      "controller_replay": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1974-outward-recovery-timescale-audit001/ACTUAL-REPLAY-CONSUMER.json",
+        "sha256": "b33e66eae5c700c6c7c54d589d542afa7e54135fd505aed72839342691ddbddf"
+      },
+      "producer": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/candidate/build/rig_plan_stream",
+        "sha256": "e93ab5def7ac85459ca32bfce1262b452e81250a3fba2cab658c4a87ac5212d4"
+      },
+      "scoring_preparer": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/packages/negative/tooling/prepare_complete_cycle_evaluation.py",
+        "sha256": "aad095ac043089f95dc3291c31e7da718d24cbeaca3c6e0fd4ad7d5a54ff3c9a"
+      },
+      "coherent_entry_component": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1927-coherent-entry-two-face-continuation001/ADJACENT-COMPONENT-REVIEW.json",
+        "sha256": "ae4bce1cf6b83f9f12b83c8e1131d1900344cf121525dbcc8904a930023e4df3"
+      },
+      "coherent_entry_readonly": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1927-coherent-entry-two-face-continuation001/ADJACENT-LIVE-READONLY-REVIEW.json",
+        "sha256": "822b792ff497ceeab14b43b719e92379232a36bee0b079486ff908005a59c538"
+      },
+      "runtime_priority_candidate": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1928-release-endpoint-monitor-audit001/MONITOR-CANDIDATE.json",
+        "sha256": "2eb1eaf361c7cfbe25af7f33a8dd764876a7825273cc5e407337ac8e3975bbcf"
+      },
+      "source_variant": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/ANCHORED-HOLD-VARIANT.json",
+        "sha256": "b25b5c5cd078ac59c16c3b65ca0eddab4eb05d9ffbc193eb979c71bc45ed26c5"
+      },
+      "projection_source": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/SOURCE-PACKAGE.json",
+        "sha256": "450b4b60bf4a16da40cf1403bdbf2f0e1c842587ba9117acfa52814b7a6324dd"
+      },
+      "initial_recovery_source_parameters": {
+        "stiffness": 20.0,
+        "local_damping": 1.5,
+        "coupling_damping": 0.35
+      },
+      "owner_entry_review": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1956-contact-availability-source001/owner-negative/REVIEW.json",
+        "sha256": "cad75310153daf3f7ff5c694e6a99a59f00fe930b17d161eb5e70d952f4d39fd"
+      },
+      "scoring_preflight": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1958-scoring-metadata-rebind001/validate_evaluation_load.py",
+        "sha256": "6f034e7ae2af5540da62cb24432562035d9999442e155e36c2f10f4bcd8530d3"
+      },
+      "receiver_binary": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1969-parent-output-ingress-audit001/build/output_observation_reader",
+        "sha256": "06229ae172610d9a065bb110f8341e8cfb3d26284fe12dae339f8f7d2c4cb757"
+      },
+      "receiver_component_software": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1969-parent-output-ingress-audit001/RECEIVER-SOFTWARE-REVIEW.json",
+        "sha256": "99340431a66e99665b20e359f5050ee459e149251823d52e570128cf4ec75221"
+      },
+      "receiver_hardware_qualified": false,
+      "owner_entry_scope": "Prior unchanged owner flow; new identity binding qualified by current configuration and stage tests."
+    },
+    "direct_held": {
+      "family": "direct_held",
+      "selected_runtime": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1975-disabled-entry-coherence001/packages/direct_held/runtime/BUILD.json",
+        "sha256": "c72e6508988a2ac34683a91a22c3163a0aa7c5860462702d1693bc8cbfee13bf"
+      },
+      "selected_owner": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1988-canonical-cancellation-and-live-trigger001/owners-v2/direct_held/BUILD.json",
+        "sha256": "fe7fc3285cf29204ad6f8ff89b13382007516c14b0a41cbd2db423959354a26a"
+      },
+      "selected_lifecycle": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1975-disabled-entry-coherence001/packages/direct_held/lifecycle/BUILD.json",
+        "sha256": "6c33b5644c2ac9e9973b72ce437e7acdca4a39e52d776a911e67c77e5a9e2043"
+      },
+      "selected_evaluation": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1980-pinned-held-preparation-helper001/evaluation/BUILD.json",
+        "sha256": "1e74d9f7a392300c17bc3f8c0ec6e9e575f9888dc6e1999edb3d189a906d7208"
+      },
+      "actual_successful_template": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1876-current-k1000-direct-loaded001/AB901",
+      "actual_profile": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1876-current-k1000-direct-loaded001/AB901/profile/PROFILE.json",
+        "sha256": "1aa7fd9c4eb228a7b4345533285ec90cfa51a72a0f4bb681514f761be84daaf0"
+      },
+      "actual_terminal": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1876-current-k1000-direct-loaded001/AB901/task/TERMINAL.json",
+        "sha256": "aa58fda1aedf19c2a1ba1aad6e09e206cd7947325ebac58e0e37bf2cf734b85d"
+      },
+      "actual_monitor": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1876-current-k1000-direct-loaded001/AB901/task/MONITOR-CONFIG.json",
+        "sha256": "bc22a2694148c70a3ed9de6ed9167915c0906499fb71543bdbf7872ed96bad34"
+      },
+      "profile_id": "positive_p82_load60_direct_held26_v1",
+      "release_face": "positive_p82_load60_loaded_release26",
+      "release_kind": "fixed_endpoint_held_contact",
+      "source_duration_s": 26.0,
+      "active_duration_s": 26.0,
+      "release_observation_s": 5.0,
+      "held_12s_qualification_transferred": false,
+      "tooling": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1979-held-composed-interval-validation001/tooling",
+      "installation": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1975-disabled-entry-coherence001/entry-direct_held/INSTALLATION.json",
+        "sha256": "d580d2e67b81e6eafd637b8ac2e1b6dbf53ff2cbad75a9062af4c0c821c6e7d1"
+      },
+      "controller": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1974-outward-recovery-timescale-audit001/candidate/build/bilateral_control_node",
+        "sha256": "02046cf2b58e1868270d91118f1121ebb6ccd18f913b5dc75631ecb13233ecc4"
+      },
+      "controller_replay": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1974-outward-recovery-timescale-audit001/ACTUAL-REPLAY-CONSUMER.json",
+        "sha256": "b33e66eae5c700c6c7c54d589d542afa7e54135fd505aed72839342691ddbddf"
+      },
+      "producer": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session837-stepped-contact001/source-readiness/build/rig_plan_stream",
+        "sha256": "c5e2594a117207cb05b2b148cd6a96e7926f0b7d173bf06fc0a5ec5b3cc2eabd"
+      },
+      "scoring_binding": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1980-pinned-held-preparation-helper001/evaluation/held_scoring_binding.py",
+        "sha256": "41c9cf5383121a2f3f999083f32d9784c6a66f7a1f102ffba16196d5ef44eb0f"
+      },
+      "scoring_preparer": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1980-pinned-held-preparation-helper001/evaluation/prepare_loaded_evaluation.py",
+        "sha256": "70e76e09e96f5e2e1f9a44e67feb29db579946f9c976dad696c002b4d60ddf8f"
+      },
+      "registered_reference": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1589ab-positive-direct-loaded-cycle001/REGISTERED-REFERENCE001.json",
+        "sha256": "8673f835e3baaddecbe07c409383829291deaaba800795133d48e5d9b0871a2e"
+      },
+      "operating_policy": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1927-coherent-entry-two-face-continuation001/packages/positive/tooling/operating_admission.py",
+        "sha256": "d6a6a74eb2f39e386726c9f1a69c6b09a4681e8be029688e606a852109fcab8d"
+      },
+      "fixed_settings": [
+        {
+          "stiffness": 20.0,
+          "local_damping": 0.8,
+          "coupling_damping": 0.35,
+          "spring_HF_stiffness": 20.0,
+          "parameters": {
+            "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1590-unloaded-burden-and-damping001/parameters/baseline.json",
+            "sha256": "edf7444f00364c683fbbe66b6ac3adea2d1e44f29fd1d3b89f8b118adf7f7da2"
+          },
+          "scope_only_accepted": true,
+          "full_runtime_qualified": false
+        },
+        {
+          "stiffness": 200.0,
+          "local_damping": 1.5,
+          "coupling_damping": 0.35,
+          "spring_HF_stiffness": 45.0,
+          "parameters": {
+            "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1613-positive-K200-held001/PARAMETERS.json",
+            "sha256": "f3330c6e72b9ca623e9bc4f59ae905638a6e5123ca0988c0093b619fe656dc02"
+          },
+          "scope_only_accepted": true,
+          "full_runtime_qualified": false
+        },
+        {
+          "stiffness": 1000.0,
+          "local_damping": 1.5,
+          "coupling_damping": 0.35,
+          "spring_HF_stiffness": 50.0,
+          "parameters": {
+            "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1625-positive-K1000-software001/PARAMETERS.json",
+            "sha256": "8f35de56b8f1d38ec3b08b6072cb1f87d66ab6f7f87062bee822725d7f5d2d96"
+          },
+          "scope_only_accepted": true,
+          "full_runtime_qualified": false
+        }
+      ],
+      "entry_policy": "direct_held_static_entry_v1",
+      "replay_binding_review": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1947-current-held-remaining-preparation001/HELD-REPLAY-BINDING-REVIEW.json",
+        "sha256": "3d1730aed4802bd03ed5153bb78481c98b9ad91ce7689fe47b0106989665e3f4"
+      },
+      "ordinary_requester_affinity": "0-15",
+      "parent_cpu": 15,
+      "parent_priority": 1,
+      "physical_qualification_transferred": false,
+      "hardware_admission": false,
+      "package_selection": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1947-current-held-remaining-preparation001/held/ORDINARY-PACKAGE-SELECTION.json",
+        "sha256": "b6a768de75fcb57991de846292cf26f83bc353111feed91390ece651dacdb67d"
+      },
+      "ordinary_lifecycle_preparer": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1927-coherent-entry-two-face-continuation001/packages/positive/tooling/prepare_unloaded_lifecycle.py",
+        "sha256": "b3dc789470a1c2934a7467b6ad2a3f589daae0834a9c60111c7fec25b33e463c"
+      },
+      "full_entry_qualification_pending": true,
+      "scoring_preflight": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1961-remaining-acceptance-preparation001/validate_held_evaluation_load.py",
+        "sha256": "bf853160be8a9661a5da9b6fac52d2a98c17a9e665945caaca66b7ef898233b0"
+      },
+      "entry_review": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1975-disabled-entry-coherence001/entry-direct_held/REVIEW.json",
+        "sha256": "5b645b9f0f81401b771a6552beeb6478612820a6033e187ee39ec54752ae7afe"
+      },
+      "receiver_binary": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1969-parent-output-ingress-audit001/build/output_observation_reader",
+        "sha256": "06229ae172610d9a065bb110f8341e8cfb3d26284fe12dae339f8f7d2c4cb757"
+      },
+      "receiver_component_software": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1969-parent-output-ingress-audit001/RECEIVER-SOFTWARE-REVIEW.json",
+        "sha256": "99340431a66e99665b20e359f5050ee459e149251823d52e570128cf4ec75221"
+      },
+      "receiver_hardware_qualified": false,
+      "functional_held_interval_policy": {
+        "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1979-held-composed-interval-validation001/NATIVE-COMPOSED-POLICY.json",
+        "sha256": "3b4df96c45bbec170932f8039be7c991f66f5b32dd83624a18f5655c80653810"
+      }
+    }
+  },
+  "previous": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1981-negative-remaining-entry-integration001/REMAINING-FAMILIES-v2.json",
+    "sha256": "bc6056e240b616d159684abd76dad946de40c5eeb16ccdea8eaea8ac6a629239"
+  },
+  "source_variant": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1982-source-release-input-priority001/ANCHORED-HOLD-VARIANT.json",
+    "sha256": "b25b5c5cd078ac59c16c3b65ca0eddab4eb05d9ffbc193eb979c71bc45ed26c5"
+  },
+  "hardware_admission": false
+}

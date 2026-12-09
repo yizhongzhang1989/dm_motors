@@ -252,9 +252,13 @@ class SplitProcesses(unittest.TestCase):
         self.wait(lambda: self.states["two"].phase == MotorState.DISABLED)
         del self.states["one"]
         self.start_motor("one", 1)
+        self.wait(lambda: "one" in self.states and self.states["one"].feedback_fresh, timeout=15)
+        self.assertEqual(self.states["one"].status, 1, "A lost source withdraws output without a STOP")
+        self.assertFalse(self.states["one"].active_source)
+        self.call(self.operations["one"], MotorOperation.Request(operation=MotorOperation.Request.DISABLE))
         self.wait(lambda: "one" in self.states and self.states["one"].ready and
                   self.states["one"].feedback_fresh, timeout=15)
-        self.assertEqual(self.states["one"].status, 0, "CAN client expiry must send registered STOP frames")
+        self.assertEqual(self.states["one"].status, 0, "Explicit STOP must confirm disabled feedback")
         self.assertEqual(self.states["one"].phase, MotorState.DISABLED)
         self.assertFalse(self.states["one"].control_owner, "Restart must not restore old controller ownership")
 
@@ -281,18 +285,20 @@ class SplitProcesses(unittest.TestCase):
         self.call(self.operations["one"], MotorOperation.Request(operation=MotorOperation.Request.DISABLE))
         self.wait(lambda: self.states["one"].phase == MotorState.DISABLED)
 
-    def test_can_process_death_latches_motors_and_restart_does_not_resume(self):
+    def test_can_process_death_withdraws_output_and_restart_does_not_resume(self):
         self.enable("one")
         self.enable("two")
         self.publish("one")
         self.publish("two")
         self.terminate("can", force=True)
-        self.wait(lambda: all(state.phase == MotorState.FAULT for state in self.states.values()), timeout=5)
+        self.wait(lambda: all(state.output_inhibited and not state.ready and not state.feedback_fresh
+                             for state in self.states.values()), timeout=5)
+        self.assertTrue(all(not state.host_fault for state in self.states.values()))
         self.start("can", [str(self.can), "--ros-args", "-r", f"__ns:={self.bus_namespace}",
                            "-p", "backend:=sim"])
         until = time.monotonic() + 1.0
         self.wait(lambda: time.monotonic() >= until)
-        self.assertTrue(all(state.phase == MotorState.FAULT for state in self.states.values()))
+        self.assertTrue(all(state.output_inhibited for state in self.states.values()))
         self.assertTrue(all(not state.ready for state in self.states.values()))
 
     def test_duplicate_motor_command_routes_rejected(self):
@@ -310,20 +316,22 @@ class SplitProcesses(unittest.TestCase):
         self.node.destroy_subscription(subscription)
         self.terminate("duplicate")
 
-    def test_fault_group_motor_death_stops_peer_and_latches_without_restart(self):
+    def test_fault_group_motor_death_withdraws_peer_output_without_disabling(self):
         self.enable("one")
         self.enable("two")
         self.publish("one")
         self.publish("two")
         self.terminate("one", force=True)
-        self.wait(lambda: self.states["two"].phase == MotorState.FAULT,
+        self.wait(lambda: self.states["two"].output_inhibited and not self.states["two"].ready,
                   action=lambda: self.publish("two"), timeout=3)
+        self.assertEqual(self.states["two"].status, 1)
+        self.assertFalse(self.states["two"].host_fault)
         self.assertIsNone(self.processes["can"].poll())
         self.assertFalse(self.states["two"].ready)
         self.assertFalse(self.states["two"].task_active)
         self.assertTrue(self.states["two"].error)
 
-    def test_non_motor_extended_canfd_device_shares_bus_and_expires_safely(self):
+    def test_non_motor_extended_canfd_device_shares_bus_and_expiry_does_not_send_stop(self):
         register = self.node.create_client(RegisterClient, f"{self.bus_namespace}/register_client")
         command_id = 0x1ABCDE
         reply_id = 0x1ABCDF
@@ -366,8 +374,9 @@ class SplitProcesses(unittest.TestCase):
             can_id=reply_id, extended=True, fd=True, brs=True, length=64, data=payload))
         self.wait(lambda: any(msg.can_id == reply_id and list(msg.data) == payload for msg in rx))
         before = {name: state.feedback_count for name, state in self.states.items()}
-        self.wait(lambda: any(msg.can_id == command_id and list(msg.data) == [0] * 12 for msg in wire),
-                  timeout=2)
+        until = time.monotonic() + .7
+        self.wait(lambda: time.monotonic() >= until)
+        self.assertEqual([list(msg.data) for msg in wire if msg.can_id == command_id], [payload])
         self.wait(lambda: all(self.states[name].feedback_count > count + 10
                              for name, count in before.items()))
         self.assertTrue(all(state.phase == MotorState.DISABLED for state in self.states.values()))

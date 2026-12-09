@@ -10,6 +10,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+import yaml
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -65,16 +66,25 @@ def event_metrics(path, case=None):
     case = case or {}
     command_delay = round(case.get("command_delay", .001) * 32000)
     feedback_delay = round(case.get("feedback_delay", .001) * 32000)
+    application_delay = {
+        axis: round(case.get(f"application_feedback_delay_{name}",
+                             case.get("application_feedback_delay", 0)) * 32000)
+        for axis, name in enumerate("abc", 1)}
     b_phase = round(case.get("b_phase", .001) * 32000)
     with path.open() as stream:
         rows = list(csv.DictReader(stream))
     previous, counts, phases = {}, {1: 0, 2: 0, 3: 0}, {}
-    bad_delay = bad_period = future = bad_hex = 0
+    bad_delay = bad_application_delay = bad_period = future = bad_hex = 0
     for row in rows:
         axis = int(row["axis"])
         tx, sample, arrival, control = [int(row[k]) for k in (
             "send_tick", "device_sample_tick", "feedback_delivery_tick", "controller_tick")]
         bad_delay += sample - tx != command_delay or arrival - sample != feedback_delay
+        ready = arrival + application_delay[axis]
+        pause_start = round(case.get("feedback_pause_start", 4.21) * 32000)
+        pause_end = pause_start + round(case.get("feedback_pause_duration", 0) * 32000)
+        expected_delivery = pause_end if axis == case.get("feedback_pause_axis", 0) and pause_start <= ready < pause_end else ready
+        bad_application_delay += int(row.get("application_delivery_tick", arrival)) != expected_delivery
         bad_period += axis in previous and sample - previous[axis] != 64
         future += control > tx or any(int(row[k]) > control for k in ("source_a_tick", "source_b_tick"))
         bad_hex += any(len(bytes.fromhex(row[k])) != 8 for k in ("command_hex", "feedback_hex"))
@@ -85,8 +95,9 @@ def event_metrics(path, case=None):
                           3: {command_delay % 64}}
     return dict(frames=counts, sample_phases={str(k): sorted(v) for k, v in phases.items()},
                 delay_violations=int(bad_delay), period_violations=int(bad_period),
+                application_delay_violations=int(bad_application_delay),
                 future_source_violations=int(future), frame_size_violations=int(bad_hex),
-                audit_passed=not (bad_delay or bad_period or future or bad_hex) and phase_ok)
+                audit_passed=not (bad_delay or bad_application_delay or bad_period or future or bad_hex) and phase_ok)
 
 
 def direct_build_command(binary, sources, cxx, include_dirs):
@@ -136,14 +147,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path.home() / ".ros/dm_motor_bilateral_control/three-motor-optimization-20261105/simulation-review")
     parser.add_argument("--profile", type=Path, default=REPO / "config/bilateral_optimized_simulation_20261104.yaml")
-    parser.add_argument("--models", type=Path, help="Use complete motor_1/motor_2 and optional motor_3 physical model JSON")
+    parser.add_argument("--models", type=Path, default=REPO / "config/measured_motor_models.yaml",
+                        help="Versioned measured model YAML, or legacy motor_1/motor_2/motor_3 JSON")
+    parser.add_argument("--friction-condition", type=Path,
+                        help="Explicit measured rig operating condition; preserves individual A/C split assumptions")
     parser.add_argument("--calibration-file", type=Path, help="Use a separate offline compensation registry")
     parser.add_argument("--calibration-namespace", help="Namespace in the selected compensation registry")
     parser.add_argument("--speed", type=float, nargs="+", default=[.3, .6, 13.2])
     parser.add_argument("--fraction", type=float, nargs="+", default=[0., .6])
-    parser.add_argument("--shaft-stiffness", type=float, default=40.)
-    parser.add_argument("--shaft-damping", type=float, default=.02)
-    parser.add_argument("--shaft-half-gap", type=float, default=0.)
+    parser.add_argument("--shaft-stiffness", type=float, help="Override the model's shaft stiffness")
+    parser.add_argument("--shaft-damping", type=float, help="Override the model's shaft damping")
+    parser.add_argument("--shaft-half-gap", type=float, help="Override the model's shaft half gap")
     parser.add_argument("--stiffness", type=float, default=50.)
     parser.add_argument("--coupling-damping", type=float, default=.4975)
     parser.add_argument("--local-damping", type=float, default=.005)
@@ -161,11 +175,11 @@ def main():
         parser.error("Fraction must be in [0,1]")
     if any(geometry(v)["distance"] / 2 >= 12.5 for v in args.speed):
         parser.error("Centered trajectory exceeds the native MIT position range")
-    if not math.isfinite(args.shaft_stiffness) or args.shaft_stiffness <= 0 or any(
-            not math.isfinite(v) or v < 0 for v in (args.shaft_damping, args.shaft_half_gap)):
+    if (args.shaft_stiffness is not None and (not math.isfinite(args.shaft_stiffness) or args.shaft_stiffness <= 0)) or any(
+            v is not None and (not math.isfinite(v) or v < 0) for v in (args.shaft_damping, args.shaft_half_gap)):
         parser.error("Shaft stiffness must be positive; damping and half gap must be nonnegative and finite")
-    if not math.isfinite(args.friction_torque_limit) or not 0 < args.friction_torque_limit <= .5:
-        parser.error("Friction torque limit must be finite and in (0,.5] Nm, matching production Settings")
+    if not math.isfinite(args.friction_torque_limit) or args.friction_torque_limit <= 0:
+        parser.error("Friction torque limit must be finite and positive")
     if not math.isfinite(args.stiffness) or args.stiffness < 0 or any(
             not math.isfinite(v) or v < 0 for v in (args.coupling_damping, args.local_damping)):
         parser.error("Controller stiffness and damping must be nonnegative and finite")
@@ -173,7 +187,7 @@ def main():
     args.profile = args.profile.expanduser().resolve()
     if not args.profile.is_file():
         parser.error(f"Profile does not exist: {args.profile}")
-    for argument in ("models", "calibration_file"):
+    for argument in ("models", "calibration_file", "friction_condition"):
         value = getattr(args, argument)
         if value is not None:
             value = value.expanduser().resolve()
@@ -204,12 +218,16 @@ def main():
         parser.error(f"Fixture binary does not exist or is not executable: {binary}")
     models, registry, namespace = load_profile(args.profile.resolve())
     if args.models:
-        models = json.loads(args.models.read_text())
-        if not isinstance(models, dict) or not all(isinstance(models.get(k), dict)
+        models = yaml.safe_load(args.models.read_text())
+        motor_models = models.get("motors", models) if isinstance(models, dict) else {}
+        if not isinstance(models, dict) or not all(isinstance(motor_models.get(k), dict)
                                                   for k in ("motor_1", "motor_2")):
-            parser.error("Physical model JSON needs complete motor_1 and motor_2 objects")
-        if "motor_3" in models and not isinstance(models["motor_3"], dict):
+            parser.error("Physical model YAML/JSON needs motor_1 and motor_2 objects")
+        if "motor_3" in motor_models and not isinstance(motor_models["motor_3"], dict):
             parser.error("motor_3 must be a complete physical model object")
+    if args.friction_condition:
+        from friction_condition import apply_friction_condition
+        models = apply_friction_condition(models, args.friction_condition)
     if args.calibration_file:
         registry = args.calibration_file
     if args.calibration_namespace is not None:
@@ -221,10 +239,11 @@ def main():
                REPO / "src/dm_motor_control/include/dm_motor_control/runtime.hpp",
                REPO / "src/dm_motor_control/include/dm_motor_control/system_parameters.hpp",
                REPO / "src/dm_motor_control/include/dm_motor_control/simulation/device.hpp",
+               REPO / "src/dm_motor_control/include/dm_motor_control/simulation/model.hpp",
                REPO / "src/dm_motor_control/include/dm_motor_control/simulation/physics.hpp",
                REPO / "src/dm_motor_control/include/dm_motor_control/simulation/feedback.hpp",
                REPO / "src/dm_motor_bilateral_control/include/dm_motor_bilateral_control/bilateral.hpp",
-               HERE / "run_fixture.py", HERE.parent / "offline_benchmark/run_benchmark.py"]
+               HERE / "run_fixture.py", HERE / "friction_condition.py", HERE.parent / "offline_benchmark/run_benchmark.py"]
     manifest = dict(profile=str(args.profile.resolve()), profile_sha256=sha(args.profile),
                     registry=str(registry), registry_sha256=sha(registry),
                     namespace=namespace, binary_sha256=sha(binary), build_command=build,
@@ -236,11 +255,13 @@ def main():
                     physical_models_file=str(args.models) if args.models else None,
                     physical_models_sha256=sha(model_path),
                     motor3_model="Explicit motor_3 input; identifiability assumptions belong to its fit provenance"
-                    if "motor_3" in models else "Copy of motor1 is an assumption, not an identification",
-                    coupling_model="Effective compliant/backlash path, not identified shaft rigidity",
+                    if "motor_3" in models.get("motors", models) else "Copy of motor1 is an assumption, not an identification",
+                    coupling_model=models.get("couplings", {}).get("ac", "Legacy assumed compliant/backlash path"),
                     high_speed_status="Extrapolation only; no high-speed fitting or validation claimed",
                     trajectory="physical_drag_v2.py geometry/reference, native coordinates centered on travel",
                     cases=[])
+    if args.friction_condition:
+        manifest['friction_condition'] = dict(path=str(args.friction_condition), sha256=sha(args.friction_condition))
     (args.output / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
     results = []
     for speed in args.speed:
@@ -248,10 +269,11 @@ def main():
             name = f"speed_{speed:g}_fraction_{fraction:g}"
             case = dict(speed=speed, friction_fraction=fraction, duration=geometry(speed)["duration"],
                         calibration_file=str(registry), calibration_namespace=namespace,
-                        shaft_stiffness=args.shaft_stiffness, shaft_damping=args.shaft_damping,
-                        shaft_half_gap=args.shaft_half_gap, stiffness=args.stiffness,
+                        stiffness=args.stiffness,
                         coupling_damping=args.coupling_damping, local_damping=args.local_damping,
                         friction_torque_limit=args.friction_torque_limit)
+            case.update({name: getattr(args, name) for name in
+                         ("shaft_stiffness", "shaft_damping", "shaft_half_gap") if getattr(args, name) is not None})
             path = args.output / f"{name}.json"
             path.write_text(json.dumps(case, indent=2) + "\n")
             trace = args.output / f"{name}.csv"

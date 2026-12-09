@@ -7,6 +7,7 @@ import signal
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -72,6 +73,9 @@ class PhysicalMotorScene(unittest.TestCase):
         self.parameter_client = self.node.create_client(
             SetParametersAtomically, self.controller_name + "/set_parameters_atomically")
         document = yaml.safe_load(ConfigManager().path.read_text())
+        sim_model = document["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+        if sim_model.get("model_file"):
+            sim_model["model_file"] = str((ConfigManager().path.parent / sim_model["model_file"]).resolve())
         registry = Path(self.directory.name) / "system_parameters.yaml"
         registry.write_text("version: 1\nmotors: {}\n")
         document["system_parameters_file"] = str(registry)
@@ -82,15 +86,27 @@ class PhysicalMotorScene(unittest.TestCase):
             "motor_1": {"initial_position": 0.2, "persistence_file": str(Path(self.directory.name) / "one.flash.yaml")},
             "motor_2": {"initial_position": -0.1},
         }
+        # These interface tests use a fixed plant; measured-model fidelity has
+        # separate fixture/replay tests and must not redefine this stimulus.
+        for plant in profile["devices"].values():
+            plant.update(inertia=.01, coulomb_friction=.03, static_friction=.05,
+                         viscous_friction=.02, viscous_saturation_velocity=0.,
+                         torque_time_constant=.002, velocity_time_constant=0.,
+                         velocity_delay=0., feedback_velocity_source="physical",
+                         feedback_velocity_time_constant=.0045,
+                         feedback_velocity_delay=.0015,
+                         feedback_torque_time_constant=.012, feedback_torque_delay=.002)
         if "unbounded" in self._testMethodName:
             profile["devices"]["motor_1"]["inertia"] = 1.0
         if "unrestricted_follow" in self._testMethodName:
             hardware = document["packages"]["dm_motor_control"]["nodes"]["motor_node"]
             hardware.update(host_protection_enabled=True, position_min=-0.1, position_max=0.1)
             for field in ("position_limit", "velocity_limit", "torque_limit", "measured_velocity_limit",
-                          "measured_torque_limit", "estimated_torque_limit", "mos_temperature_stop",
-                          "rotor_temperature_stop"):
+                          "measured_torque_limit", "estimated_torque_limit"):
                 hardware[field] = 0.1
+            hardware.update(mos_temperature_stop=70., rotor_temperature_stop=70.)
+            profile["nodes"]["dm_motor_control"]["motor_node"].update(
+                mos_temperature_stop=70., rotor_temperature_stop=70.)
             profile["devices"]["motor_1"]["ambient_temperature"] = 60.0
             profile["devices"]["motor_2"].update(inertia=1.0, ambient_temperature=60.0)
         if "native_fd" in self._testMethodName:
@@ -128,7 +144,8 @@ class PhysicalMotorScene(unittest.TestCase):
     def start(self, name, command):
         log = tempfile.TemporaryFile(mode="w+")
         self.logs[name] = log
-        self.processes[name] = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+        self.processes[name] = subprocess.Popen(
+            command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
 
     def renew(self):
         now = time.monotonic()
@@ -234,13 +251,22 @@ class PhysicalMotorScene(unittest.TestCase):
 
     def cleanup(self):
         for name, process in reversed(list(self.processes.items())):
-            if process.poll() is None:
-                process.send_signal(signal.SIGINT)
+            # A failed/exited ros2 launch parent can leave its simulated nodes
+            # alive. Each start owns a separate group, including those children.
+            try:
+                os.killpg(process.pid, signal.SIGINT)
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            finally:
                 try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=3)
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait(timeout=3)
         for name, log in self.logs.items():
             log.seek(0)
             print(f"\n{name}:\n{log.read()}")
@@ -248,6 +274,39 @@ class PhysicalMotorScene(unittest.TestCase):
         self.node.destroy_node()
         rclpy.shutdown()
         self.directory.cleanup()
+
+
+def test_scene_cleanup_reaps_children_after_launch_parent_exits(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    child = tmp_path / 'child.py'
+    child.write_text('import os, signal, time, pathlib\n'
+                     'signal.signal(signal.SIGINT, signal.SIG_IGN)\n'
+                     f'pathlib.Path({str(tmp_path / "pid")!r}).write_text(str(os.getpid()))\n'
+                     'time.sleep(30)\n')
+    parent = tmp_path / 'parent.py'
+    parent.write_text('import subprocess, sys, pathlib, time\n'
+                      f'subprocess.Popen([sys.executable, {str(child)!r}])\n'
+                      f'while not pathlib.Path({str(tmp_path / "pid")!r}).exists(): time.sleep(.005)\n')
+    scene = PhysicalMotorScene()
+    scene.processes, scene.logs = {}, {}
+    scene.node = SimpleNamespace(destroy_node=lambda: None)
+    scene.directory = SimpleNamespace(cleanup=lambda: None)
+    monkeypatch.setattr(rclpy, 'shutdown', lambda: None)
+    scene.start('fake_launch', [sys.executable, str(parent)])
+    try:
+        scene.processes['fake_launch'].wait(timeout=3)
+        pid = int((tmp_path / 'pid').read_text())
+        assert Path(f'/proc/{pid}').exists()
+    finally:
+        scene.cleanup()
+    deadline = time.monotonic() + 1
+    while time.monotonic() < deadline:
+        status = Path(f'/proc/{pid}/stat')
+        if not status.exists() or status.read_text().split()[2] == 'Z':
+            break
+        time.sleep(.01)
+    else:
+        raise AssertionError('The simulated child survived fixture cleanup')
 
 class VirtualMotorIntegration(PhysicalMotorScene):
     def test_external_force_moves_disabled_joint_and_expires(self):
@@ -378,14 +437,13 @@ class VirtualMotorIntegration(PhysicalMotorScene):
         name = "motor_1"
         self.enable(name)
         self.stream(name, MotorTarget(mode=1), validity=0.08)
-        self.wait(lambda: self.states[name].phase == MotorState.FAULT and self.states[name].status == 0)
+        self.wait(lambda: self.states[name].phase == MotorState.ENABLED and self.states[name].status == 1
+                  and self.states[name].output_inhibited and not self.states[name].target_active)
         self.assertIn("validity", self.states[name].error)
         self.stream(name, MotorTarget(mode=1, torque=0.1))
         self.settle()
-        self.assertEqual(self.states[name].status, 0)
-        self.operation(name, MotorRequest.RESET_HOST_FAULT)
-        self.wait(lambda: self.states[name].phase == MotorState.DISABLED)
-        self.enable(name)
+        self.assertEqual(self.states[name].status, 1)
+        self.assertFalse(self.states[name].host_fault)
         self.stop(name)
         self.stream(name, MotorTarget(mode=1, torque=0.1))
         self.settle()
@@ -406,11 +464,13 @@ class VirtualMotorIntegration(PhysicalMotorScene):
         self.enable(name)
         self.service(self.simulation[name], SimulationControl.Request(
             operation=SimulationControl.Request.PAUSE_FEEDBACK, data=True))
-        self.wait(lambda: self.states[name].phase == MotorState.FAULT and not self.states[name].feedback_fresh)
+        self.wait(lambda: self.states[name].output_inhibited and not self.states[name].feedback_fresh)
         self.service(self.simulation[name], SimulationControl.Request(
             operation=SimulationControl.Request.PAUSE_FEEDBACK, data=False))
-        self.wait(lambda: self.states[name].feedback_fresh and self.states[name].status == 0)
-        self.assertEqual(self.states[name].phase, MotorState.FAULT)
+        self.wait(lambda: self.states[name].feedback_fresh and self.states[name].status == 1)
+        self.assertEqual(self.states[name].phase, MotorState.ENABLED)
+        self.assertFalse(self.states[name].host_fault)
+        self.assertFalse(self.states[name].target_active)
         self.assertEqual(self.states["motor_2"].phase, MotorState.DISABLED)
 
     def test_manual_topic_can_replace_task_and_other_sources_do_not_own_motor(self):
@@ -486,13 +546,14 @@ class VirtualMotorIntegration(PhysicalMotorScene):
             self.assertEqual(self.follow.phase, LeadFollowState.FOLLOWING, self.follow.message)
             self.assertAlmostEqual(self.states["motor_2"].position, expected, delta=0.03)
             self.assertEqual(self.states["motor_1"].active_target.kp, 0)
-            self.assertEqual(self.states["motor_1"].active_target.kd, 0)
+            self.assertEqual(self.states["motor_1"].active_target.kd, .5)
             self.service(self.stop_client, Trigger.Request())
             self.wait(lambda: self.follow.stop_confirmed)
 
     def test_unrestricted_follow_ignores_software_motion_thresholds(self):
         self.assertFalse(self.follow.motion_limits_enabled)
-        self.assertTrue(all(not state.host_protection_enabled for state in self.states.values()))
+        self.assertTrue(all(state.host_protection_enabled and state.rotor_temperature_stop == 70
+                            for state in self.states.values()))
         response = self.service(self.start_client, Trigger.Request())
         self.assertTrue(response.success, response.message)
         self.wait(lambda: self.follow.phase == LeadFollowState.FOLLOWING)

@@ -1,0 +1,108 @@
+kind: experiment_evidence_not_runtime_configuration
+date: '2026-11-10'
+scope: Static nominal K200 with frequency-shaped spring, current free B / refixed
+  A-C rig. No full-band K200, calibrated endpoint stiffness, arbitrary operator or
+  physical hard-contact qualification.
+selected_runtime_profile: bilateral_physical_rig.yaml
+controller:
+  K: 200
+  D: 0.65
+  local_D: 0.005
+  ratio: 0.375
+  tau_s: 0.04
+  friction_fraction: 0.3
+  AB_bandwidth: 100
+  C_bandwidth: 40
+transfer_function: K(s)=200*(0.375+0.625/(1+0.04*s))
+static_nominal_stiffness_Nm_per_rad: 200
+high_frequency_nominal_limit_Nm_per_rad: 75
+calibrated_mechanical_stiffness: false
+full_band_K200_qualified: false
+free_motion_and_release_qualified: true
+physical_contact_qualified: false
+K500_qualified: false
+invalid_model_inputs_retained: 12
+hardware_acquisitions: 27
+hardware_bilateral_acquisitions: 21
+finite_C_preparations: 6
+long_motion_s: 301.24
+long_speed_windows: 612
+prescribed_release_runs: 7
+force_comparison:
+- amplitude_Nm: 0.8
+  window_s:
+  - 0.5
+  - 2.8
+  groups:
+    '75':
+      names:
+      - bilateral-K75-D065-unshaped-Ctorque08-matched-r1-stage19
+      - bilateral-K75-D065-unshaped-Ctorque08-matched-r2-stage19
+      n: 2
+      rms_mean_rad: 0.0017066417044910775
+      rms_range_rad:
+      - 0.0016838994971368252
+      - 0.0017293839118453296
+      peak_range_rad:
+      - 0.007014414756422838
+      - 0.007940155216586753
+    '200':
+      names:
+      - bilateral-K200-D065-shelf0375-t004-Ctorque08-r2-stage19
+      - bilateral-K200-D065-shelf0375-t004-Ctorque08-r3-stage19
+      - bilateral-K200-D065-shelf0375-t004-Ctorque08-stage19
+      n: 3
+      rms_mean_rad: 0.0014118641486468599
+      rms_range_rad:
+      - 0.001325341658308372
+      - 0.0014917105624631742
+      peak_range_rad:
+      - 0.005545965669215391
+      - 0.008078017593489584
+  mean_rms_reduction_percent: 17.272375043250253
+- amplitude_Nm: 1.2
+  window_s:
+  - 0.5
+  - 2.8
+  groups:
+    '75':
+      names:
+      - bilateral-K75-D065-unshaped-Ctorque12-matched-r1-stage19
+      - bilateral-K75-D065-unshaped-Ctorque12-matched-r2-stage19
+      n: 2
+      rms_mean_rad: 0.0025861467212258712
+      rms_range_rad:
+      - 0.0025750623709450485
+      - 0.002597231071506694
+      peak_range_rad:
+      - 0.007856804699761355
+      - 0.01123670911202801
+    '200':
+      names:
+      - bilateral-K200-D065-shelf0375-t004-Ctorque12-r2-stage19
+      - bilateral-K200-D065-shelf0375-t004-Ctorque12-r3-stage19
+      - bilateral-K200-D065-shelf0375-t004-Ctorque12-stage19
+      n: 3
+      rms_mean_rad: 0.0017616083542568348
+      rms_range_rad:
+      - 0.0015377044072610745
+      - 0.002032306713307078
+      peak_range_rad:
+      - 0.006912060571483636
+      - 0.010234509576259043
+  mean_rms_reduction_percent: 31.88289203399075
+historical_long_rms_increase_percent: 12.211560451623459
+trace_targets_replayed: 300930
+production_binary_sha256: 4b3d442db30c74aace499cc459906e8ac5611296a2df1b0b814d44f8f31e6799
+summary: /home/robot/.ros/dm_motor_optimization/20261109-resume/high-stiffness-stage19/SUMMARY.json
+report: ../docs/shaped-stiffness-200-20261110.md
+limitations:
+- Frequency shaping preserves DC200 but lowers high-frequency gain to75.
+- Force-input mean RMS improved; continuous variable-motion RMS and peak were worse
+  than historical K75.
+- Highest-speed release stationary confirmation was4.60s and3.80s in a5s observation.
+- No physical B stop, calibrated external force, arbitrary operator or universal passivity
+  claim.
+research_simulations_completed: 340
+production_fixture_parity_cases: 9
+profile_integration_regression_cases: 1

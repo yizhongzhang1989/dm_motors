@@ -1,0 +1,18 @@
+{
+  "render_result": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/slow-time2-node-preparation/actual-record-figure-preparation/render002/RESULT.json",
+    "sha256": "902a2d9f7c1a68716eb37c8f2f8fe5119a1a63c31f6adb7a90349f37dfac3b16"
+  },
+  "copied_outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/tau2-real-synchronization-and-smoothness.png",
+      "sha256": "77be84114675b8c65638141d0e6a41f1f76024214c476d66082460524cefe705"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/tau2-real-synchronization-and-smoothness.svg",
+      "sha256": "8e3e53f264bbd430bb761ae084f898be0861f1ebaf6f31c230f26a5badb1ca3f"
+    }
+  ],
+  "root_visually_reviewed": true,
+  "layout_only_second_render": true
+}

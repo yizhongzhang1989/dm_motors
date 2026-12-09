@@ -30,27 +30,16 @@
           <label for="direction">跟随方向（逻辑坐标）</label>
           <select id="direction" name="direction"><option value="1">同向 +1</option><option value="-1">反向 −1</option></select>
           <div class="fields">
-            <label>Kp <span>Nm/rad</span><input id="kp" name="kp" type="number" min="0.1" max="500" step="any" required></label>
+            <label>Kp <span>Nm/rad</span><input id="kp" name="kp" type="number" min="0" step="any" required></label>
             <label>Kd <span>Nm/(rad/s)</span><input id="kd" name="kd" type="number" min="0" max="5" step="any" required></label>
           </div>
-          <label class="toggle"><input id="motion_limits_enabled" name="motion_limits_enabled" type="checkbox">启用额外运动限制</label>
-          <p class="hint">关闭后不限制跟随斜率、误差和额外运动阈值；驱动保护、反馈与关节范围检查始终有效。</p>
-          <fieldset id="limit-fields">
-            <div class="fields">
-              <label>目标速度 <span>rad/s</span><input id="target_speed" name="target_speed" type="number" min="0.001" step="any" required></label>
-              <label>最大误差 <span>rad</span><input id="max_error" name="max_error" type="number" min="0.001" step="any" required></label>
-              <label>相对行程 <span>rad</span><input id="max_travel" name="max_travel" type="number" min="0.001" step="any" required></label>
-              <label>反馈速度 <span>rad/s</span><input id="max_speed" name="max_speed" type="number" min="0.001" step="any" required></label>
-              <label>反馈力矩 <span>Nm</span><input id="max_torque" name="max_torque" type="number" min="0.001" step="any" required></label>
-              <label>停止温度 <span>°C</span><input id="max_temperature" name="max_temperature" type="number" min="1" step="any" required></label>
-            </div>
-          </fieldset>
+          <p class="hint">跟随使用连续角度误差和力矩输出，不限制目标斜率、速度、行程或跟随误差。温度停止阈值在电机面板直接设置。</p>
         </fieldset>
         <p id="dirty" class="hint">配置来自控制器</p>
       </form>
-      <div class="safety"><strong>离开控制页面会停止</strong>
+      <div class="safety"><strong>运行与页面独立</strong>
         <p>点击右上角「开始」将直接提交当前配置并请求使能，无需先启用网页操作，也不再二次确认。操作前请确认现场安全。</p>
-        <p>隐藏/关闭本页、心跳丢失或面板进程退出，将停止本页启动的跟随。停止完成以反馈确认为准。</p>
+        <p>隐藏/关闭本页、网页心跳丢失或面板退出不会结束跟随。点击停止会请求两轴失能；完成以新鲜反馈确认为准。</p>
         <p>真机先确认固定、供电及物理断电条件；不设控制权互斥，最新有效目标生效。请自行协调单机、主从和 Topic 发送源，避免交替目标。</p></div>
     </section>
     <div class="telemetry">

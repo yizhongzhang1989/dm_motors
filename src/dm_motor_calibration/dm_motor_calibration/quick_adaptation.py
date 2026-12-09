@@ -54,7 +54,7 @@ def candidate_settings(requested: ExperimentSettings, *, kp_limit: float, kd_lim
     if not isinstance(requested, ExperimentSettings):
         raise CalibrationError("Quick adaptation requires explicit ExperimentSettings")
     _positive("kp_limit", kp_limit, 500)
-    _positive("kd_limit", kd_limit, 1)
+    _positive("kd_limit", kd_limit, 5)
     _positive("position_lsb_rad", position_lsb_rad)
     harmonic_speed = sum(weight * multiple for weight, multiple in TRAINING_HARMONICS)
     candidates = {}
@@ -94,8 +94,7 @@ def _guard_failures(trace, settings):
     for name, mask in (
             ("travel_limit", np.abs(columns["position"]) >= settings.max_travel),
             ("speed_limit", np.abs(columns["velocity"]) >= settings.max_speed),
-            ("measured_torque_limit", np.abs(columns["torque"]) > 1.25 * settings.max_torque),
-            ("temperature_limit", columns["temperature"] >= settings.max_temperature)):
+            ("measured_torque_limit", np.abs(columns["torque"]) > 1.25 * settings.max_torque)):
         indices = np.flatnonzero(mask)
         if len(indices):
             failures.append({"code": name, "first_sample": int(indices[0]), "observations": len(indices)})
@@ -300,17 +299,11 @@ class QuickAdaptation:
         return self.snapshot()
 
     def observe_pilot(self, candidate_id: str, observation: dict, *, role: str) -> bool:
-        """Check one fresh origin-relative pilot observation; False means STOP.
+        """Record pilot range issues and reject invalid acquisition evidence.
 
-        The collector calls this before the first command and after every fresh
-        feedback, including saturated or non-sliding samples. This pure method
-        cannot stop hardware itself. It never uses target/reference, plant truth
-        or final validation to alter the candidate. A failure latches abort;
-        there is no automatic return, fallback or restart after that failure.
-
-        v1 remains unchanged unless this optional stricter API is explicitly
-        called. v2/v3 collectors must use it; submit() still checks the saved trace
-        retrospectively, which alone cannot establish immediate STOP timing.
+        Finite range excursions remain available for fitting and review. Clock,
+        attribution, and freshness failures abort this experiment; the collector
+        withdraws its source without disabling the motor.
         """
         if self._status != "probe_ready":
             return False
@@ -343,10 +336,11 @@ class QuickAdaptation:
         for name, exceeded in (
                 ("travel_85_percent_margin", abs(sample["position"]) >= .85 * self._requested.max_travel),
                 ("speed_85_percent_margin", abs(sample["velocity"]) >= .85 * self._requested.max_speed),
-                ("measured_torque_limit", abs(sample["torque"]) > 1.25 * self._requested.max_torque),
-                ("temperature_limit", sample["temperature"] >= self._requested.max_temperature)):
+                ("measured_torque_limit", abs(sample["torque"]) > 1.25 * self._requested.max_torque)):
             if exceeded:
-                failures.append(name)
+                notes = entry.setdefault("planned_range_issues", [])
+                if name not in notes:
+                    notes.append(name)
         entry["samples"] += 1
         entry["last_time"] = sample["time"]
         if failures:

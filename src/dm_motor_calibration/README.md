@@ -1,5 +1,12 @@
 # dm_motor_calibration
 
+当前使能策略：明确操作 STOP、预定有限实验结束和驱动用户温度阈值触发失能。
+采集、身份、非有限值、反馈或命令失效会撤销本实验输出、保留使能并生成失败记录，
+`stop_confirmed` 仅代表真实反馈已失能。速度、相对行程和实测力矩超出计划范围时保留数据并记质量问题，
+不因这些样本自动失能；参考激励仍按有限预算生成。MOS / 转子温度阈值在电机面板动态设置，
+本包旧 `max_temperature` 字段只保留历史配置兼容，不再作为第二层停机门槛。
+
+
 独立 ROS 2 标定包：自带 **Web Dashboard**，提供自动激励/采样、可选摩擦模型、
 物理参数辨识、严格结果保存、摩擦补偿和独立轨迹 A/B 验证。算法层不依赖 ROS；物理仿真复用生产
 `dm_motor_control::simulation::JointPhysics`，不是把拟合公式反算成“测试数据”。
@@ -51,7 +58,7 @@ Dashboard 的“新实验”默认创建**快速机械标定**草稿，不发运
 训练重复数、速度档及总预算使用只读启动参数 `low_speed_repetitions`、`low_speed_speeds`、
 `low_speed_validation_speeds`、`low_speed_time_budget`；将它们写到所选完整配置的
 `packages.dm_motor_calibration.nodes.calibration_node` 下并重启节点生效。默认总预算240秒，
-仍受通用 `max_torque/max_speed/max_travel/max_temperature/feedback_timeout` 约束；
+参考激励受 `max_torque/max_speed/max_travel` 预算约束，`feedback_timeout` 用于数据新鲜度；
 预定区间及定位行程无法放入保护范围时拒绝开始，不自动提高边界。单重复仅用于采集链路诊断。
 
 低速控制另提供只读 `low_speed_position_kp`（0～100，默认0）。设为正值时必须同时将
@@ -959,19 +966,18 @@ ros2 service call /calibration/stop std_srvs/srv/Trigger '{}'
 桥接为现有 `START` 操作中的 `{"drag_settings": {...}}`，不改动 ROS 服务定义；
 空值、未知字段、陈旧请求、不合格文件和身份不匹配均明确拒绝。
 状态中的 `configuration` 描述当前执行设置，`calibration_configuration` 保留节点原标定参数。
-手动拖动的执行配置标记 `drag_motion_policy=driver_only`，`max_speed/max_travel` 为 `null`，
-表示没有额外软件门限，并非关闭驱动保护；报告另存开始前回读的驱动边界。
+手动拖动的执行配置标记 `drag_motion_policy=thermal_only`，`max_speed/max_travel` 为 `null`；
+报告保存开始前回读的 MOS / 转子温度阈值，运行中的最终阈值以驱动为准。
 独立拖动另标记 `drag_stop_policy=operator`、`duration=null`、`progress=null`，显示已运行时间而不是倒计时。
 不以极大时长代替无限时长；只有明确停止、故障或控制进程退出才结束，正常停止保存为 `completed`。
 原始样本通过有界异步队列持续写入 `samples.pending.csv`，停止后提交为 `samples.csv`；
-磁盘错误或队列溢出明确失败并请求失能，不静默丢数据。实时显示最多保留 20000 点，
+磁盘错误或队列溢出明确失败并撤销本应用输出，保留使能，不静默丢数据。实时显示最多保留 20000 点，
 达到上限后保留最新 10000 点并切换显示流；完整原始 CSV 不截断，完整 HTML 报告仍读取全程原始数据。
 拖动使用临时执行覆盖，不写标定参数；启动、停止、结束或失败都不覆盖标定表单草稿。
 下次明确开始标定时恢复其配置，拖动结果仍单独归档。
 独立拖动的无时限策略不改变标定、轨迹验证或下方旧版命令行有限 `compensate` 实验的 `duration` 语义。
-独立拖动通过新的 `ENABLE_MANUAL_DRAG` 显式使能，旧驱动不识别时拒绝，不退回普通使能。
-配置记录 `drag_speed_policy=operator` 和 `driver_motion_limits.manual_drag_speed_exempt=true`；
-`speed_stop` 记录的是自动任务的原驱动门限，不代表拖动仍在使用它。
+独立拖动使用普通 `ENABLE`，不再需要特殊速度豁免使能操作或额外主机保护开关。
+配置记录 `drag_speed_policy=operator` 和 `motor_enable_policy=explicit_stop_or_driver_temperature`。
 原有 `start`/`stop` 服务及 `status` Topic 保留；新增状态字段包含显示抽样、阶段、配置及结果，
 读取状态/快照从不发送电机命令。
 
@@ -982,16 +988,16 @@ ros2 service call /calibration/stop std_srvs/srv/Trigger '{}'
   `experiment=calibrate` 且 `quick_excitation=auto` 时，ROS 仿真也使用 `mit_pd`。报告记录实际选择。
 - `mit_pd`：将轨迹 PD 交给电机内部快速闭环，适合低惯量、高静摩擦真机。
   先按与生产双边控制一致的保守绝对项预算限制增益，再检查原协议编码后的合成力矩估计，
-  同时保留驱动和独立的实测速度/力矩/行程/温度保护；不写增益寄存器或 Flash。
+  同时保留真实编码范围、数据有效性与驱动温度策略；不写增益寄存器或 Flash。
 - `host_torque`：主机计算反馈力矩，再发 MIT 零 kp/kd 的力矩指令，保留原有仿真及显式实验方式。
 
 `kp/kd` 是所选反馈实现的增益。真实采样仍然使用电机实测力矩，不用请求或 PD 估计冒充实测。
 MIT-PD CSV 另存编码后的目标/增益；`command_torque` 和 `feedback_effort` 为合成请求及反馈部分的估计，
 仪表与 CSV 的 `torque` 始终是实测值。估计不是硬件确认；`mit_pd` 记录不能用于假设零阶保持的执行器带宽辨识。
 低阻力拖动和起动试验的力矩斜坡始终是零增益前馈，不会偷偷加入位置伺服。
-对于自动标定和轨迹验证，`max_torque/max_speed/max_travel/max_temperature` 是本包必需的实验边界，
-即使驱动仿真模式取消了通用软件限位，也不取消本包的有限激励预算。
-只有手动 `compensate` 跳过附加速度 / 相对行程判定；非有限反馈、力矩、温度和失联保护仍执行。
+自动标定和轨迹验证以 `max_torque/max_speed/max_travel` 生成有限激励；实测超出计划的样本继续保存，
+由质量评估判断是否可用于拟合。非有限值、无法归属的命令、身份变化或失联不能用于继续闭环时，
+实验结束并撤销自己的输出，电机保持使能。温度停机统一交给驱动的用户阈值。
 `fit_gravity/fit_stiffness` 显式控制模型项；默认均关闭。
 `integration_window/min_speed/max_gap/max_rmse` 控制数据接纳与拟合资格。
 实际软限位、固件限制仍然独立生效，不会为了标定提高驱动限制。
@@ -999,9 +1005,8 @@ MIT-PD CSV 另存编码后的目标/增益；`command_torque` 和 `feedback_effo
 真机需在自己的配置中显式设置 `allow_hardware: true`，其余步骤相同。
 这不是安全认证：先验证电机型号/方向/零位、固定方式、空载范围和物理急停，
 从低激励开始，避免接触机械限位。当前任务的自动测试不驱动任何真机。
-错误、过温、越界、坐标变化、其它命令源、控制延迟及陈旧反馈都会触发失能；
-失能无法确认时不宣称已停止，持续重试并报告需要人工处置。
-Ctrl+C/SIGTERM 会请求失能并等待确认；进程强杀、断电/网络故障仍需独立物理保护。
+明确 STOP 或预定实验结束会请求失能并等待新鲜反馈确认。错误和采集异常撤销本实验目标并保留使能；
+Ctrl+C/SIGTERM 同样撤销自身目标，不自动失能。异常结束的报告不得以中性状态冒充 `stop_confirmed`。
 不提供电机命令独占权，仍遵循工作空间的多源输入约定。
 
 ## 4. 标定后的补偿与实测

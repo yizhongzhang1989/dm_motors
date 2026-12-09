@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock
 
 from dm_motor_interfaces.msg import MotorState
-from dm_motor_control.topic_client import ControlLease, SetTarget, RunTask
+from dm_motor_control.topic_client import ControlLease, SetTarget, RunTask, MotorOperation
 from rclpy.time import Time
 
 
@@ -48,10 +48,10 @@ class LeaseTimerTests(unittest.TestCase):
             command_response=Mock(return_value=SetTarget.Response(success=True, message="Accepted")),
             topic_transport=SimpleNamespace(publish_target=Mock()),
         )
-        for name in ("tick", "renew_driver", "disarm", "stop_async", "release_driver",
+        for name in ("tick", "renew_driver", "disarm", "stop_async", "neutral_async", "withdraw_async", "release_driver",
                      "log_release", "neutral_target", "require_session", "heartbeat", "apply", "operation",
                      "enable", "task_busy", "start_task", "write_register", "validate_target",
-                     "set_control_rate"):
+                     "set_control_rate", "set_thermal_limits"):
             setattr(node, name, MethodType(getattr(dashboard.Dashboard, name), node))
         node.target = node.neutral_target()
         return node
@@ -76,6 +76,7 @@ class LeaseTimerTests(unittest.TestCase):
 
     def test_unknown_target_delivery_revokes_the_lease_and_never_keeps_output_armed(self):
         node = self.task_node()
+        node.enable_client = LeaseClient()
         node.topic_transport.publish_target.side_effect = RuntimeError("Target publisher disconnected")
         with self.assertRaises(dashboard.ApiError):
             node.apply("browser", self.task_body()["target"])
@@ -83,6 +84,8 @@ class LeaseTimerTests(unittest.TestCase):
         self.assertIsNone(node.owner)
         self.assertEqual(node.driver_token, "")
         self.assertEqual(node.target["torque"], 0)
+        self.assertEqual([request.operation for request in node.enable_client.requests],
+                         [MotorOperation.Request.NEUTRAL])
 
     def test_frequency_change_is_authorized_validated_and_does_not_send_a_target(self):
         node = self.task_node()
@@ -102,6 +105,29 @@ class LeaseTimerTests(unittest.TestCase):
         node.task["state"] = "running"
         with self.assertRaises(dashboard.ApiError):
             node.set_control_rate("browser", {"control_rate": 100})
+        self.assertEqual(node.command_response.call_count, 1)
+
+    def test_temperature_thresholds_update_atomically_without_changing_output(self):
+        node = self.task_node()
+        node.thermal_client = object()
+        node.capabilities = {"configuration": {}}
+        node.command_response = Mock(return_value=SimpleNamespace(message="Updated"))
+        values = {"mos_temperature_stop": 48.5, "rotor_temperature_stop": 51.0}
+        node.set_thermal_limits("browser", values)
+        client, request, _ = node.command_response.call_args.args
+        self.assertIs(client, node.thermal_client)
+        self.assertEqual(request.mos_temperature_stop, 48.5)
+        self.assertEqual(request.rotor_temperature_stop, 51.0)
+        self.assertEqual(node.capabilities["configuration"], values)
+        self.assertTrue(node.armed)
+        node.topic_transport.publish_target.assert_not_called()
+        for value in (0, -1, 256, True, float("nan"), float("inf")):
+            with self.assertRaises(dashboard.ApiError):
+                node.set_thermal_limits("browser", {**values, "rotor_temperature_stop": value})
+        with self.assertRaises(dashboard.ApiError):
+            node.set_thermal_limits("browser", {"mos_temperature_stop": 40})
+        with self.assertRaises(dashboard.ApiError):
+            node.set_thermal_limits("another-browser", values)
         self.assertEqual(node.command_response.call_count, 1)
 
     def task_node(self):
@@ -178,14 +204,25 @@ class LeaseTimerTests(unittest.TestCase):
         self.assertEqual(node.task["state"], "stopped")
         self.assertIn("Late task acceptance", node.notice)
 
-    def test_task_timeout_stops_and_reports_unknown(self):
+    def test_task_timeout_neutralizes_and_reports_unknown(self):
         node = self.task_node()
+        node.enable_client = LeaseClient()
         node.start_task("browser", self.task_body())
         node.task_deadline = time.monotonic() - 1
         node.tick()
         self.assertFalse(node.armed)
         self.assertEqual(node.task["state"], "unknown")
         node.publisher.publish.assert_not_called()
+        self.assertEqual([request.operation for request in node.enable_client.requests],
+                         [MotorOperation.Request.NEUTRAL])
+
+    def test_explicit_stop_still_requests_disable(self):
+        node = self.task_node()
+        node.enable_client = LeaseClient()
+        node.stop_async("Operator STOP")
+        self.assertFalse(node.armed)
+        self.assertEqual([request.operation for request in node.enable_client.requests],
+                         [MotorOperation.Request.DISABLE])
 
     def test_target_ordering_rejects_old_requests_and_prior_enable_generation(self):
         node = self.task_node()

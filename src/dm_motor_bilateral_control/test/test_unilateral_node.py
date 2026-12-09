@@ -10,7 +10,7 @@ import time
 import pytest
 from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
 from rcl_interfaces.srv import GetParameters, SetParameters
-from dm_motor_interfaces.msg import BilateralState
+from dm_motor_interfaces.msg import BilateralState, MotorRequest
 from std_srvs.srv import Trigger
 
 from bilateral_fixture import FakeAxes
@@ -104,8 +104,7 @@ def test_coupling_mode_defaults_and_changes_only_after_confirmed_stop(node, tmp_
 
 @pytest.mark.parametrize('overrides', [
     {'control_mode': 'shared_reference'},
-    {'control_mode': 'differential_torque', 'max_torque': 2.},
-], ids=['requires_differential_torque', 'rejects_shared_total_budget'])
+], ids=['requires_differential_torque'])
 def test_unilateral_rejects_incompatible_settings_without_enabling(node, tmp_path, overrides):
     axes = FakeAxes(node, tmp_path / 'incompatible', binary(), overrides=overrides)
     client = node.create_client(GetParameters, axes.namespace + '/controller/get_parameters')
@@ -173,7 +172,7 @@ def test_unilateral_removes_b_reaction_preserves_a_compensation_and_b_response(n
 
 
 @pytest.mark.parametrize('failure', ['host_fault', 'missing_b_feedback'])
-def test_unilateral_stops_both_axes_on_fault_or_missing_peer_feedback(node, tmp_path, failure):
+def test_unilateral_withdraws_both_outputs_on_fault_or_missing_peer_feedback(node, tmp_path, failure):
     drop_b = False
 
     def feedback(axis, message):
@@ -185,16 +184,25 @@ def test_unilateral_stops_both_axes_on_fault_or_missing_peer_feedback(node, tmp_
     try:
         ready(axes)
         axes.wait(lambda: 'Unilateral A leads B' in axes.state.message)
-        failure_since = time.monotonic()
+        request_marker = len(axes.requests)
         if failure == 'host_fault':
             axes.fault = True
         else:
             drop_b = True
-        axes.wait(lambda: axes.state.phase in (BilateralState.STOPPING, BilateralState.FAULT))
-        # New disabled feedback is required to finish STOP; allowing it again is
-        # not permission to resume the canceled control session.
+        axes.wait(lambda: axes.state.phase == BilateralState.ACTIVE and axes.state.output_inhibited)
+        axes.wait(lambda: axes.source == ['', ''])
+        assert axes.enabled == [True, True]
+        assert (MotorRequest.OPERATION, MotorRequest.DISABLE) not in axes.requests[request_marker:]
+        assert (MotorRequest.OPERATION, MotorRequest.NEUTRAL) in axes.requests[request_marker:]
+        # Valid paired feedback restores control while both motors stay enabled;
+        # recovery must not synthesize an ENABLE or DISABLE operation.
         drop_b = False
-        confirmed_stop(axes, phase=BilateralState.FAULT, after=failure_since)
+        axes.fault = False
+        axes.wait(lambda: not axes.state.output_inhibited and all(axes.source))
+        assert axes.enabled == [True, True]
+        assert (MotorRequest.OPERATION, MotorRequest.ENABLE) not in axes.requests[request_marker:]
+        assert (MotorRequest.OPERATION, MotorRequest.DISABLE) not in axes.requests[request_marker:]
+        confirmed_stop(axes)
         assert not axes.state.compensation_active
     finally:
         axes.close()

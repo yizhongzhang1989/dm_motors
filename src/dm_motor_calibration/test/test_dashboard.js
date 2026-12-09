@@ -628,9 +628,9 @@ async function browserAssertions() {
     const limited = await browserHarness(limitedState, null, [dragModel, lastFailure]);
     await limited.poll();
     assert(!limited.nodes.has("drag-max-speed") && !limited.nodes.has("drag-max-travel"));
-    assert.match(limited.nodes.get("drag-motion-note").textContent, /不再设置额外软件门限/);
-    assert.match(limited.nodes.get("drag-limits").textContent, /13.000 rad\/s/);
-    assert.match(limited.nodes.get("drag-limits").textContent, /独立拖动不启用/);
+    assert.match(limited.nodes.get("drag-motion-note").textContent, /保留使能/);
+    assert.match(limited.nodes.get("drag-limits").textContent, /MOS \/ 转子/);
+    assert(!limited.nodes.get("drag-limits").textContent.includes("13.000"));
     limited.nodes.get("drag-calibration-file").value = dragModel.calibration_file;
     limited.nodes.get("drag-fraction").value = "0.5";
     limited.event("drag-settings", "submit"); await limited.flush();
@@ -643,8 +643,8 @@ async function browserAssertions() {
     const unsafeDriverApp = await browserHarness(unsafeDriverState, null, [dragModel]);
     unsafeDriverApp.nodes.get("drag-calibration-file").value = dragModel.calibration_file;
     unsafeDriverApp.event("drag-calibration-file", "input");
-    assert.equal(unsafeDriverApp.nodes.get("drag-start").disabled, true);
-    assert.match(unsafeDriverApp.nodes.get("drag-status").textContent, /驱动的速度/);
+    assert.equal(unsafeDriverApp.nodes.get("drag-start").disabled, false,
+      "Old host motion guard configuration must not block a ready torque-only drag");
     const resetState = dashboardState();
     Object.assign(resetState, {can_start: false, can_reset_fault: true, phase: "failed"});
     Object.assign(resetState.motor, {simulated: false, host_fault: true, phase: 4, status: 0});

@@ -1,0 +1,213 @@
+schema_version: 1
+axis: motor_2
+method: 'Friction: native 0x80 position slope and mean compact reported torque on
+  settled velocity platforms. Dynamics: 40 ms integrated momentum balance using actual
+  MIT CAN torque and native position derivatives.'
+parameters:
+  inertia: 0.0034545330159885504
+  coulomb_friction: 0.09361019947440641
+  viscous_friction: 0.031541024144438254
+  viscous_saturation_velocity: 6.190194929358001
+scope:
+  friction_velocity_rad_s:
+    minimum: -12.556663822820692
+    maximum: 12.481594994168212
+    lowest_measured_sliding_speed: 0.7789201335901722
+  temperature_degrees_C:
+  - 17
+  - 19
+  absolute_torque_scale: not independently calibrated
+  static_friction: unidentified prior retained
+  transport_actuator_estimator: effective 4 ms input-to-position timing fitted; decomposition
+    unidentified and existing model delay terms retained
+friction:
+  train:
+    name: B-speed-platforms
+    platforms:
+    - start: 1.2
+      end: 1.7499999999999998
+      target_velocity: 1.0
+      velocity: 0.7789201335901722
+      reported_velocity: 0.767721167721165
+      torque: 0.1199245199245195
+      torque_std: 0.014125077058742119
+    - start: 2.4
+      end: 2.95
+      target_velocity: 3.0
+      velocity: 2.6993191736444393
+      reported_velocity: 2.689177489177487
+      torque: 0.16915528915528855
+      torque_std: 0.0131909953964871
+    - start: 3.6
+      end: 4.1499999999999995
+      target_velocity: 6.0
+      velocity: 5.595184500143494
+      reported_velocity: 5.581929181929183
+      torque: 0.23715839715839676
+      torque_std: 0.01773730593517928
+    - start: 4.799999999999999
+      end: 5.35
+      target_velocity: 9.0
+      velocity: 8.538223774713828
+      reported_velocity: 8.529204129204128
+      torque: 0.2697480297480302
+      torque_std: 0.022614744957997736
+    - start: 5.999999999999999
+      end: 6.55
+      target_velocity: 13.0
+      velocity: 12.481594994168212
+      reported_velocity: 12.468553668553666
+      torque: 0.29640581640581715
+      torque_std: 0.021690835446192762
+    - start: 7.199999999999999
+      end: 7.749999999999999
+      target_velocity: -1.0
+      velocity: -0.824572852937622
+      reported_velocity: -0.8368964368964339
+      torque: -0.11637251637251596
+      torque_std: 0.012913621437965005
+    - start: 8.399999999999999
+      end: 8.95
+      target_velocity: -3.0
+      velocity: -2.7212594177492564
+      reported_velocity: -2.7348657783440364
+      torque: -0.18084974606713672
+      torque_std: 0.01239187216676182
+    - start: 9.6
+      end: 10.149999999999999
+      target_velocity: -6.0
+      velocity: -5.635828242634181
+      reported_velocity: -5.6497849976110865
+      torque: -0.23326432022084145
+      torque_std: 0.015559475586747635
+    - start: 10.799999999999999
+      end: 11.349999999999998
+      target_velocity: -9.0
+      velocity: -8.600619946426425
+      reported_velocity: -8.616436280669856
+      torque: -0.2550733937595253
+      torque_std: 0.022308214052024294
+    - start: 11.999999999999998
+      end: 12.549999999999999
+      target_velocity: -13.0
+      velocity: -12.556663822820692
+      reported_velocity: -12.57227217227217
+      torque: -0.27175491175491234
+      torque_std: 0.019008230982806865
+    sha256:
+      plan.csv: bb276f0aaf5da9e550b78d321df51fe3fccd2d1b05169c09246b2ea6bf186bd8
+      feedback.jsonl: ddb03f07ea0bde1799c9be109aa1dbb78c78199f80da8d49e2c9778017b6d9aa
+      observations.jsonl: 8d91ca76ecfa179a61a71b697180850ecfba7d99a19705992c530bc41108ba94
+      result.json: 419724ba0081a49e1d02f08442532083e5e04897825e8635f9f1166901d2c9f2
+  validation:
+    name: B-speed-validation
+    platforms:
+    - start: 1.2
+      end: 1.7499999999999998
+      target_velocity: -11.0
+      velocity: -10.576436364878408
+      reported_velocity: -10.583406860779121
+      torque: -0.26296979581651153
+      torque_std: 0.020829508005513205
+    - start: 2.4
+      end: 2.95
+      target_velocity: -7.0
+      velocity: -6.637198610552971
+      reported_velocity: -6.649306249306246
+      torque: -0.23522255522255492
+      torque_std: 0.022258028779225236
+    - start: 3.6
+      end: 4.1499999999999995
+      target_velocity: -4.0
+      velocity: -3.6999436207451573
+      reported_velocity: -3.7143391887917447
+      torque: -0.19386290919137567
+      torque_std: 0.01630754235519512
+    - start: 4.799999999999999
+      end: 5.35
+      target_velocity: -1.5
+      velocity: -1.2808599534773908
+      reported_velocity: -1.293506493506496
+      torque: -0.1371872571872567
+      torque_std: 0.010514560495686612
+    - start: 5.999999999999999
+      end: 6.55
+      target_velocity: 1.5
+      velocity: 1.2443740695271566
+      reported_velocity: 1.236408036408039
+      torque: 0.13535797535797486
+      torque_std: 0.012201455341281014
+    - start: 7.199999999999999
+      end: 7.749999999999999
+      target_velocity: 4.0
+      velocity: 3.6698840921200544
+      reported_velocity: 3.657009657009658
+      torque: 0.18723498723498658
+      torque_std: 0.0145111409236562
+    - start: 8.399999999999999
+      end: 8.95
+      target_velocity: 7.0
+      velocity: 6.615032795471157
+      reported_velocity: 6.602331002331001
+      torque: 0.22568542568542516
+      torque_std: 0.023429765021170054
+    - start: 9.6
+      end: 10.149999999999999
+      target_velocity: 11.0
+      velocity: 10.540237154233017
+      reported_velocity: 10.524897324897323
+      torque: 0.25854145854145877
+      torque_std: 0.01868645906658552
+    sha256:
+      plan.csv: d370774e015a9ad54f7f9f52c729695db2cdf3197acdb991472a8bc5d0748e13
+      feedback.jsonl: 801c3de618b3a4ece9a6681d8f53bb878b74ab0216370ccad76a9e23b54abd27
+      observations.jsonl: 892898cd01245a951bf9cd5e054717d7e7ad8d427817588dd2e62543323c5701
+      result.json: fa8a13539617776892e18faa2d2f0a8f81dd77b9082f437ce8cbc259a169586c
+  parameters:
+  - 0.09361019947440641
+  - 0.031541024144438254
+  - 6.190194929358001
+  - 0.0038283192407875025
+  validation_rmse_Nm: 0.013961090358516006
+  validation_rmse_no_bias_Nm: 0.012684187647718163
+  prior_validation_rmse_Nm: 0.07093248999464255
+  train_rmse_Nm: 0.006287134188050379
+dynamics:
+  inertia: 0.0034545330159885504
+  effective_input_to_observation_delay: 0.004000000000000014
+  bias_not_applied: 0.00031480646705722676
+  friction:
+    coulomb_friction: 0.09361019947440641
+    viscous_friction: 0.031541024144438254
+    viscous_saturation_velocity: 6.190194929358001
+  train_rmse_Nm: 0.01954983236545025
+  validation:
+    B-torque-multisine:
+      momentum_rmse_Nm: 0.019552366829335706
+      position_rmse_rad: 0.23411376734468847
+      velocity_rmse_rad_s: 0.2162564228308881
+    B-torque-validation:
+      momentum_rmse_Nm: 0.020125943826597135
+      position_rmse_rad: 0.21571913664600773
+      velocity_rmse_rad_s: 0.17243833230016287
+not_applied:
+  friction_bias: 0.0038283192407875025
+  dynamic_bias: 0.00031480646705722676
+artifacts: /home/robot/.ros/dm_motor_optimization/20261109-resume
+analysis_scripts:
+  analyze_b_dynamic.py: 134272e4ed7cda45b7bcece5d9459a5f005ab71f00eb928623f7dcc1b762d3fc
+  analyze_b_friction.py: e0a6510f39f0fa0a336b8225f3342b4529bab4e10c9b328e0edde491e8aa70b6
+  fit_b_measured_model.py: 022cd7b5416c436129b7c7c7b3971765a2bcfc2f8704f94b9763c402d6b7a63c
+dynamic_sources:
+  B-torque-multisine:
+    plan.csv: f7f9c71a514f6ba7010534be6bac64bd60a7c08457bce1cf5e5027138bbf70df
+    wire.jsonl: ddb02f7de9f33d21b05ea853802d26590d693dbc93118c5e599e410aa0ac6741
+    feedback.jsonl: e34a477abb4a7580f2956a2d1165da82e9cc938495c13f9ab3ff78155c402187
+    observations.jsonl: f1201634bb4122fd96355aaeb98bd080028216fc8e96d462d6d12fc715d707e5
+    result.json: 5920a9c7f2f4e1f4e7ca3276a54a923c6a4c6c05a8833592de09c0a9eb170910
+  B-torque-validation:
+    plan.csv: e9b5e866c5271a9723a4cd665d3fc856d73f4a4784b3bc9f82aa4921a8e9a184
+    wire.jsonl: 329182002c6d49031106557f0d9b2d76bf3954060d5f70dd3baf83aba1b61e71
+    feedback.jsonl: 56376d1cc5a2f9bcd6ccc291cc550e4978d8a4e68d504e6be6c5c621cf6b2456
+    observations.jsonl: c3f16546b29f1386023d12064b9c524f35b7cc5c2a8c4cf3e8b27aa3b9281646
+    result.json: 675328b50d9057237376f7427f4e064d75b1a34d4e872b4f53c9e0def34c369f

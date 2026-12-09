@@ -1,0 +1,46 @@
+{
+  "at": 4659874.675612596,
+  "schema": 1,
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1895-work-sequence-integration001/freeze_progress.py",
+    "sha256": "b368d8e1bd1129be86fe18d7612abde059612d6f912761540da6222ba3309026"
+  },
+  "design": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1930-endpoint-priority-two-face-sequence001/WORK-SEQUENCE-DESIGN-V3.json",
+    "sha256": "f6da802b6718cd508e1b4065d6a930f2bf7acaa88be97ff008cc18b15ba0b16b"
+  },
+  "minimum_actual_driven_work_enabled_s": 300,
+  "required_cases": 12,
+  "maximum_wall_time_s": 5400,
+  "axes": [
+    1,
+    2,
+    3
+  ],
+  "status_required": 1,
+  "coverage": "Both ends of each consecutive raw feedback interval are status1; per-axis gap<=20ms; intersection acrossABC clipped to actual main source.started..ended. No boundary extrapolation or time borrowed from B positioning.",
+  "maximum_raw_covered_gap_s": 0.02,
+  "bilateral_AB_only_time_reported_separately": true,
+  "nominal_source312_used_as_credit": false,
+  "temperature_abort_at_C": {
+    "A": 50,
+    "B": 50,
+    "C": 48
+  },
+  "metric": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1930-endpoint-priority-two-face-sequence001/work_sequence_metrics.py",
+    "sha256": "f261f249ea97656e891f68cb81e3dff1be9f5eb9fd24891af54e28df4fcf665e"
+  },
+  "metric_qualification": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1895-work-sequence-integration001/WORK-SEQUENCE-METRIC-REVIEW.json",
+    "sha256": "cadcdb7cc0dff34fd6d31df3b9ba4e97051e93180575b09fa68f7b1d12f6c5bd"
+  },
+  "historical_examples_new_sequence_credit": 0,
+  "continuous_300s_claim": false,
+  "thermal_equilibrium_claim": false,
+  "hardware_admission": false,
+  "previous": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1926-native-damping-two-face-sequence001/WORK-SEQUENCE-MEASUREMENT-POLICY.json",
+    "sha256": "6e52ec2bdac11bde3bda1ff04070169fadc55004c04f1ec55d44383f0441b488"
+  }
+}

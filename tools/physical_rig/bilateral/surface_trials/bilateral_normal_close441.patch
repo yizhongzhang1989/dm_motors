@@ -1,0 +1,483 @@
+--- a/trial_contract.py
++++ b/trial_contract.py
+@@ -74,7 +74,7 @@
+     """
+     def __init__(self, identities, started):
+         self.identities, self.started = identities, started
+-        self.fence = self.tail_started = self.tail_finished = None
++        self.fence = self.tail_started = self.tail_finished = self.sealed_at = None
+         self.failure = None
+         self.tail_failure_detail = None
+         self.final_counts = {}
+@@ -133,7 +133,7 @@
+         matched = self.axes[a]['matched']
+         if matched is not None and stamp > matched['receive_time'] and status != 0:
+             self.failure = self.failure or 'Raw axis reenabled/faulted after matched disabled acquisition'
+-        if self.tail_started is not None:
++        if self.tail_started is not None and self.sealed_at is None:
+             if previous is None or not 0 < stamp-previous[0] <= .02:
+                 self.failure = self.failure or 'Raw ABC gap/regression during disabled tail'
+             if stamp >= self.tail_started and status != 0:
+@@ -220,6 +220,8 @@
+         return all(row['matched'] is not None for row in self.axes.values())
+ 
+     def tail(self, now, fresh_disabled):
++        if self.sealed_at is not None:
++            return self.tail_finished is not None and self.failure is None
+         good = fresh_disabled and self.fence is not None and self.all_matched() and self.raw_fresh_off(now) and all(
+             row['latest_matched'] is not None and row['latest_matched']['receive_time'] > self.fence and
+             row['latest_matched']['feedback_count'] > self.final_counts.get(axis, -1) and
+@@ -238,8 +240,16 @@
+             self.tail_finished = now
+         return self.tail_finished is not None
+ 
++    def seal(self, now, fresh_disabled):
++        if self.sealed_at is not None or self.tail_finished is None or now < self.tail_finished:
++            raise ValueError('One completed finite off tail required before lease retirement')
++        self.tail(now, fresh_disabled)
++        if self.failure is not None:
++            raise ValueError('Cannot seal failed/stale disabled proof')
++        self.sealed_at = now
++
+     def report(self):
+-        return dict(fence=self.fence, tail_failure_detail=self.tail_failure_detail, final_counts=dict(self.final_counts),
++        return dict(fence=self.fence, sealed_at=self.sealed_at, tail_failure_detail=self.tail_failure_detail, final_counts=dict(self.final_counts),
+             tail_started=self.tail_started, tail_finished=self.tail_finished,
+             duration=None if self.tail_started is None or self.tail_finished is None else self.tail_finished-self.tail_started,
+             failure=self.failure, raw_latest=dict(self.raw_latest),
+--- a/parent_runner.DRAFT.py
++++ b/parent_runner.DRAFT.py
+@@ -453,7 +453,8 @@
+     from dm_motor_interfaces.srv import BilateralControl
+     from dm_motor_control.topic_client import motor_topics
+     from rosidl_runtime_py.convert import message_to_ordereddict
+-    from can_bus.msg import Frame
++    from can_bus.msg import Frame, Status
++    from bilateral_lease_retirement import LeaseRetirement
+ 
+     output = Path(c['output_directory'])
+     data = output / 'data'; data.mkdir()
+@@ -485,6 +486,7 @@
+     state_quality = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+     identities = {a['identity']['motor_id']: a['identity'] for a in mc['axes']}
+     off = OffProof(identities, time.monotonic())
++    retirement = LeaseRetirement(mc['bus_identity']['epoch'], identities)
+     cproof = None
+     preparation_bound = False
+     passive_errors = []
+@@ -564,6 +566,8 @@
+                     require(result['moving_release_dispatched'] <= candidate['host_time']+.004, 'Release dispatch returned late')
+                     event('C_MOVING_RELEASE_DISPATCH',witness=candidate)
+         elif kind == 'bilateral': controllers[0] = message
++        elif kind == 'bus':
++            retirement.status({k: getattr(message, k) for k in ('epoch', 'ready', 'endpoint_ready', 'error')}, received[(kind, axis)])
+         else:
+             controllers[1] = message
+             if preparation_bound and not legacy_good(time.monotonic()):
+@@ -587,6 +591,7 @@
+                 'fd', 'error', 'extended', 'rtr', 'data')}
+             if direction == 'TX':
+                 off.wire(frame)
++                retirement.tx(frame)
+                 if cproof is not None and terminal is None:
+                     previous_fc, previous_wire = cproof.fc_wire, cproof.wire_target
+                     cproof.wire(frame, time.monotonic())
+@@ -594,7 +599,9 @@
+                         changed = 'C_fc'
+                     elif cproof.wire_target is not previous_wire:
+                         changed = 'C_wire'
+-            else: off.compact_rx(frame)
++            else:
++                off.compact_rx(frame)
++                retirement.rx(frame)
+         except Exception as error:
+             passive_errors.append('Parent raw evidence: ' + repr(error))
+         if changed is not None:
+@@ -787,7 +794,7 @@
+                     require(time.monotonic() <= process_boot+PROCESS_MAX, 'Fixed monitor process46s evidence ceiling')
+             if (result['failure'] is None and not result['cleanup_errors'] and
+                     not passive_errors and off.failure is None and
+-                    signaled[0] is None and 'FAILURE' not in mon_events):
++                    signaled[0] is None and 'FAILURE' not in mon_events and retirement.started is None):
+                 broker_heartbeat.pulse()
+             else:
+                 broker_heartbeat.close()
+@@ -875,6 +882,8 @@
+             lambda m: c_observe('reply', 3, m), reliable(4096)))
+         callbacks.append(node.create_subscription(BilateralState, CONTROLLER_FQN + '/state',
+             lambda m: receive('bilateral', 0, m), state_quality))
++        callbacks.append(node.create_subscription(Status, '/can/main/status',
++            lambda message: receive('bus', 0, message), state_quality))
+         callbacks.append(node.create_subscription(BilateralState, LEGACY_FQN + '/state',
+             lambda m: receive('legacy', 0, m), state_quality))
+         import importlib.util
+@@ -1207,6 +1216,14 @@
+             except Exception as e: result['cleanup_errors'].append('Producer ABORT: '+repr(e))
+         def watch_cleanup():
+             now = time.monotonic()
++            if retirement.started is not None:
++                retirement.tick(now)
++                if retirement.failure is not None:
++                    error = 'Lease retirement: ' + retirement.failure
++                    if error not in result['cleanup_errors']: result['cleanup_errors'].append(error)
++                if (off.failure is not None or passive_errors) and now-last_disable >= .05:
++                    disable_all(now, emergency=True)
++                return
+             good = stop_reply is not None and fresh_disabled(now, fence, counts)
+             if off.tail_started is not None:
+                 off.tail(now, good)
+@@ -1229,7 +1246,7 @@
+             deadline = min(deadline, process_boot+PROCESS_MAX)
+         while time.monotonic() < deadline:
+             now = time.monotonic()
+-            if now-last_disable >= .05 and not fresh_disabled(now, fence, counts):
++            if retirement.started is None and now-last_disable >= .05 and not fresh_disabled(now, fence, counts):
+                 disable_all(now)
+             try: pump(False)
+             except Exception as e:
+@@ -1250,14 +1267,35 @@
+             complete = off.tail(time.monotonic(), stop_reply is not None and
+                                 fresh_disabled(time.monotonic(), fence, counts))
+             confirmed_since = off.tail_started
+-            if complete and (monitor is None or monitor.process.poll() is not None):
++            if (complete and normal_end and retirement.started is None
++                    and 'NORMAL_TAIL_READY' in mon_events and 'FAILURE' not in mon_events
++                    and not result['cleanup_errors'] and not passive_errors and off.failure is None):
++                # Seal only an already complete, still-fresh finite off interval.
++                # Both loops cease renewal; the broker supplies independent raw STOP.
++                try:
++                    off.seal(time.monotonic(), fresh_disabled(time.monotonic(), fence, counts))
++                    retirement.begin(time.monotonic())
++                    monitor_send('CLOSE')
++                    broker_heartbeat.close()
++                    event('NORMAL_CLOSING', sealed_at=off.sealed_at, fence=retirement.started)
++                except Exception as error:
++                    result['cleanup_errors'].append('Normal closing: ' + repr(error))
++                    broker_heartbeat.close()
++                    disable_all(time.monotonic(), emergency=True)
++            retired = retirement.tick(time.monotonic())
++            if retirement.failure is not None:
++                break
++            if complete and (not normal_end or retired) and (monitor is None or monitor.process.poll() is not None):
+                 break
+         result['parent_stop_confirmed'] = off.tail_finished is not None and off.tail_finished <= deadline and off.failure is None and \
+-            not passive_errors and fresh_disabled(time.monotonic(), fence, counts)
++            not passive_errors and ((off.sealed_at is not None and retirement.report()['success']) or
++                (off.sealed_at is None and fresh_disabled(time.monotonic(), fence, counts)))
+         result['parent_disabled_proof'] = off.report()
+         result['parent_passive_errors'] = list(passive_errors)
+         result['parent_stop_reply_time'] = stop_reply
+-        tail_end = time.monotonic(); result['parent_cleanup_finished'] = tail_end
++        result['parent_cleanup_finished'] = time.monotonic()
++        tail_end = off.sealed_at if off.sealed_at is not None else result['parent_cleanup_finished']
++        result['disabled_observation_end'] = tail_end
+         for name, child in (('producer', producer), ('monitor', monitor), ('recorder', recorder)):
+             if child is None: continue
+             outcome = reap_child(child, name, pump, result['cleanup_errors'])
+@@ -1265,7 +1303,9 @@
+             result[name + '_returncode'] = outcome['returncode']
+         # Child cleanup cannot erase a later activity/raw/legacy failure.
+         result['parent_stop_confirmed'] = result['parent_stop_confirmed'] and off.failure is None and \
+-            not passive_errors and fresh_disabled(time.monotonic(), fence, counts)
++            not passive_errors and ((off.sealed_at is not None and retirement.report()['success']) or
++                (off.sealed_at is None and fresh_disabled(time.monotonic(), fence, counts)))
++        result['lease_retirement'] = retirement.report()
+         result['parent_disabled_proof'] = off.report()
+         result['parent_passive_errors'] = list(passive_errors)
+         audit_pending()
+--- a/monitor/stop_monitor.DRAFT.py
++++ b/monitor/stop_monitor.DRAFT.py
+@@ -32,6 +32,7 @@
+     NATIVE_FIELDS as C_NATIVE_FIELDS)
+ 
+ from broker_identity import clients_match
++from bilateral_lease_retirement import LeaseRetirement
+ 
+ AXES = (1, 2, 3)
+ ACTIVE_DURATION = ACTIVE
+@@ -982,6 +983,8 @@
+         self._fresh_all_cache = None
+         self.expected = {a['identity']['motor_id']: a for a in config['axes']}
+         self.off = OffProof({a: value['identity'] for a, value in self.expected.items()}, now)
++        self.retirement = LeaseRetirement(config['bus_identity']['epoch'], {a: v['identity'] for a, v in self.expected.items()})
++        self.normal_tail_ready = False
+         self.c26 = C26Proof(config['controller_source'], config['c_source'],
+             {a: value['identity'] for a, value in self.expected.items()},
+             config['bus_identity']['epoch'], now, config['native_entry'], release_face=config['release_face'], detect_motion=False)
+@@ -1175,8 +1178,10 @@
+         self.states[axis], self.state_rx[axis] = row, now
+         if any(row[k] != self.expected[axis]['identity'][k] for k in IDENTITY):
+             self.stop('Hardware identity changed on axis ' + str(axis), now)
+-        if row['host_fault'] or row['device_fault'] or not row['ready']:
++        if row['device_fault'] or (self.retirement.started is None and (row['host_fault'] or not row['ready'])):
+             self.stop('Hardware fault/not ready on axis ' + str(axis), now)
++        if self.retirement.started is not None and (row['status'] != 0 or row['target_active']):
++            self.stop('Activity during planned lease retirement on axis ' + str(axis), now)
+         if not all(finite(row[k]) for k in ('feedback_receive_time', 'mos_temperature', 'rotor_temperature')) or \
+                 type(row['feedback_count']) is not int or row['feedback_count'] < 0 or \
+                 max(row['mos_temperature'], row['rotor_temperature']) >= (48 if axis == 3 else 50):
+@@ -1321,6 +1326,7 @@
+     def tx(self, frame, now):
+         self.final_samples.record_tx(frame,now)
+         self.off.wire(frame)
++        self.retirement.tx(frame)
+         self.c_evidence('wire', now, frame)
+         self.maintenance_check('raw', now, frame)
+         self.emit_active_if_ready(now)
+@@ -1353,6 +1359,7 @@
+     def rx(self, frame, now):
+         self.final_samples.record_rx(frame,now)
+         self.off.compact_rx(frame)
++        self.retirement.rx(frame)
+         if self.off.failure is not None:
+             self.stop('Raw disabled evidence: ' + self.off.failure, now)
+         if self.terminal is None and self.final_samples.rows:
+@@ -1394,6 +1401,14 @@
+         self.emit_active_if_ready(now)
+ 
+     def bus_status(self, row, now):
++        if self.retirement.started is not None:
++            self.retirement.status(row, now)
++            if self.retirement.failure is not None:
++                self.stop(self.retirement.failure, now)
++            if row['observer_dropped'] != self.observer_dropped:
++                self.stop('Observer delivery changed during retirement', now)
++            self.bus, self.bus_rx = row, now
++            return
+         self._fresh_all_cache = None
+         if not row['ready'] or not row['endpoint_ready'] or \
+                 row['group_faults'] or any(row['client_faults']):
+@@ -1537,7 +1552,29 @@
+     def parent(self, message, now):
+         self.tick(now)  # A late PING/FINISH cannot erase an already-expired deadline.
+         if self.terminal is not None:
+-            return  # No restart, re-arm, FINISH or healthy PING can undo a terminal state.
++            # A terminal state can only move toward finite planned retirement.
++            # It can never rearm, restart, or resume healthy motion.
++            if self.failure is not None or not self.completed_window:
++                return
++            try:
++                if (type(message) is not dict or set(message) != {'type', 'seq', 'sent_time'}
++                        or type(message['seq']) is not int or message['seq'] <= self.sequence
++                        or not finite(message['sent_time']) or not -.02 <= now-message['sent_time'] <= HEARTBEAT):
++                    raise ValueError('Malformed/stale/nonmonotonic terminal parent message')
++                if message['type'] != 'CLOSE' or not self.normal_tail_ready or not self.stop_confirmed:
++                    raise ValueError('Normal CLOSE requires both independent completed off tails')
++                deadline = min(self.terminal+STOP_TIMEOUT, self.started+PROCESS_MAX)
++                if self.trial_boot is not None:
++                    deadline = min(deadline, self.trial_boot+self.c['max_total_duration_s'])
++                if now+self.retirement.TIMEOUT >= deadline:
++                    raise ValueError('CLOSE leaves no finite retirement reserve before original deadline')
++                self.sequence = message['seq']
++                self.off.seal(now, self.all_stopped(now))
++                self.retirement.begin(now)
++                self.event('NORMAL_CLOSING', now, sealed_at=self.off.sealed_at)
++            except Exception as error:
++                self.stop('Terminal parent protocol: ' + repr(error), now)
++            return
+         # tick() may advance the binding clock while resolving a final sample.
+         # Validate and bind this message at the current observation time.
+         now = time.monotonic()
+@@ -1727,6 +1764,13 @@
+     def confirm_stop(self, now, controller_reply_time):
+         if self.terminal is None:
+             return False
++        if self.retirement.started is not None:
++            complete = self.retirement.tick(now)
++            if self.retirement.failure is not None or self.off.failure is not None:
++                self.stop('Lease retirement: ' + str(self.retirement.failure or self.off.failure), now)
++                self.stop_timeout = True
++                return True
++            return complete
+         proof = (controller_reply_time is not None and self.all_stopped(now) and
+             self.controller_rx > controller_reply_time and all(
+                 self.state_rx[a] > self.terminal and self.feedbacks[a]['receive_time'] > self.terminal and
+@@ -1744,11 +1788,21 @@
+         if self.trial_boot is not None:
+             deadline = min(deadline, self.trial_boot+self.c['max_total_duration_s'])
+         self.stop_confirmed = complete and self.off.failure is None and self.off.tail_finished <= deadline
++        if self.stop_confirmed and self.completed_window and self.failure is None:
++            if not self.normal_tail_ready:
++                self.normal_tail_ready = True
++                self.event('NORMAL_TAIL_READY', now, tail_finished=self.off.tail_finished)
++            if now >= deadline:
++                self.stop('Parent CLOSE missing before fixed cleanup deadline', now)
++                self.stop_timeout = True
++                return True
++            return False
+         self.stop_timeout = now >= deadline and not self.stop_confirmed
+         return self.stop_confirmed or self.stop_timeout
+ 
+     def result(self, now):
+-        return dict(first_neutral_reply=self.first_neutral_reply.report(),final_sample_chronology=self.final_samples.report(),type='RESULT',success=self.completed_window and self.stop_confirmed and self.failure is None,
++        return dict(first_neutral_reply=self.first_neutral_reply.report(),final_sample_chronology=self.final_samples.report(),type='RESULT',success=self.completed_window and self.stop_confirmed and self.failure is None and self.retirement.report()['success'],
++            lease_retirement=self.retirement.report(),
+             completed_active_window=self.completed_window, active_duration_s=ACTIVE_DURATION,
+             active_started=self.active_since, begin_received=self.begin_at, stop_requested=self.terminal,
+             stop_confirmed=self.stop_confirmed, confirmed_since=self.confirmed_since,
+@@ -2098,7 +2152,7 @@
+                     monitor.interrupted(pending_signal[0], now)
+                 if not rclpy.ok():
+                     monitor.stop('ROS shutdown', now)
+-                if monitor.terminal is None:
++                if monitor.terminal is None or (monitor.completed_window and monitor.failure is None):
+                     try:
+                         while True:
+                             chunk = os.read(sys.stdin.fileno(), 65536)
+@@ -2110,7 +2164,7 @@
+                                 raise ValueError('Parent protocol overflow')
+                     except BlockingIOError:
+                         pass
+-                    while b'\n' in buffer and monitor.terminal is None:
++                    while b'\n' in buffer and (monitor.terminal is None or (monitor.completed_window and monitor.failure is None)):
+                         line, buffer = buffer.split(b'\n', 1)
+                         message = json.loads(line)
+                         monitor.parent(message, time.monotonic())
+@@ -2131,7 +2185,7 @@
+                     monitor.interrupted(pending_signal[0], now)
+                 if not rclpy.ok():
+                     monitor.stop('ROS shutdown', now)
+-                if monitor.terminal is None:
++                if monitor.terminal is None or (monitor.completed_window and monitor.failure is None):
+                     try:
+                         while True:
+                             chunk = os.read(sys.stdin.fileno(), 65536)
+@@ -2143,7 +2197,7 @@
+                                 raise ValueError('Parent protocol overflow')
+                     except BlockingIOError:
+                         pass
+-                    while b'\n' in buffer and monitor.terminal is None:
++                    while b'\n' in buffer and (monitor.terminal is None or (monitor.completed_window and monitor.failure is None)):
+                         line, buffer = buffer.split(b'\n', 1)
+                         message = json.loads(line)
+                         monitor.parent(message, time.monotonic())
+@@ -2170,7 +2224,7 @@
+                     monitor.passive_io_ready = True
+                     monitor.event('PASSIVE_IO_READY',now,rx_first=raw_rx.first,tx_first=raw_tx.first)
+                 runtime_trace.invoke(9, monitor.tick, now)
+-                if monitor.failure is None and pending_signal[0] is None:
++                if monitor.failure is None and pending_signal[0] is None and monitor.retirement.started is None:
+                     broker_heartbeat.pulse()
+                 else:
+                     broker_heartbeat.close()
+@@ -2183,7 +2237,8 @@
+                 cap_be.retire(node, time.monotonic())  # Before any READY output.
+             if monitor.terminal is not None:
+                 try:
+-                    withdraw(time.monotonic())
++                    if monitor.retirement.started is None or monitor.failure is not None:
++                        withdraw(time.monotonic())
+                 except Exception as error:
+                     stopping.errors.append(dict(withdrawal=repr(error), time=time.monotonic()))
+                     monitor.stop('Withdrawal exception', time.monotonic())
+--- /dev/null
++++ b/bilateral_lease_retirement.py
+@@ -0,0 +1,108 @@
++"""Finite raw proof after intentionally ending an already-disabled AB session.
++
++Call begin only after both independent off tails have completed. This object
++never renews a heartbeat, sends a command, rearms a broker, or treats a cached
++driver state/service reply as device disable evidence.
++"""
++import math
++
++
++class LeaseRetirement:
++    TIMEOUT = .250
++
++    def __init__(self, epoch, identities):
++        if type(epoch) is not int or not 0 < epoch < 2**64 or set(identities) != {1, 2, 3}:
++            raise ValueError('Current uint64 epoch and all three identities required')
++        self.epoch = epoch
++        self.master_ids = {a: identities[a]['master_id'] for a in identities}
++        self.started = self.finished = self.locked_at = None
++        self.failure = None
++        self.stops, self.disabled = {}, {}
++        self.locked_status = None
++
++    def begin(self, now):
++        if self.started is not None or type(now) not in (int, float) or not math.isfinite(now) or now <= 0:
++            raise ValueError('One finite retirement fence required')
++        self.started = now
++
++    def reject(self, reason):
++        self.failure = self.failure or reason
++
++    def tx(self, frame):
++        if self.started is None or frame['received_steady'] * 1e-9 < self.started:
++            return
++        axis = frame['can_id']
++        if axis not in self.master_ids:
++            return
++        if (frame['length'] != 8 or any(frame[k] for k in ('fd', 'error', 'extended', 'rtr'))
++                or list(frame['data'][:8]) != [255]*7+[253]):
++            self.reject('Non-STOP or malformed selected TX after retirement fence')
++            return
++        self.stops.setdefault(axis, frame['received_steady'])
++
++    def rx(self, frame):
++        if self.started is None or frame['received_steady'] * 1e-9 < self.started:
++            return
++        if frame['can_id'] not in self.master_ids.values():
++            return
++        if frame['length'] != 8 or any(frame[k] for k in ('fd', 'error', 'extended', 'rtr')):
++            self.reject('Malformed compact RX after retirement fence')
++            return
++        data = list(frame['data'][:8])
++        axis, status = data[0] & 15, data[0] >> 4
++        if (axis not in self.master_ids or frame['can_id'] != self.master_ids[axis]
++                or (data[1] == 0 and data[2] in (0x33, 0x55, 0xaa))):
++            return
++        if status != 0:
++            self.reject('Enabled/fault raw status after retirement fence')
++            return
++        previous = self.disabled.get(axis)
++        if previous is not None and frame['received_steady'] <= previous['received_steady']:
++            self.reject('Raw retirement RX duplicate/regression')
++            return
++        self.disabled[axis] = dict(received_steady=frame['received_steady'], data=data)
++
++    def status(self, row, now):
++        if self.started is None or now < self.started:
++            return
++        if type(row['epoch']) is not int or row['epoch'] != self.epoch:
++            self.reject('Broker epoch changed during retirement')
++            return
++        if row['ready']:
++            if self.locked_at is not None:
++                self.reject('Broker returned ready after retirement latch')
++            return
++        reason = row.get('error', '')
++        expected = ('control owner heartbeat expired', 'independent monitor heartbeat expired')
++        # endpoint_ready() includes broker ready_: it becomes false on a normal
++        # latch too. Physical transport success is proved by post-STOP raw RX.
++        if (row['endpoint_ready'] or 'Emergency STOP latched:' not in reason
++                or not any(v in reason for v in expected)
++                or 'STOP transmission failed' in reason):
++            self.reject('Unexpected broker fault instead of planned heartbeat retirement')
++            return
++        if self.locked_at is None:
++            self.locked_at, self.locked_status = now, dict(row)
++
++    def tick(self, now):
++        if self.started is None:
++            return False
++        if not math.isfinite(now) or now < self.started:
++            self.reject('Retirement clock invalid/regressed')
++        if self.finished is None and self.failure is None:
++            if now-self.started >= self.TIMEOUT:
++                self.reject('Missing broker latch/ABC raw disable within 250ms')
++            elif self.locked_at is not None and all(
++                    a in self.stops and a in self.disabled
++                    and self.disabled[a]['received_steady'] >= self.stops[a]
++                    for a in self.master_ids):
++                self.finished = now
++        return self.finished is not None and self.failure is None
++
++    def report(self):
++        return dict(epoch=self.epoch, started=self.started, finished=self.finished,
++                    timeout_s=self.TIMEOUT, locked_at=self.locked_at,
++                    locked_status=self.locked_status, stops=dict(self.stops),
++                    disabled=dict(self.disabled), failure=self.failure,
++                    success=self.finished is not None and self.failure is None,
++                    scope='Planned lease retirement after joint finite disabled proof; raw STOP/RX and broker latch only')

@@ -1,0 +1,36 @@
+{
+  "revision": "prospective-shaped-release-12s-v1",
+  "observation_s": 12.0,
+  "maximum_gap_s": 0.02,
+  "comparison_epsilon_rad": 1e-12,
+  "minimum_terminal_dwell_s": 4.5,
+  "terminal_window_s": 0.5,
+  "overshoot_fraction_of_net_recovery": 0.1,
+  "native_limits": {
+    "band_rad": 0.0007629510948348211,
+    "terminal_range_rad": 0.0007629510948348211,
+    "median_drift_rad": 0.00038147554741741054,
+    "overshoot_floor_rad": 0.0007629510948348211
+  },
+  "output_limits": {
+    "A": {
+      "band_rad": 0.0007629510948348211,
+      "terminal_range_rad": 0.0015259021896696422,
+      "median_drift_rad": 0.00038147554741741054,
+      "overshoot_floor_rad": 0.0007629510948348211
+    },
+    "B": {
+      "band_rad": 0.0032,
+      "terminal_range_rad": 0.0032,
+      "median_drift_rad": 0.0016,
+      "overshoot_floor_rad": 0.0032
+    },
+    "relative": {
+      "band_rad": 0.003962951094834822,
+      "terminal_range_rad": 0.003962951094834822,
+      "median_drift_rad": 0.001981475547417411,
+      "overshoot_floor_rad": 0.003962951094834822
+    }
+  },
+  "output_A_median_span_rad": 0.00038147554741741054
+}

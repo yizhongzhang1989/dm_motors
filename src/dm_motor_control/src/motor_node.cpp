@@ -1,5 +1,6 @@
 #include "dm_motor_control/runtime.hpp"
 #include "dm_motor_control/can_transport.hpp"
+#include "dm_motor_control/thermal_policy.hpp"
 #include "common/config.hpp"
 
 #include <algorithm>
@@ -26,6 +27,7 @@
 #include <dm_motor_interfaces/msg/motor_setpoint.hpp>
 #include <dm_motor_interfaces/msg/motor_feedback.hpp>
 #include <dm_motor_interfaces/msg/motor_position_observation.hpp>
+#include <dm_motor_interfaces/msg/motor_output_position_observation.hpp>
 #include "dm_motor_control/position_observation_schedule.hpp"
 #include <condition_variable>
 #include <deque>
@@ -83,8 +85,10 @@ using TaskPublication = std::pair<rclcpp::Publisher<api::msg::MotorTaskEvent>::S
 using ReplyPublication = std::pair<rclcpp::Publisher<Reply>::SharedPtr, Reply>;
 using ObservationPublication = std::pair<rclcpp::Publisher<api::msg::MotorPositionObservation>::SharedPtr,
   api::msg::MotorPositionObservation>;
+using OutputObservationPublication = std::pair<rclcpp::Publisher<api::msg::MotorOutputPositionObservation>::SharedPtr,
+  api::msg::MotorOutputPositionObservation>;
 using TelemetryPublication = std::variant<FeedbackPublication, TaskPublication, ReplyPublication,
-  ObservationPublication>;
+  ObservationPublication, OutputObservationPublication>;
 struct CachedControl
 {
   Request request;
@@ -188,12 +192,7 @@ struct Axis
   CanTransport * transport{nullptr};
   std::string endpoint, profile, backend, fault_group;
   double direction{1}, offset{0};
-  double lower{-12.5}, upper{12.5};
-  bool explicit_bounds{false};
-  bool host_protection{false};
-  double measured_velocity{0}, measured_torque{0}, estimated_torque{0};
-  double mos_stop{0}, rotor_stop{0};
-  int violations{0}, violation_limit{3};
+  ThermalLimits thermal;
   std::map<std::string, Keepalive> keepalives;
   std::map<std::string, SourceOrder> source_order;
   std::string active_session, active_source;
@@ -215,7 +214,6 @@ struct Axis
   std::string task_message;
   double feedback_window{0}, feedback_rate{0};
   uint64_t window_count{0};
-  uint64_t protection_count{0};
   rclcpp::Publisher<api::msg::MotorState>::SharedPtr publisher;
   rclcpp::Publisher<api::msg::MotorFeedback>::SharedPtr feedback_publisher;
   rclcpp::Subscription<api::msg::MotorSetpoint>::SharedPtr setpoint;
@@ -225,6 +223,7 @@ struct Axis
   rclcpp::Publisher<Reply>::SharedPtr reply_publisher;
   rclcpp::Publisher<api::msg::MotorTaskEvent>::SharedPtr task_publisher;
   rclcpp::Publisher<api::msg::MotorPositionObservation>::SharedPtr position_observation_publisher;
+  rclcpp::Publisher<api::msg::MotorOutputPositionObservation>::SharedPtr output_position_observation_publisher;
   PositionObservationSchedule observation_schedule;
   std::map<uint8_t, std::function<void(Request::SharedPtr, Reply::SharedPtr)>> handlers;
   std::map<std::string, CachedControl> command_history;
@@ -247,6 +246,8 @@ public:
     if (native_position_observation_rate_ != 0 && native_position_observation_rate_ != 125) {
       throw std::invalid_argument("native_position_observation_rate must be 0 (off) or 125 Hz");
     }
+    position_observation_register_ = position_observation_register(
+      declare_parameter<std::string>("position_observation_sensor", "motor", startup_only));
     rate_ = parameter<double>("", "control_rate");
     state_rate_limit_ = parameter<double>("", "state_rate");
     state_rate_ = state_rate_limit_;
@@ -282,52 +283,7 @@ public:
     joint_pub_ = create_publisher<sensor_msgs::msg::JointState>("joint_states", state_qos);
     diagnostics_pub_ = create_publisher<diagnostic_msgs::msg::DiagnosticArray>("diagnostics", 1);
     parameters_callback_ = add_on_set_parameters_callback(
-      [this](const std::vector<rclcpp::Parameter> & parameters) {
-        rcl_interfaces::msg::SetParametersResult result;
-        result.successful = false;
-        for (const auto & parameter : parameters) {
-          if (parameter.get_name() != "control_rate" ||
-            parameter.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE ||
-            !std::isfinite(parameter.as_double()) ||
-            parameter.as_double() < 20 || parameter.as_double() > 1000)
-          {
-            result.reason = "Only control_rate may change at runtime; requires a double in 20..1000 Hz.";
-            return result;
-          }
-          if (native_position_observation_rate_ > 0 && parameter.as_double() < 250) {
-            result.reason = "native position observation requires control_rate >=250 Hz";
-            return result;
-          }
-        }
-        std::lock_guard<std::mutex> guard(mutex_);
-        for (const auto & parameter : parameters) {
-          for (const auto & axis : axes_) {
-            for (const double timeout : {axis->config.command_timeout, axis->config.feedback_timeout,
-              axis->config.watchdog})
-            {
-              if (timeout < 2.0 / parameter.as_double()) {
-                result.reason = "Configured command/feedback/watchdog timeouts must allow at least two control periods.";
-                return result;
-              }
-            }
-          }
-        }
-        for (const auto & parameter : parameters) {
-          const double requested = parameter.as_double();
-          const double state_rate = state_rate_limit_ == 0 ? requested : std::min(state_rate_limit_, requested);
-          auto timer = create_wall_timer(std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::duration<double>(1.0 / state_rate)), [this] {publish_state();});
-          state_timer_->cancel();
-          state_timer_ = std::move(timer);
-          rate_ = requested; state_rate_ = state_rate;
-          last_tick_ = 0; period_ = 0; max_period_ = 0;
-          period_count_ = 0; period_index_ = 0; percentiles_.fill(0);
-          measured_rate_ = 0; rate_window_started_ = 0;
-          RCLCPP_INFO(get_logger(), "Control frequency changed to %.1f Hz", rate_);
-        }
-        result.successful = true;
-        return result;
-      });
+      [this](const std::vector<rclcpp::Parameter> & parameters) {return update_parameters(parameters);});
     state_timer_ = create_wall_timer(std::chrono::duration_cast<std::chrono::nanoseconds>(
       std::chrono::duration<double>(1.0 / state_rate_)), [this] {publish_state();});
     diagnostics_timer_ = create_wall_timer(std::chrono::seconds(1), [this] {publish_diagnostics();});
@@ -407,10 +363,66 @@ public:
 
 private:
   common::Config config_;
+  rcl_interfaces::msg::SetParametersResult update_parameters(
+    const std::vector<rclcpp::Parameter> & parameters)
+  {
+    rcl_interfaces::msg::SetParametersResult result;
+    std::lock_guard<std::mutex> guard(mutex_);
+    double requested_rate = rate_;
+    auto thermal = axes_.front()->thermal;
+    try {
+      for (const auto & parameter : parameters) {
+        if (parameter.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE) {
+          throw std::invalid_argument("Runtime rate/temperature settings require doubles");
+        }
+        const auto & name = parameter.get_name();
+        if (name == "control_rate") {requested_rate = parameter.as_double();}
+        else if (name == "mos_temperature_stop") {thermal.mos = parameter.as_double();}
+        else if (name == "rotor_temperature_stop") {thermal.rotor = parameter.as_double();}
+        else {throw std::invalid_argument("Only control_rate and thermal thresholds may change at runtime");}
+      }
+      thermal.validate();
+      if (!std::isfinite(requested_rate) || requested_rate < 20 || requested_rate > 1000 ||
+        (native_position_observation_rate_ > 0 && requested_rate < 250))
+      {
+        throw std::invalid_argument("control_rate must be 20..1000 Hz, or >=250 Hz with position observation");
+      }
+      for (const double timeout : {axes_.front()->config.command_timeout,
+        axes_.front()->config.feedback_timeout, axes_.front()->config.watchdog})
+      {
+        if (timeout < 2.0 / requested_rate) {
+          throw std::invalid_argument("Command/feedback/watchdog timeouts must cover two control periods");
+        }
+      }
+      // Validate the entire update before changing either threshold or timer.
+      if (requested_rate != rate_) {
+        const double state_rate = state_rate_limit_ == 0 ? requested_rate :
+          std::min(state_rate_limit_, requested_rate);
+        auto timer = create_wall_timer(std::chrono::duration_cast<std::chrono::nanoseconds>(
+          std::chrono::duration<double>(1.0 / state_rate)), [this] {publish_state();});
+        state_timer_->cancel(); state_timer_ = std::move(timer);
+        rate_ = requested_rate; state_rate_ = state_rate;
+        last_tick_ = 0; period_ = 0; max_period_ = 0;
+        period_count_ = 0; period_index_ = 0; percentiles_.fill(0);
+        measured_rate_ = 0; rate_window_started_ = 0;
+      }
+      axes_.front()->thermal = thermal;
+      result.successful = true;
+    } catch (const std::exception & error) {result.reason = error.what();}
+    return result;
+  }
+
   template<typename T>
   T parameter(const std::string & prefix, const std::string & name)
   {
     return declare_parameter<T>(prefix + name, config_.get<T>("packages.dm_motor_control.nodes.motor_node." + name));
+  }
+
+  template<typename T>
+  void legacy_parameter(const std::string & prefix, const std::string & name, T fallback)
+  {
+    const auto path = "packages.dm_motor_control.nodes.motor_node." + name;
+    declare_parameter<T>(prefix + name, config_.has(path) ? config_.get<T>(path) : fallback);
   }
 
   MotorConfig motor_config(const std::string & prefix, const std::string & name)
@@ -440,10 +452,12 @@ private:
         throw std::invalid_argument("timeouts must be >= two periods and <=2 seconds");
       }
     }
-    result.limits = {parameter<double>(prefix, "position_limit"),
-      parameter<double>(prefix, "velocity_limit"),
-      parameter<double>(prefix, "torque_limit"),
-      parameter<double>(prefix, "kp_limit"), parameter<double>(prefix, "kd_limit")};
+    // Old profiles may still name host command budgets. They are accepted for
+    // migration, but the live command envelope is the confirmed wire mapping.
+    for (const auto * name : {"position_limit", "velocity_limit", "torque_limit", "kp_limit", "kd_limit"}) {
+      legacy_parameter<double>(prefix, name, 0.0);
+    }
+    result.limits = {};
     return result;
   }
 
@@ -462,33 +476,20 @@ private:
       throw std::invalid_argument("Unverified profile: only j4310_v11/j4310_v12 are supported");
     }
     axis->direction = parameter<double>(prefix, "direction");
-    axis->host_protection = parameter<bool>(prefix, "host_protection_enabled");
+    legacy_parameter<bool>(prefix, "host_protection_enabled", true);
     if (axis->direction != -1 && axis->direction != 1) {
       throw std::invalid_argument("direction must be -1 or 1");
     }
     axis->offset = parameter<double>(prefix, "software_offset");
     finite(axis->offset, "software_offset");
-    const double unset = std::numeric_limits<double>::max();
-    axis->lower = parameter<double>(prefix, "position_min");
-    axis->upper = parameter<double>(prefix, "position_max");
-    finite(axis->lower, "position_min"); finite(axis->upper, "position_max");
-    axis->explicit_bounds = axis->lower != -unset || axis->upper != unset;
-    if (axis->lower >= axis->upper) {throw std::invalid_argument("position_min must be < position_max");}
-    axis->measured_velocity = parameter<double>(prefix, "measured_velocity_limit");
-    axis->measured_torque = parameter<double>(prefix, "measured_torque_limit");
-    axis->estimated_torque = parameter<double>(prefix, "estimated_torque_limit");
-    axis->mos_stop = parameter<double>(prefix, "mos_temperature_stop");
-    axis->rotor_stop = parameter<double>(prefix, "rotor_temperature_stop");
-    for (double value : {axis->measured_velocity, axis->measured_torque, axis->estimated_torque,
-        axis->mos_stop, axis->rotor_stop})
-    {
-      finite(value, "feedback protection");
-      if (value < 0) {throw std::invalid_argument("feedback protection must be >=0 (0 disables)");}
-    }
-    axis->violation_limit = parameter<int>(prefix, "protection_samples");
-    if (axis->violation_limit < 1 || axis->violation_limit > 100) {
-      throw std::invalid_argument("protection_samples must be 1..100");
-    }
+    // Position, speed, and torque observations are telemetry, not automatic
+    // disable conditions. Keep old parameter names readable during migration.
+    for (const auto * name : {"position_min", "position_max", "measured_velocity_limit",
+      "measured_torque_limit", "estimated_torque_limit"}) {legacy_parameter<double>(prefix, name, 0.0);}
+    legacy_parameter<int>(prefix, "protection_samples", 1);
+    axis->thermal = {parameter<double>(prefix, "mos_temperature_stop"),
+      parameter<double>(prefix, "rotor_temperature_stop")};
+    axis->thermal.validate();
     parameter<bool>(prefix, "legacy_control");  // Accepted for old configurations; command input is now always open.
     axis->requested.mode = axis->config.mode;
     axis->active.mode = axis->config.mode;
@@ -610,7 +611,6 @@ private:
 
   std::pair<double, double> joint_bounds(const Axis & axis, const MotorSnapshot & state) const
   {
-    if (axis.explicit_bounds) {return {axis.lower, axis.upper};}
     const double limit = position_command_limit(state.mode, state.mapping, axis.config.limits);
     return {axis.offset - limit, axis.offset + limit};
   }
@@ -618,38 +618,22 @@ private:
   void check_feedback_protection(
     Axis & axis, const MotorSnapshot & state, double time, double feedback_age)
   {
-    if (axis.host_protection && state.phase == Phase::Enabled && feedback_age >= 0 &&
-      feedback_age < axis.config.feedback_timeout &&
-      state.feedback_count != axis.protection_count)
-    {
-      axis.protection_count = state.feedback_count;
-      const double position = joint_position(axis, state);
-      const auto bounds = joint_bounds(axis, state);
-      std::string violation;
-      if (position < bounds.first || position > bounds.second) {
-        violation = "joint position " + std::to_string(position) + " rad outside [" +
-          std::to_string(bounds.first) + ", " + std::to_string(bounds.second) + "] rad";
-      } else if (axis.measured_velocity > 0 && std::abs(state.feedback.v) > axis.measured_velocity &&
-        !(axis.streamed_target && !axis.held_target && !axis.task &&
-        time <= axis.target_deadline && !axis.manual_drag_source.empty() &&
-        axis.active_source == axis.manual_drag_source)) {
-        violation = "absolute velocity " + std::to_string(std::abs(state.feedback.v)) +
-          " rad/s > " + std::to_string(axis.measured_velocity) + " rad/s";
-      } else if (axis.measured_torque > 0 && std::abs(state.feedback.t) > axis.measured_torque) {
-        violation = "absolute torque " + std::to_string(std::abs(state.feedback.t)) +
-          " Nm > " + std::to_string(axis.measured_torque) + " Nm";
-      } else if (axis.mos_stop > 0 && state.feedback.mos >= axis.mos_stop) {
-        violation = "MOS temperature " + std::to_string(state.feedback.mos) +
-          " C >= " + std::to_string(axis.mos_stop) + " C";
-      } else if (axis.rotor_stop > 0 && state.feedback.rotor >= axis.rotor_stop) {
-        violation = "rotor temperature " + std::to_string(state.feedback.rotor) +
-          " C >= " + std::to_string(axis.rotor_stop) + " C";
-      }
-      axis.violations = violation.empty() ? 0 : axis.violations + 1;
-      if (axis.violations >= axis.violation_limit) {
-        axis.bus->fail(axis.config.name, "measured feedback protection exceeded: " + violation);
-      }
-    } else if (state.phase != Phase::Enabled) {axis.violations = 0;}
+    if ((state.phase != Phase::Enabled && state.phase != Phase::Enabling) || feedback_age < 0 ||
+      feedback_age >= axis.config.feedback_timeout) {return;}
+    const auto reason = axis.thermal.violation(state.feedback.mos, state.feedback.rotor);
+    if (!reason.empty()) {
+      end_task(axis, false, reason);
+      reset_targets(axis);
+      axis.bus->disable(axis.config.name, time, DisableReason::Overtemperature, reason);
+      RCLCPP_ERROR(get_logger(), "%s: %s; thermal disable requested", axis.config.name.c_str(), reason.c_str());
+    }
+  }
+
+  void neutral_axis(Axis & axis, const std::string & reason)
+  {
+    end_task(axis, false, reason);
+    reset_targets(axis);
+    axis.bus->neutralize(axis.config.name, reason);
   }
 
   Target native_target(const Axis & axis, Target target) const
@@ -722,13 +706,6 @@ private:
     const auto state = axis.bus->snapshot(axis.config.name, time);
     check_target(axis, target, state);
     const auto native = native_target(axis, target);
-    if (axis.host_protection && native.mode == Mode::Mit && axis.estimated_torque > 0) {
-      const double estimate = native.kp * (native.position - state.absolute_position) +
-        native.kd * (native.velocity - state.feedback.v) + native.torque;
-      if (std::abs(estimate) > axis.estimated_torque) {
-        throw std::invalid_argument("estimated combined MIT torque exceeds configured limit");
-      }
-    }
     axis.bus->command(axis.config.name, native, time);
     axis.active = target;
   }
@@ -809,11 +786,20 @@ private:
         pending_feedback_.emplace_back(axis.feedback_publisher, std::move(msg));
       });
     if (native_position_observation_rate_ > 0) {
-      axis.position_observation_publisher = create_publisher<api::msg::MotorPositionObservation>(
-        // Optional telemetry must not wait for a reliable subscriber's ACK on
-        // the shared publication worker. IDs/counters expose missing samples.
-        axis.endpoint + "position_observation", rclcpp::QoS(16).best_effort().durability_volatile());
+      // Exactly one selected sensor on one cadence. Existing p_m topic/type and
+      // startup absolute-coordinate anchoring remain register80 only.
+      const auto qos = rclcpp::QoS(16).best_effort().durability_volatile();
+      if (position_observation_register_ == 80) {
+        axis.position_observation_publisher = create_publisher<api::msg::MotorPositionObservation>(
+          axis.endpoint + "position_observation", qos);
+      } else {
+        axis.output_position_observation_publisher = create_publisher<api::msg::MotorOutputPositionObservation>(
+          axis.endpoint + "output_position_observation", qos);
+      }
       axis.bus->set_position_observation_callback([this, &axis](const PositionObservation & sample) {
+          if (sample.context.register_address != position_observation_register_) {
+            throw std::logic_error("position observation sensor identity changed");
+          }
           const uint64_t completed = static_cast<uint64_t>(steady_seconds() * 1e9);
           if (sample.state == PositionObservationState::Complete && sample.point.valid) {
             axis.observation_schedule.completed();
@@ -822,21 +808,31 @@ private:
             // slots may have no ID, so missed_slots is not equal to ID gaps.
             axis.observation_schedule.missed();
           }
-          api::msg::MotorPositionObservation msg;
-          msg.header.stamp = now(); msg.state = static_cast<uint8_t>(sample.state);
-          msg.valid = sample.point.valid; msg.session_locked = sample.session_locked;
-          msg.device_sample_time_known = false; msg.message = sample.message;
-          msg.source_id = sample.context.source_id; msg.motor_id = axis.config.id;
-          msg.task_id = sample.context.task_id; msg.observation_id = sample.id;
-          msg.observation_epoch = sample.context.observation_epoch; msg.bus_epoch = sample.context.bus_epoch;
-          msg.profile = axis.profile; msg.direction = axis.direction; msg.software_offset = axis.offset;
-          msg.mapping_p = sample.mapping.p; msg.mapping_v = sample.mapping.v; msg.mapping_t = sample.mapping.t;
-          msg.raw_value = sample.point.raw; msg.native_position = sample.point.radians;
-          msg.requested_steady = sample.requested_steady; msg.tx_steady = sample.point.tx_steady;
-          msg.rx_steady = sample.point.rx_steady; msg.completed_steady = completed;
-          msg.missed_slots = axis.observation_schedule.missed_slots();
-          msg.completed_count = axis.observation_schedule.completed_count();
-          queue_publication(ObservationPublication{axis.position_observation_publisher, std::move(msg)});
+          const auto fill_common = [&](auto & msg) {
+            msg.header.stamp = now(); msg.state = static_cast<uint8_t>(sample.state);
+            msg.valid = sample.point.valid; msg.session_locked = sample.session_locked;
+            msg.device_sample_time_known = false; msg.message = sample.message;
+            msg.source_id = sample.context.source_id; msg.motor_id = axis.config.id;
+            msg.task_id = sample.context.task_id; msg.observation_id = sample.id;
+            msg.observation_epoch = sample.context.observation_epoch; msg.bus_epoch = sample.context.bus_epoch;
+            msg.profile = axis.profile; msg.direction = axis.direction; msg.software_offset = axis.offset;
+            msg.mapping_p = sample.mapping.p; msg.mapping_v = sample.mapping.v; msg.mapping_t = sample.mapping.t;
+            msg.raw_value = sample.point.raw;
+            msg.requested_steady = sample.requested_steady; msg.tx_steady = sample.point.tx_steady;
+            msg.rx_steady = sample.point.rx_steady; msg.completed_steady = completed;
+            msg.missed_slots = axis.observation_schedule.missed_slots();
+            msg.completed_count = axis.observation_schedule.completed_count();
+          };
+          if (sample.context.register_address == 80) {
+            api::msg::MotorPositionObservation msg; fill_common(msg);
+            msg.native_position = sample.point.radians;
+            queue_publication(ObservationPublication{axis.position_observation_publisher, std::move(msg)});
+          } else {
+            api::msg::MotorOutputPositionObservation msg; fill_common(msg);
+            msg.register_address = 81; msg.sensor = "output_encoder";
+            msg.output_position = sample.point.radians;
+            queue_publication(OutputObservationPublication{axis.output_position_observation_publisher, std::move(msg)});
+          }
         });
     }
     const auto receive_target = [this, &axis](api::msg::MotorSetpoint::ConstSharedPtr msg,
@@ -882,8 +878,7 @@ private:
           axis.target_deadline = time + axis.config.command_timeout - std::max(0.0, age);
         } catch (const std::exception & error) {
           ++axis.rejected;
-          axis.bus->fail(axis.config.name, error.what());
-          RCLCPP_ERROR(get_logger(), "Legacy target rejected; STOP latched: %s", error.what());
+          RCLCPP_WARN(get_logger(), "Legacy target rejected; previous target expires normally: %s", error.what());
         }
       });
     axis.handlers[Request::LEASE] =
@@ -913,13 +908,13 @@ private:
               axis.keepalives.at(req->token).deadline = time + req->duration;
               response->token = req->token;
             } else if (req->operation == Request::RELEASE) {
-              if (axis.active_session == req->token) {stop_axis(axis, "Active source keepalive released");}
+              if (axis.active_session == req->token) {neutral_axis(axis, "Active source keepalive released");}
               axis.keepalives.erase(req->token);
             } else {throw std::invalid_argument("unknown control lease operation");}
           }
           response->success = true;
           response->remaining = std::max(0.0, session_deadline(axis, response->token) - time);
-          response->message = "Non-exclusive keepalive accepted; no control ownership acquired. Release stops only this session's active output.";
+          response->message = "Non-exclusive keepalive accepted; no control ownership acquired. Release withdraws this session's active output without disabling.";
         } catch (const std::exception & error) {rejection(*response, error);}
       };
     axis.handlers[Request::OPERATION] =
@@ -928,21 +923,28 @@ private:
         const double time = steady_seconds();
         try {
           if (req->operation == Request::DISABLE) {stop_axis(axis, "STOP requested");}
-          else {
+          else if (req->operation == Request::NEUTRAL) {
+            if (req->client_id.empty() || axis.active_source.empty() || axis.active_source == req->client_id) {
+              neutral_axis(axis, "Source requested neutral output");
+            }
+          } else {
             require_ready(axis);
             if (axis.task) {throw std::runtime_error("cancel task before maintenance");}
             if (req->operation == Request::ENABLE || req->operation == Request::ENABLE_MANUAL_DRAG) {
               const bool manual_drag = req->operation == Request::ENABLE_MANUAL_DRAG;
               if (manual_drag) {
                 const auto state = axis.bus->snapshot(axis.config.name, time);
-                if (req->client_id.empty() || !axis.host_protection || state.mode != Mode::Mit ||
+                if (req->client_id.empty() || state.mode != Mode::Mit ||
                   state.phase != Phase::Disabled || state.feedback.status != 0 ||
                   state.feedback_age < 0 || state.feedback_age > axis.config.feedback_timeout ||
                   std::abs(state.feedback.v) > 0.05)
                 {
-                  throw std::runtime_error("manual drag enable requires a named source, host protection and fresh stationary disabled MIT feedback");
+                  throw std::runtime_error("manual drag enable requires a named source and fresh stationary disabled MIT feedback");
                 }
               }
+              const auto thermal_state = axis.bus->snapshot(axis.config.name, time);
+              const auto hot = axis.thermal.violation(thermal_state.feedback.mos, thermal_state.feedback.rotor);
+              if (!hot.empty()) {throw std::runtime_error("Enable rejected: " + hot);}
               reset_targets(axis); axis.bus->enable(axis.config.name, time);
               if (session_deadline(axis, req->token) > time) {axis.active_session = req->token;}
               axis.active_source = req->client_id;
@@ -969,7 +971,7 @@ private:
                 throw std::runtime_error("software zero requires fresh disabled, near-zero-speed feedback");
               }
               const double change = req->value - joint_position(axis, state);
-              axis.offset += change; axis.lower += change; axis.upper += change;
+              axis.offset += change;
               reset_targets(axis);
             } else {throw std::invalid_argument("unknown motor operation");}
           }
@@ -1054,14 +1056,15 @@ private:
         configuration.feedback_timeout = axis.config.feedback_timeout;
         configuration.watchdog_timeout = axis.config.watchdog;
         configuration.max_task_duration = max_task_duration_;
-        configuration.host_protection_enabled = axis.host_protection;
+        configuration.host_protection_enabled = true;  // Thermal protection only.
         configuration.configure_mode_on_startup = axis.config.configure_mode_on_startup;
-        configuration.position_min = axis.lower; configuration.position_max = axis.upper;
-        configuration.estimated_torque_limit = axis.estimated_torque;
-        configuration.measured_torque_limit = axis.measured_torque;
-        configuration.measured_velocity_limit = axis.measured_velocity;
-        configuration.mos_temperature_stop = axis.mos_stop; configuration.rotor_temperature_stop = axis.rotor_stop;
-        configuration.protection_samples = axis.violation_limit; configuration.fault_group = axis.fault_group;
+        const auto bounds = joint_bounds(axis, state);
+        configuration.position_min = bounds.first; configuration.position_max = bounds.second;
+        configuration.estimated_torque_limit = 0;
+        configuration.measured_torque_limit = 0;
+        configuration.measured_velocity_limit = 0;
+        configuration.mos_temperature_stop = axis.thermal.mos; configuration.rotor_temperature_stop = axis.thermal.rotor;
+        configuration.protection_samples = 1; configuration.fault_group = axis.fault_group;
         response->control_rate = rate_;
         response->profile = axis.profile; response->backend = axis.transport->backend(); response->modes = {1, 2, 3, 4};
         response->simulated = axis.transport->simulated(); response->legacy_control = true;
@@ -1088,6 +1091,9 @@ private:
             stop_axis(axis, "STOP requested");
           } else {
             require_ready(axis);
+            const auto state = axis.bus->snapshot(axis.config.name, steady_seconds());
+            const auto hot = axis.thermal.violation(state.feedback.mos, state.feedback.rotor);
+            if (!hot.empty()) {throw std::runtime_error("Enable rejected: " + hot);}
             reset_targets(axis);
             axis.bus->enable(axis.config.name, steady_seconds());
             axis.active_source = req->client_id;
@@ -1127,7 +1133,7 @@ private:
           }
           end_task(axis, false, "Superseded by a newer task");
           axis.task = goal; axis.task_start = steady_seconds();
-          axis.active_session = session_deadline(axis, request->token) > axis.task_start ? request->token : "";
+          axis.active_session.clear();  // A finite task continues independently of its browser keepalive.
           axis.active_source = request->client_id;
           axis.streamed_target = false;
           axis.held_target = false;
@@ -1164,6 +1170,16 @@ private:
         response->success = result.successful;
         response->message = result.successful ? "Control frequency updated." : result.reason;
         response->control_rate = get_parameter("control_rate").as_double();
+      };
+    axis.handlers[Request::THERMAL_LIMITS] =
+      [this](const Request::SharedPtr request, Reply::SharedPtr response) {
+        const auto result = set_parameters_atomically({
+          rclcpp::Parameter("mos_temperature_stop", request->mos_temperature_stop),
+          rclcpp::Parameter("rotor_temperature_stop", request->rotor_temperature_stop)});
+        response->success = result.successful;
+        response->message = result.successful ? "Thermal thresholds updated." : result.reason;
+        response->configuration.mos_temperature_stop = get_parameter("mos_temperature_stop").as_double();
+        response->configuration.rotor_temperature_stop = get_parameter("rotor_temperature_stop").as_double();
       };
     axis.reply_publisher = create_publisher<Reply>(
       axis.endpoint + "control_result", rclcpp::QoS(256).reliable().durability_volatile());
@@ -1454,7 +1470,8 @@ private:
     {return std::nullopt;}
     return PositionObservationIdentity{axis.active_source, axis.active_session,
       axis.task ? axis.task->task_id : 0,
-      static_cast<uint64_t>(reinterpret_cast<uintptr_t>(axis.task.get())), axis.transport->bus_epoch()};
+      static_cast<uint64_t>(reinterpret_cast<uintptr_t>(axis.task.get())), axis.transport->bus_epoch(),
+      position_observation_register_};
   }
 
   std::optional<PositionObservationIdentity> retire_changed_position_observation(Axis & axis, double time)
@@ -1505,7 +1522,8 @@ private:
     if (!schedule.take_slot(now_ns, valid_until_ns)) {return;}
     const auto expected = *identity;
     const uint64_t epoch = schedule.epoch();
-    const PositionObservationContext context{epoch, expected.bus_epoch, expected.task, expected.source};
+    const PositionObservationContext context{epoch, expected.bus_epoch, expected.task, expected.source,
+      expected.register_address};
     const auto valid_source = [this, &axis, expected, epoch] {
         const auto current = observation_identity(axis, steady_seconds());
         return current && *current == expected && axis.observation_schedule.active() &&
@@ -1513,9 +1531,10 @@ private:
       };
     // CanTransport registers this fixed motor route once and latches failures.
     // Retirement must not depend on the old control source/schedule staying live.
-    const auto valid_lineage = [&axis, expected] {
+    const auto valid_lineage = [this, &axis, expected] {
         return axis.transport->ready() && axis.transport->activity_available() &&
-          axis.transport->error().empty() && axis.transport->bus_epoch() == expected.bus_epoch;
+          axis.transport->error().empty() && axis.transport->bus_epoch() == expected.bus_epoch &&
+          position_observation_register_ == expected.register_address;
       };
     if (!axis.bus->request_position_observation(axis.config.name, schedule.next_id(), time,
       context, valid_source, valid_lineage)) {schedule.missed();}
@@ -1563,13 +1582,8 @@ private:
               (state.feedback_age < 0 || state.feedback.status != 1));
             axis->transport->set_fault(state.host_fault);
             if (axis->bus->ready()) {
-              if (!axis->explicit_bounds) {
-                const auto bounds = joint_bounds(*axis, state);
-                axis->lower = bounds.first;
-                axis->upper = bounds.second;
-              }
               if (!axis->active_session.empty() && session_deadline(*axis, axis->active_session) <= time) {
-                stop_axis(*axis, "Active source keepalive lease expired");
+                neutral_axis(*axis, "Active source keepalive lease expired");
               }
               for (auto it = axis->keepalives.begin(); it != axis->keepalives.end();) {
                 if (it->second.deadline <= time) {it = axis->keepalives.erase(it);}
@@ -1590,10 +1604,6 @@ private:
                 }
                 catch (const std::exception & error) {
                   ++axis->rejected;
-                  const auto phase = axis->bus->snapshot(axis->config.name, time).phase;
-                  if (!incoming->hold_until_lease_expiry &&
-                    (phase == Phase::Enabled || phase == Phase::Enabling))
-                  {axis->bus->fail(axis->config.name, error.what());}
                   target_reply(*axis, *incoming, false, error.what());
                   RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), 1000,
                     "Topic target rejected: %s", error.what());
@@ -1602,8 +1612,7 @@ private:
               if (axis->streamed_target && !axis->held_target && state.phase == Phase::Enabled &&
                 time > axis->target_deadline && !axis->task)
               {
-                axis->bus->fail(axis->config.name, "command publisher timeout: setpoint validity expired");
-                axis->streamed_target = false;
+                neutral_axis(*axis, "Setpoint validity expired");
               }
               check_feedback_protection(*axis, state, time, state.feedback_age);
               task_tick(*axis, axis->bus->snapshot(axis->config.name, time), time);
@@ -1629,7 +1638,8 @@ private:
             for (auto & axis : axes_) {
               if (axis->bus != bus.get()) {continue;}
               axis->applied_target_active = (axis->streamed_target || axis->task) &&
-                bus->snapshot(axis->config.name, time).phase == Phase::Enabled;
+                bus->snapshot(axis->config.name, time).phase == Phase::Enabled &&
+                !bus->snapshot(axis->config.name, time).output_inhibited;
               if (axis->applied_target_active) {
                 axis->applied = axis->active;
                 axis->applied_sequence = axis->task ? 0 : axis->sequence;
@@ -1766,7 +1776,10 @@ private:
       msg.status = state.feedback.status; msg.position = joint_position(*axis, state);
       msg.host_fault = state.host_fault; msg.device_fault = state.device_fault;
       msg.status_text = motor_status_text(state.feedback.status);
-      msg.host_protection_enabled = axis->host_protection;
+      msg.host_protection_enabled = true;  // Thermal policy is always active.
+      msg.output_inhibited = state.output_inhibited;
+      msg.mos_temperature_stop = axis->thermal.mos;
+      msg.rotor_temperature_stop = axis->thermal.rotor;
       msg.velocity = axis->direction * state.feedback.v; msg.torque = axis->direction * state.feedback.t;
       msg.native_position = state.feedback.p; msg.native_velocity = state.feedback.v; msg.native_torque = state.feedback.t;
       msg.absolute_position = state.absolute_position;
@@ -1790,7 +1803,7 @@ private:
       msg.lease_remaining = std::max(0.0, session_deadline(*axis, axis->active_session) - time);
       msg.task_active = axis->task != nullptr; msg.rejected_commands = axis->rejected;
       msg.requested_target = to_message(axis->requested); msg.active_target = to_message(axis->active);
-      msg.target_active = state.phase == Phase::Enabled && (axis->streamed_target || axis->task);
+      msg.target_active = state.phase == Phase::Enabled && !state.output_inhibited && (axis->streamed_target || axis->task);
       msg.accepted_target_sequence = axis->sequence;
       msg.applied_target_sequence = axis->applied_sequence;
       msg.target_accept_latency_ms = axis->applied_target_age_ms;
@@ -1872,6 +1885,7 @@ private:
   std::atomic<bool> running_{false};
   bool event_driven_feedback_{false};
   double native_position_observation_rate_{0};
+  uint8_t position_observation_register_{80};
   std::shared_ptr<FeedbackWake> feedback_wake_{std::make_shared<FeedbackWake>()};
   std::thread control_thread_;
   double rate_{200}, state_rate_{200}, max_task_duration_{60};

@@ -1,0 +1,26 @@
+--- a/src/dm_motor_control/src/motor_node.cpp
++++ b/src/dm_motor_control/src/motor_node.cpp
+@@ -17,6 +17,7 @@
+ #include <sstream>
+ #include <stdexcept>
+ #include <thread>
++#include <pthread.h>
+ 
+ #include <diagnostic_msgs/msg/diagnostic_array.hpp>
+ #include <sensor_msgs/msg/joint_state.hpp>
+@@ -308,6 +309,7 @@
+     try {
+       feedback_thread_ = std::thread([this] {feedback_loop();});
+       target_thread_ = std::thread([this] {
++        pthread_setname_np(pthread_self(), "onset-target");
+         try {target_executor_->spin();}
+         catch (const std::exception & error) {
+           if (running_ && rclcpp::ok(get_node_base_interface()->get_context())) {
+@@ -1655,6 +1657,7 @@
+ 
+   void control_loop()
+   {
++    pthread_setname_np(pthread_self(), "onset-control");
+     auto next = std::chrono::steady_clock::now();
+     while (running_) {
+       std::chrono::steady_clock::duration period;

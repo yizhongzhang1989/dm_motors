@@ -80,7 +80,7 @@ def collector(tmp_path, monkeypatch):
         quick_requested_configuration=asdict(REQUESTED), quick_selection_time=None,
         quick_role_exclusions=0, quick_observation_time=None,
         quick_return_stable_since=None, quick_return_latest=None,
-        quick_review_future=None, observation_executor=ControlledExecutor(),
+        quick_review_future=None, fourier_static_future=None, observation_executor=ControlledExecutor(),
         settings=candidate.probe_settings, options=MechanicalOptions(), output=tmp_path,
         run_configuration=asdict(REQUESTED), rows=[], commands=OrderedDict(),
         started=100., leg_started=100., last_tick=100.005, return_since=100.,
@@ -95,18 +95,20 @@ def collector(tmp_path, monkeypatch):
         result=None, compensator=None, drag_settings=None, drag_recorder=None, drag_samples=0,
         generation=0, settled_since=0., sequence=0, validity=.04,
         display_rows=[], display_epoch=0, stage_events=[],
-        targets=SimpleNamespace(publish=messages.append), topics=SimpleNamespace(client_id="fake"),
+        targets=SimpleNamespace(publish=messages.append),
+        neutral_requests=[], topics=SimpleNamespace(client_id="fake"),
         get_logger=lambda: log, record_message=lambda *a, **k: None,
         record_event=lambda event: None, append_display=lambda row: None, publish_status=lambda: None,
         get_clock=lambda: SimpleNamespace(now=lambda: SimpleNamespace(to_msg=lambda: Time())),
         status_message=lambda: dict.fromkeys(("elapsed", "progress", "stage", "precision",
                                              "precision_settings", "fourier_settings")),
     )
+    node.topics.endpoint = lambda _name: SimpleNamespace(call_async=node.neutral_requests.append)
     node.fresh_state = lambda: node.state
     node.motion_limits = lambda: node.settings
     for name in ("quick_snapshot", "quick_observe", "quick_append", "quick_score_trace", "quick_advance",
                  "on_feedback", "control_tick", "support_torque", "return_torque", "settle",
-                 "fail", "begin_stop", "on_stop", "finish", "tick"):
+                 "fail", "neutralize_output", "begin_stop", "on_stop", "finish", "tick"):
         setattr(node, name, MethodType(getattr(CalibrationNode, name), node))
     return node, clock, messages
 
@@ -160,32 +162,33 @@ def finish_review(node, clock):
     assert node.quick_advance(clock.now, node.state)
 
 
-def test_coalesced_observation_keeps_margin_guard_without_fake_clock_progress(collector):
+def test_coalesced_observation_records_planned_range_issue_without_aborting(collector):
     node, clock, _ = collector
     sample = feedback(node, clock)
     node.quick_observe(sample)
     node.quick_observe(sample)
     assert node.quick_adaptation.snapshot()["live_pilot_observations"]["C1"]["samples"] == 1
+    sample = feedback(node, clock, received=100.005)
     sample.velocity = .85
-    with pytest.raises(CalibrationError, match="85 percent"):
-        node.quick_observe(sample)
-    assert node.quick_adaptation.snapshot()["status"] == "aborted"
+    node.quick_observe(sample)
+    entry = node.quick_adaptation.snapshot()["live_pilot_observations"]["C1"]
+    assert entry["samples"] == 2 and "speed_85_percent_margin" in entry["planned_range_issues"]
+    assert node.quick_adaptation.snapshot()["status"] == "probe_ready"
 
 
 @pytest.mark.parametrize("active", [True, False])
-def test_raw_margin_fault_stops_before_target_attribution(collector, active):
+def test_raw_range_issue_is_observed_even_when_target_cannot_be_attributed(collector, active):
     node, clock, messages = collector
     sample = feedback(node, clock, sequence=999)
     sample.target_active, sample.velocity = active, .85
     node.on_feedback(sample)
-    assert node.stopping and node.phase == "stopping"
-    assert "85 percent" in node.error
-    assert node.quick_adaptation.next_candidate is None
-    assert not node.rows and not messages
+    assert not node.stopping and not node.error and not node.rows and not messages
+    entry = node.quick_adaptation.snapshot()["live_pilot_observations"]["C1"]
+    assert "speed_85_percent_margin" in entry["planned_range_issues"]
 
 
 @pytest.mark.parametrize("return_seen", [False, True])
-def test_late_pilot_margin_fault_stops_after_entering_return(collector, return_seen):
+def test_late_pilot_range_issue_preserves_samples_during_return(collector, return_seen):
     node, clock, messages = collector
     node.quick_stage, node.phase = "pilot_return", "returning"
     node.quick_return_latest = .005 if return_seen else None
@@ -193,32 +196,26 @@ def test_late_pilot_margin_fault_stops_after_entering_return(collector, return_s
     sample = feedback(node, clock, received=100.01)
     sample.velocity = .85
     node.on_feedback(sample)
-    assert node.stopping and "85 percent" in node.error
-    assert node.quick_adaptation.snapshot()["status"] == "aborted"
-    assert not node.rows and not messages
+    assert not node.stopping and not node.error and len(node.rows) == 1 and not messages
+    assert node.rows[0]["velocity"] == .85
 
 
-@pytest.mark.parametrize("unsafe", [False, True])
-def test_state_baseline_may_precede_older_ordered_raw_without_hiding_margin(collector, unsafe):
+@pytest.mark.parametrize("outside_plan", [False, True])
+def test_state_baseline_may_precede_older_ordered_raw_without_losing_samples(collector, outside_plan):
     node, clock, _ = collector
     clock.now = 100.021
     node.state.feedback_receive_time = 100.02
     node.quick_observe(node.state, receive_time=node.state.feedback_receive_time)
     node.commands[1] = command(issued=.01)
     sample = feedback(node, clock, received=100.015)
-    sample.velocity = .85 if unsafe else .1
+    sample.velocity = .85 if outside_plan else .1
     node.on_feedback(sample)
-    if unsafe:
-        assert node.stopping and "85 percent" in node.error
-        assert node.quick_adaptation.snapshot()["status"] == "aborted"
-        assert not node.rows
-    else:
-        assert not node.stopping and not node.error and len(node.rows) == 1
-        entry = node.quick_adaptation.snapshot()["live_pilot_observations"]["C1"]
-        assert entry["samples"] == 1 and entry["last_time"] == 100.02
-        assert node.last_feedback_time == 100.015
-        node.on_feedback(feedback(node, clock, received=100.025))
-        assert node.quick_adaptation.snapshot()["live_pilot_observations"]["C1"]["samples"] == 2
+    assert not node.stopping and not node.error and len(node.rows) == 1
+    entry = node.quick_adaptation.snapshot()["live_pilot_observations"]["C1"]
+    assert entry["samples"] == 1 and entry["last_time"] == 100.02
+    assert node.last_feedback_time == 100.015
+    node.on_feedback(feedback(node, clock, received=100.025))
+    assert node.quick_adaptation.snapshot()["live_pilot_observations"]["C1"]["samples"] == 2
 
 
 def test_late_pilot_and_return_keep_command_roles_and_max_temperature(collector):
@@ -438,7 +435,7 @@ def test_stop_ignores_running_worker_late_result_and_routes_ticks_only_to_stop(c
 
 @pytest.mark.parametrize("error", [OSError("review fsync failed"), RuntimeError("review worker failed"),
                                    CalibrationError("review trace invalid")])
-def test_worker_failure_uses_production_tick_stop_path(collector, error):
+def test_worker_failure_withdraws_output_and_preserves_partial_report(collector, error):
     node, clock, messages = collector
     enter_return(node, clock)
     assert not node.quick_advance(clock.now, node.state)
@@ -446,7 +443,10 @@ def test_worker_failure_uses_production_tick_stop_path(collector, error):
     clock.now += .005
     node.last_tick = clock.now - .005
     node.tick()
-    assert node.stopping and node.phase == "stopping" and node.finish_pending
+    assert not node.stopping and node.phase == "failed" and not node.motion_requested
+    assert not node.stop_confirmed and node.state.status == 1
+    assert len(node.neutral_requests) == 1
+    assert node.neutral_requests[0].operation == node.neutral_requests[0].NEUTRAL
     assert str(error) in node.error and not messages
     assert node.quick_adaptation.snapshot()["status"] == "aborted"
     assert future.result_calls == 1

@@ -1,0 +1,45 @@
+{
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/high-frequency75-model-preparation/render_failure_once.py",
+    "sha256": "b412abf23a74167b032ec55abe036736ebfba6bb1213f4e84b1316c5cf43be92"
+  },
+  "result": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/high-frequency75-model-preparation/run001/RESULTS.json",
+    "sha256": "6f78c30a8d4d509fb01aeb115efc51236516a1cfdf3b27f42799b55ada0299d0"
+  },
+  "raw_inputs": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/high-frequency75-model-preparation/run001/HF75-chip4-current-plus030-old/trace.csv",
+      "sha256": "bf21b452c26b1be80edbd72026eb647bed2f4099f20ce41394b623a526831234",
+      "size": 679619
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/high-frequency75-model-preparation/run001/HF75-chip4-current-plus030-old/trace.csv.inner.json",
+      "sha256": "bdd52c6190a832d86db222857d81f62483c6d212d3914b78d6b6ce33cb8948dc",
+      "size": 2478
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/high-frequency75-model-preparation/run001/HF75-chip4-current-plus030-AF/trace.csv",
+      "sha256": "adacff4c103acff8ec6de0abafe3a53b40206d0c2fefe994c21eb5e2ead40f67",
+      "size": 676703
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/high-frequency75-model-preparation/run001/HF75-chip4-current-plus030-AF/trace.csv.inner.json",
+      "sha256": "a64bcfdb51293aee9a4c86dac2d3c59dd451e5abd65e1fd78e90c2a4b340b5c7",
+      "size": 2477
+    }
+  ],
+  "figures": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/chip4-hf75-failure.png",
+      "sha256": "0fd410e26c806c6617bb27cbae7b04451039fdda76bbc5ad41229fef7d3cb391"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/chip4-hf75-failure.svg",
+      "sha256": "74dab16263cf69bf4e9275bdf788df27c4750be07df2ffea5e2c4bdd39359e97"
+    }
+  ],
+  "presentation_only": true,
+  "new_statistics": false,
+  "qualification_granted": false
+}

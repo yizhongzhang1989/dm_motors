@@ -665,7 +665,7 @@ USB-T 另给出：
 
 | 场景 | 推荐入口 | 注意 |
 |---|---|---|
-| 当前旧式 COM 串口 USB2CAN | SDK-U2 或本仓库的 `SerialTransport` | `pyserial`；官方例程另用 NumPy |
+| 当前旧式 COM 串口 USB2CAN | SDK-U2 或本仓库 CAN 总线层的串口后端 | `pyserial`；官方例程另用 NumPy |
 | USB2CANFD、USB2CANFD_DUAL、LinkX4C | SDK-D / SDK-H；需要电机封装时再用 SDK-FD | SDK 的设备枚举、通道、动态库 ABI |
 | MCU 原生 CAN | 第 4–9 节的电机帧协议 | MCU 驱动直接收发，不加 USB 包头 |
 | 其他厂家 USB-CAN / SocketCAN | 对应厂家驱动 / 适当 CAN 后端 | CAN 帧协议可复用，USB 封包不一定可复用 |
@@ -986,7 +986,7 @@ position_current_limit = struct.pack("<fHH", 1.0, 50, 1000)
   FD 电机命令/STOP 与注册帧格式一致；不包含厂商 USB2CANFD 私有 SDK 后端，
   不自动改变接口位时序，具体 FD 硬件组合仍需认证。
 - 当前状态名称已覆盖中文手册的 3/4/5 等故障码；模式 4 使用最大相电流比例。
-  主机 Kd 上限为现场策略 1.0，线缆编码尺度仍是手册的 0–5。
+  当前协议层使用手册的 Kd 0–5 范围；具体控制器工作增益由稳定性验证确定。
 - 先前 COM3、ID1/2、Master=0、PMAX=12.5、VMAX=50、TMAX=10 等记录只描述当时设备；
   不能当成当前状态或全部同型号的默认值。2026-10-19 后续真机验收见
   [README 第 12 节](README.md#12-2026-10-19-真机验收记录)，与前述历史测试区分。

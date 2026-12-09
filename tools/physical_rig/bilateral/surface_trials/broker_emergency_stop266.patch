@@ -1,0 +1,91 @@
+--- a/can_bus/src/bus_node.cpp
++++ b/can_bus/src/bus_node.cpp
+@@ -12,6 +12,7 @@
+ #include "can_bus/srv/register_client.hpp"
+ #include "can_bus/srv/maintenance.hpp"
+ #include <rclcpp/rclcpp.hpp>
++#include <std_srvs/srv/trigger.hpp>
+ #include <chrono>
+ #include <cmath>
+ #include <cstdlib>
+@@ -87,6 +88,7 @@
+   rclcpp::Subscription<can_bus::msg::Heartbeat>::SharedPtr heartbeat_;
+   rclcpp::Service<can_bus::srv::RegisterClient>::SharedPtr registration_;
+   rclcpp::Service<can_bus::srv::Maintenance>::SharedPtr maintenance_;
++  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr emergency_stop_;
+   rclcpp::TimerBase::SharedPtr io_timer_, status_timer_;
+   std::mutex observer_mutex_;
+   std::condition_variable observer_condition_;
+@@ -271,6 +273,29 @@
+     // Failed/revoked driver sessions remain invalid and require fresh startup.
+     publish_status();
+   }
++  bool emergency_stop(std::string & message)
++  {
++    // This callback runs in the same mutually exclusive group as TX ingress.
++    // Revoke before draining, so queued targets and restarted clients cannot rearm.
++    ready_ = false; ff_fault_receive_ = true;
++    error_ = "Emergency STOP latched; broker restart required";
++    router_.shutdown();
++    bool sent = true;
++    size_t count = 0;
++    for (const auto & frame : router_.drain_dispatch(can_bus::steady_seconds())) {
++      try {transmit(frame); ++count;}
++      catch (const std::exception & error) {
++        sent = false;
++        error_ += std::string("; STOP transmission failed: ") + error.what();
++      }
++    }
++    // Repeated requests resend registered STOPs even for already revoked clients.
++    // A service reply only confirms transport submission, never device disable.
++    message = error_ + "; submitted " + std::to_string(count) +
++      " registered STOP frames; verify disabled status on raw RX";
++    publish_status();
++    return sent && count > 0;
++  }
+   void fail_bus(const std::exception & error)
+   {
+     error_ = error.what(); ready_ = false; router_.withdraw();
+@@ -409,6 +434,11 @@
+           flush_transmit();
+         }
+         catch (...) {++router_.rejected;}
++      });
++    emergency_stop_ = create_service<std_srvs::srv::Trigger>("emergency_stop",
++      [this](const std::shared_ptr<std_srvs::srv::Trigger::Request>,
++      std::shared_ptr<std_srvs::srv::Trigger::Response> response) {
++        response->success = emergency_stop(response->message);
+       });
+     registration_ = create_service<can_bus::srv::RegisterClient>("register_client",
+       [this](const std::shared_ptr<can_bus::srv::RegisterClient::Request> req,
+--- a/can_bus/CMakeLists.txt
++++ b/can_bus/CMakeLists.txt
+@@ -8,6 +8,7 @@
+ find_package(rclcpp REQUIRED)
+ find_package(rcl_interfaces REQUIRED)
+ find_package(std_msgs REQUIRED)
++find_package(std_srvs REQUIRED)
+ find_package(builtin_interfaces REQUIRED)
+ find_package(rosidl_default_generators REQUIRED)
+ rosidl_generate_interfaces(${PROJECT_NAME}
+@@ -20,7 +21,7 @@
+   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
+ add_executable(can_bus_node src/bus_node.cpp)
+ target_link_libraries(can_bus_node can_bus_transport)
+-ament_target_dependencies(can_bus_node rclcpp rcl_interfaces common)
++ament_target_dependencies(can_bus_node rclcpp rcl_interfaces common std_srvs)
+ rosidl_get_typesupport_target(typesupport ${PROJECT_NAME} "rosidl_typesupport_cpp")
+ target_link_libraries(can_bus_node "${typesupport}")
+ install(TARGETS can_bus_transport EXPORT can_bus_targets
+--- a/can_bus/package.xml
++++ b/can_bus/package.xml
+@@ -6,7 +6,8 @@
+   <buildtool_depend>ament_cmake</buildtool_depend>
+   <depend>common</depend>
+   <build_depend>rosidl_default_generators</build_depend>
+-  <depend>rclcpp</depend><depend>std_msgs</depend><depend>builtin_interfaces</depend>
++  <depend>rclcpp</depend><depend>std_msgs</depend>
++  <depend>std_srvs</depend><depend>builtin_interfaces</depend>
+   <depend>rcl_interfaces</depend>
+   <exec_depend>rosidl_default_runtime</exec_depend>
+   <exec_depend>launch</exec_depend>

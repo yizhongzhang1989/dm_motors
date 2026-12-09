@@ -1,0 +1,51 @@
+{
+  "version": "moving_release_functional_and_fine_precision_v1",
+  "at": 4670597.101514536,
+  "basis": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1915-release-metric-consistency-audit001/METRIC-CONSISTENCY-AUDIT.json",
+    "sha256": "708f12a8ffb94d2668546d27f45c4c06d3f23425fe14d72b3c0ca0510e2a2fce"
+  },
+  "decision": "Separate functional moving-release stability from the additional uncalibrated A-output fixed-halfsecond one-native-bin precision target. Preserve all original numeric scores and thresholds; correct reported median threshold to actual1bin. Do not retry hardware merely to obtain a pass on the additional fine precision target.",
+  "reason": [
+    "User requires stable usable release, not sub-milliradian precision. The1bin fixed-halfsecond range was borrowed from a2second stationary observation classification and is explicitly not calibrated physical precision.",
+    "The same moving-release data already undergo two realCzero/Cdisabled origins, all A/B/relative native and output channels, full5s eligible coverage, original pointwise settling/dwell/terminal range/late median drift/recovery excursion, plus fixed absolute native caps. Those remain functional gates.",
+    "A0.3967mrad block range alone cannot establish loss of functional stability when those independent bounds pass; it remains a failed precision target. No claim that observed motion is only sensor noise.",
+    "This is a prospective acceptance-scope change, not a2bin threshold substitution. Existing1bin precision criterion and old failed trials remain failed in their original protocol."
+  ],
+  "scope": "Ordinary full moving-release cycles only. No held-contact12s transfer, no controller/command/source/live-guard change, no universal stiffness/material stability claim.",
+  "functional_mandatory": [
+    "Both original full5s release origins, native and output81, all A/B/relative recovery rows",
+    "All original numeric checks except output81/A/settled_median_range remain mandatory, including median_drift, settling, dwell, terminal_range and recovery_interval_excursion",
+    "Exact original absolute following/release numeric caps and actual moving input eligibility",
+    "All original source/protocol/approach/held-load/free-geometry/following/timing/temperature/STOP/restoration gates remain mandatory"
+  ],
+  "fine_precision": {
+    "check": "output81/A/settled_median_range",
+    "threshold_rad": 0.00038147554741741054,
+    "origins": [
+      "first_raw_zero",
+      "first_raw_disabled_RX"
+    ],
+    "requirement_for_submilliradian_precision": true,
+    "mandatory_for_general_functional_usability": false,
+    "always_report": true,
+    "never_relabel_original_failures": true
+  },
+  "metadata_correction": {
+    "reported_rad": 0.0007629510948348211,
+    "actual_rad": 0.00038147554741741054,
+    "change_report_only": true
+  },
+  "numeric_threshold_changes": false,
+  "acceptance_aggregation_changed": true,
+  "original_AB918_full_pass": false,
+  "AB918_retrospective_functional_observation_is_new_physical_credit": false,
+  "requires_new_prospective_critical_K1000_validation": true,
+  "requires_remaining_opposite_face_coverage": true,
+  "unchanged_stricter_passing_AB913_to_AB917_evidence_reusable": true,
+  "original_failed_sequence_still_failed": true,
+  "finite_followup": "Prefer one fresh positiveK1000 case plus six previously declared negative cases, reusing five unchanged stricter successful positive cases as evidence. Declare new bounded composite qualification and all original failures explicitly; do not silently resume failed sequence or invent continuous300s.",
+  "new_projection_branch_physical_exposure_still_pending": true,
+  "hardware_admission": false,
+  "goal_complete": false
+}

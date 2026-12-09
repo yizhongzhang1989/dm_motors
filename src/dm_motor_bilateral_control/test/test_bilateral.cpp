@@ -740,9 +740,11 @@ TEST(Bilateral, FrictionSettingsValidateWithoutRequiringTheCapBelowThePdBudget)
     EXPECT_THROW(settings.validate(), std::invalid_argument);
   }
   settings.friction_compensation_fraction = 0.8;
-  settings.friction_torque_limit = 0.5;
-  EXPECT_NO_THROW(settings.validate());
-  for (const double cap : {0.0, -0.1, 0.50001, std::numeric_limits<double>::quiet_NaN(),
+  for (const double cap : {0.5, 0.50001, 10.}) {
+    settings.friction_torque_limit = cap;
+    EXPECT_NO_THROW(settings.validate());
+  }
+  for (const double cap : {0.0, -0.1, std::numeric_limits<double>::quiet_NaN(),
       std::numeric_limits<double>::infinity()})
   {
     settings.friction_torque_limit = cap;
@@ -772,7 +774,7 @@ TEST(BilateralPairs, EightMsBracketPolicyCoversObservedBatchingButStillRejectsWi
   }
 }
 
-TEST(Bilateral, ExplicitViscousAssistanceRequiresFiniteCoefficientsAndSpeedCeiling)
+TEST(Bilateral, ExplicitViscousAssistanceRequiresFiniteNonnegativeCoefficientsAndModelDomain)
 {
   Settings settings;
   EXPECT_EQ(settings.extra_viscous, (std::array<double, 2>{0, 0}));
@@ -781,11 +783,14 @@ TEST(Bilateral, ExplicitViscousAssistanceRequiresFiniteCoefficientsAndSpeedCeili
   EXPECT_THROW(settings.validate(), std::invalid_argument);
   settings.extra_viscous_velocity_limit = 13.2;
   EXPECT_NO_THROW(settings.validate());
-  for (const double value : {-0.001, 0.050001, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+  settings.extra_viscous[0] = .050001;
+  settings.extra_viscous_velocity_limit = 50.0001;
+  EXPECT_NO_THROW(settings.validate());  // Old empirical caps are not native protocol limits.
+  for (const double value : {-0.001, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
     auto invalid = settings; invalid.extra_viscous[0] = value;
     EXPECT_THROW(invalid.validate(), std::invalid_argument);
   }
-  for (const double value : {-0.001, 50.0001, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+  for (const double value : {-0.001, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
     auto invalid = settings; invalid.extra_viscous_velocity_limit = value;
     EXPECT_THROW(invalid.validate(), std::invalid_argument);
   }
@@ -802,6 +807,10 @@ TEST(Bilateral, InvalidInputsAndUnencodableTargetsAreNotSilentlyClamped)
   desired[0].p = 100;
   EXPECT_THROW(symmetric_targets(desired, samples, {}, s, 1), std::invalid_argument);
   s.local_damping = 1;
+  EXPECT_NO_THROW(s.validate());
+  s.local_damping = dm_motor::max_kd - s.coupling_damping;
+  EXPECT_NO_THROW(s.validate());
+  s.local_damping += .001;
   EXPECT_THROW(s.validate(), std::invalid_argument);
   s.local_damping = 0;
   s.feedback_stop = s.feedback_age;
@@ -811,17 +820,22 @@ TEST(Bilateral, InvalidInputsAndUnencodableTargetsAreNotSilentlyClamped)
   EXPECT_THROW(relative_targets(samples, {0, 0}, s), std::invalid_argument);
 }
 
-TEST(Bilateral, OptionalMotionLimitsDoNotCreateAnAngleDifferenceTrip)
+TEST(Bilateral, FeedbackValidationDoesNotInventMotionOrThermalStops)
 {
   Settings s;
   EXPECT_FALSE(s.motion_limits_enabled);
   EXPECT_NO_THROW(check_motion({1, 10, 50, 10, 1}, 0, 90, s));
   EXPECT_THROW(check_motion({1, NAN, 0, 0, 1}, 0, 25, s), std::invalid_argument);
   s.motion_limits_enabled = true;
-  EXPECT_THROW(check_motion({1, 1, 0, 0, 1}, 0, 25, s), std::runtime_error);
-  EXPECT_THROW(check_motion({1, 0, 0, 2, 1}, 0, 25, s), std::runtime_error);
-  EXPECT_THROW(check_motion({1, 0, 0, 0, 1}, 0, 60, s), std::runtime_error);
+  // Legacy flags do not grant an application permission to disable a drive.
+  // Native encoding still limits commands; temperature policy belongs to the driver.
+  EXPECT_NO_THROW(check_motion({1, 1e6, 100, 1000, 1}, 0, 60, s));
   EXPECT_NO_THROW(check_motion({1, 0, 100, 0, 1}, 0, 25, s));
+  EXPECT_THROW(check_motion({NAN, 0, 0, 0, 1}, 0, 25, s), std::invalid_argument);
+  EXPECT_THROW(check_motion({1, 0, NAN, 0, 1}, 0, 25, s), std::invalid_argument);
+  EXPECT_THROW(check_motion({1, 0, 0, NAN, 1}, 0, 25, s), std::invalid_argument);
+  EXPECT_THROW(check_motion({1, 0, 0, 0, 1}, NAN, 25, s), std::runtime_error);
+  EXPECT_THROW(check_motion({1, 0, 0, 0, 1}, 0, NAN, s), std::runtime_error);
 }
 
 TEST(BilateralPairs, UsesNewestEligibleHistoricalPairWithoutReuseOrInterpolation)
@@ -1372,10 +1386,17 @@ TEST(BilateralSharedReference, NativeDefaultAndModeSpecificGainBoundariesAreExpl
   EXPECT_DOUBLE_EQ(native_gains(shared).kp, 500);
   shared.stiffness = 250.001;
   EXPECT_THROW(native_gains(shared), std::invalid_argument);
-  shared = shared_settings(); shared.coupling_damping = 0.497501;
+  shared = shared_settings(); shared.coupling_damping = (5 - shared.local_damping) / 2;
+  EXPECT_DOUBLE_EQ(native_gains(shared).kd, 5);
+  shared.coupling_damping += .000001;
   EXPECT_THROW(native_gains(shared), std::invalid_argument);
   shared = native; shared.control_mode = ControlMode::SharedReference;
-  EXPECT_THROW(shared.validate(), std::invalid_argument);  // No silent halving of old Dc0.995.
+  EXPECT_NO_THROW(shared.validate());
+  EXPECT_DOUBLE_EQ(native_gains(shared).kd, 1.995);  // Do not silently halve the requested damping.
+  native.local_damping = 0; native.coupling_damping = 5;
+  EXPECT_DOUBLE_EQ(native_gains(native).kd, 5);
+  native.coupling_damping += .000001;
+  EXPECT_THROW(native_gains(native), std::invalid_argument);
   shared = shared_settings(); shared.control_mode = static_cast<ControlMode>(99);
   EXPECT_THROW(shared.validate(), std::invalid_argument);
   EXPECT_THROW(native_gains(shared), std::invalid_argument);

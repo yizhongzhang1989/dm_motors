@@ -14,13 +14,13 @@ def payload(q,v,kp,kd):
  p=int((q+12.5)/25*65535);v=int((v+50)/100*4095);kp=int(kp/500*4095);kd=int(kd/5*4095);t=2047
  return bytes([p>>8,p&255,v>>4,((v&15)<<4)|(kp>>8),kp&255,kd>>4,((kd&15)<<4)|(t>>8),t&255]).hex()
 
-def make_trial(path,speed=13.2,actual_speed=None,growing=False):
- path.mkdir();start=100.;g=trial.geometry(speed,'release');release=start+g['release_time']+.001;stop=start+g['duration']+.005
+def make_trial(path,speed=13.2,actual_speed=None,growing=False,plateau=.6):
+ path.mkdir();start=100.;g=trial.geometry(speed,'release',plateau);release=start+g['release_time']+.001;stop=start+g['duration']+.005
  actual=speed if actual_speed is None else actual_speed;origin={1:20.,2:-40.,3:-10.5};commands=[];targets=[];wire=[];feedback=[];states=[];bilateral=[]
  drive_source='rig_release_synthetic';source='bilateral_synthetic';last_target=None
  count=int(g['duration']/.002-1e-8)
  for i in range(1,count+1):
-  elapsed=i*.002;t=start+elapsed;q,v,phase=trial.reference(elapsed,origin[3],speed,'release');neutral=phase=='release_neutral';kp,kd=(0.,0.) if neutral else (10.,.6)
+  elapsed=i*.002;t=start+elapsed;q,v,phase=trial.reference(elapsed,origin[3],speed,'release',plateau);neutral=phase=='release_neutral';kp,kd=(0.,0.) if neutral else (10.,.6)
   command=dict(time=t,elapsed=elapsed,axis=3,sequence=i,q=q,v=v,kp=kp,kd=kd,torque=0.,phase=phase);commands.append(command)
   target=dict(mode=1,position=q,velocity=v,kp=kp,kd=kd,torque=0.)
   targets.append(dict(host_time=t+.0002,axis=3,client_id=drive_source,sequence=i,target=target))
@@ -28,7 +28,7 @@ def make_trial(path,speed=13.2,actual_speed=None,growing=False):
  for i in range(int((g['duration']+.3)/.002)+1):
   t=start+i*.002;u=t-release;is_active=t<stop
   if u<0:
-   q,v,_=trial.reference(max(0,t-start-.001),0.,speed,'release');q*=actual/speed;v*=actual/speed
+   q,v,_=trial.reference(max(0,t-start-.001),0.,speed,'release',plateau);q*=actual/speed;v*=actual/speed
   elif growing:q=g['distance']*actual/speed+actual*(u+.1*u*u);v=actual*(1+.2*u)
   else:q=g['distance']*actual/speed+actual*.2*(1-math.exp(-u/.2));v=actual*math.exp(-u/.2)
   if not is_active:v=0.
@@ -41,13 +41,13 @@ def make_trial(path,speed=13.2,actual_speed=None,growing=False):
   if i%10==0:bilateral.append(dict(host_time=t+.0005,phase=3 if is_active else 0,quality=0,operator_guarded=is_active,recovery_scale=1.,controller_source=source,protocol_saturated_a=False,protocol_saturated_b=False,disturbance_active=False,angle_offset_active=False,position_error=0.))
  wire.append(dict(kind='TX',received_steady=round((stop+.0001)*1e9),host_ns=round((stop+.0002)*1e9),can_id=3,length=8,data_hex='fffffffffffffffd'))
  wire.sort(key=lambda x:x['received_steady']);sources={}
- for name in ('run_trial.py','native_stream/stream.cpp','native_stream/CMakeLists.txt','stop_guard.py','record_only.py','native_stream/build_info.hpp.in'):
-  content=('fixture source '+name).encode();dst=path/'sources'/name;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(content);sources[name]=digest(content)
+ for name in ('run_trial.py','native_stream/stream.cpp','native_stream/CMakeLists.txt','stop_guard.py','record_only.py','native_stream/build_info.hpp.in','score_release.py','score_trials.py'):
+  content=Path(__file__).with_name(name).read_bytes() if name in ('score_release.py','score_trials.py') else ('fixture source '+name).encode();dst=path/'sources'/name;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(content);sources[name]=digest(content)
  inputs={}
  for key in ('config_file','system_parameters_file'):
   content=(key+' fixture').encode();(path/(key+'.yaml')).write_bytes(content);inputs[key]={'sha256':digest(content)}
- result=dict(protocol='release',protocol_version=2,success=True,error='',configuration_restored=True,stop_confirmed=True,started=start,stop_request_time=stop,geometry=g,requested_speed=speed,driver_kp=10.,driver_kd=.6,driver_source=drive_source,controller_source=source,condition='bilateral_friction',driver_bandwidth={'verified':True,'actual':40.},registry_sha256=inputs['system_parameters_file']['sha256'],input_hashes=inputs,script_sha256=sources['run_trial.py'],stream_binary_sha256='fixture-binary',native_stream={'success':True,'commands':len(commands)},effective_configuration={'stiffness':50.,'friction_compensation_enabled':True},origins={str(a):v for a,v in origin.items()})
- dump(path/'result.json',result);dump(path/'guard-result.json',dict(success=True,stop_confirmed=True,stationary_observed=True,stop_requested=stop+.0002,post_stop_max_displacement={'1':0.,'2':0.,'3':0.}));dump(path/'stream-result.json',dict(success=True,protocol='release',protocol_version=2,commands=len(commands)));dump(path/'recorder-result.json',dict(success=True));dump(path/'provenance.json',dict(source_hashes=sources,stream_binary_sha256='fixture-binary',embedded_build_info=dict(source_sha256=sources['native_stream/stream.cpp'],cmake_sha256=sources['native_stream/CMakeLists.txt'])))
+ result=dict(protocol='release',protocol_version=g['protocol_version'],success=True,error='',configuration_restored=True,stop_confirmed=True,started=start,stop_request_time=stop,geometry=g,requested_speed=speed,driver_kp=10.,driver_kd=.6,driver_source=drive_source,controller_source=source,condition='bilateral_friction',driver_bandwidth={'verified':True,'actual':40.},registry_sha256=inputs['system_parameters_file']['sha256'],input_hashes=inputs,script_sha256=sources['run_trial.py'],stream_binary_sha256='fixture-binary',native_stream={'success':True,'commands':len(commands)},effective_configuration={'stiffness':50.,'friction_compensation_enabled':True},origins={str(a):v for a,v in origin.items()})
+ dump(path/'result.json',result);dump(path/'guard-result.json',dict(success=True,stop_confirmed=True,stationary_observed=True,stop_requested=stop+.0002,post_stop_max_displacement={'1':0.,'2':0.,'3':0.}));dump(path/'stream-result.json',dict(success=True,protocol='release',protocol_version=g['protocol_version'],release_plateau=plateau,commands=len(commands)));dump(path/'recorder-result.json',dict(success=True));dump(path/'provenance.json',dict(source_hashes=sources,stream_binary_sha256='fixture-binary',embedded_build_info=dict(source_sha256=sources['native_stream/stream.cpp'],cmake_sha256=sources['native_stream/CMakeLists.txt'])))
  for name,data in [('commands',commands),('targets',targets),('wire',wire),('feedback',feedback),('state',states),('bilateral',bilateral)]:rows(path/(name+'.jsonl'),data)
  return path
 
@@ -87,6 +87,17 @@ def test_feedback_missing_raw_mismatch_and_input_tampering_are_explicit(tmp_path
  (p/'system_parameters_file.yaml').write_text('changed')
  assert any('hash mismatch' in x for x in score.score_trial(p)['reasons'])
 
+
+@pytest.mark.parametrize('defect', ['late_start', 'missing_middle', 'duplicate'])
+def test_release_requires_every_published_C_target(tmp_path, defect):
+ p=make_trial(tmp_path/defect);data=score.common.rows(p/'targets.jsonl')
+ if defect=='late_start':data=data[20:]
+ elif defect=='missing_middle':del data[len(data)//2]
+ else:data.insert(len(data)//2,dict(data[len(data)//2]))
+ rows(p/'targets.jsonl',data);r=score.score_trial(p)
+ assert not r['formal_eligible']
+ assert 'Recorded C setpoints do not match the complete native sequence' in r['reasons']
+
 def test_unreached_four_pi_and_growing_motion_fail_metrics(tmp_path):
  r=score.score_trial(make_trial(tmp_path/'slow',actual_speed=12.55));assert r['formal_eligible'],r['reasons'];assert not r['passed'];assert not r['axes']['1']['reached']
  r=score.score_trial(make_trial(tmp_path/'growing',growing=True));assert r['formal_eligible'],r['reasons'];assert not r['passed'];assert r['axes']['2']['sustained_growth'];assert r['axes']['2']['settled_confirmed_by_seconds'] is None
@@ -96,8 +107,37 @@ def test_protocol_versions_do_not_mix_or_relabel_windows(tmp_path):
  p=make_trial(tmp_path/'version');result=json.loads((p/'result.json').read_text())
  result['protocol_version']=1;dump(p/'result.json',result)
  r=score.score_trial(p);assert not r['formal_eligible'];assert 'Native protocol declaration differs' in r['reasons'];assert 'Release geometry mismatch' in r['reasons']
- result['protocol_version']=3;dump(p/'result.json',result)
+ result['protocol_version']=4;dump(p/'result.json',result)
  assert 'Unknown release protocol version' in score.score_trial(p)['reasons']
+
+
+def test_extended_preparation_has_distinct_cohort_and_unchanged_motion_gates(tmp_path):
+ p=make_trial(tmp_path/'extended',speed=.3,plateau=2.);r=score.score_trial(p)
+ assert r['formal_eligible'],r['reasons'];assert r['passed']
+ assert r['protocol_version']==3
+ assert r['release_elapsed']==pytest.approx(2.551)
+ assert 'plateau=2.0;' in r['cohort']['key']
+ assert r['criteria']==score.CRITERIA
+ slow=score.score_trial(make_trial(tmp_path/'slow-extended',speed=.3,actual_speed=.28,plateau=2.))
+ assert slow['formal_eligible'];assert not slow['passed']
+ assert not any(a['reached'] for a in slow['axes'].values())
+ result=json.loads((p/'result.json').read_text());result['geometry']['plateau']=3.;dump(p/'result.json',result)
+ bad=score.score_trial(p)
+ assert not bad['formal_eligible'];assert 'Native release preparation differs' in bad['reasons']
+
+
+def test_extended_preparation_rejects_relabelled_reference_and_changed_scorer(tmp_path):
+ p=make_trial(tmp_path/'reference',speed=.3,plateau=2.)
+ commands=score.common.rows(p/'commands.jsonl');commands[600]['q']+=.01
+ targets=score.common.rows(p/'targets.jsonl');targets[600]['target']['position']+=.01
+ rows(p/'commands.jsonl',commands);rows(p/'targets.jsonl',targets)
+ r=score.score_trial(p);assert not r['formal_eligible']
+ assert 'Release reference differs from declared preparation' in r['reasons']
+ p=make_trial(tmp_path/'scorer',speed=.3,plateau=2.)
+ source=p/'sources/score_release.py';source.write_bytes(source.read_bytes()+b'\n# changed')
+ provenance=json.loads((p/'provenance.json').read_text());provenance['source_hashes']['score_release.py']=digest(source.read_bytes());dump(p/'provenance.json',provenance)
+ r=score.score_trial(p);assert not r['formal_eligible']
+ assert 'Release scorer changed after acquisition: score_release.py' in r['reasons']
 
 
 def test_release_delayed_state_delivery_passes_but_driver_stale_or_gap_fails(tmp_path):

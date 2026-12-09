@@ -15,7 +15,7 @@ STATIONARY_DWELL = .1
 MAX_ATTEMPTS = 3
 
 
-def prepare_start(check, submit, pump, clock, emit):
+def prepare_start(check, submit, pump, clock, emit, stationary_test=None, ready_to_submit=None):
     """Return a successful START reply, or raise for the runner's existing STOP.
 
     submit(deadline) returns the unmodified asynchronous START future and checks
@@ -45,7 +45,8 @@ including a late successful reply; callers must then STOP, never retry it.
         if velocities is not None:
             if len(velocities) != 4 or not all(math.isfinite(v) for v in velocities):
                 raise ValueError('Four finite A/B state/feedback velocities required')
-            stationary = all(abs(v) < .05 for v in velocities)
+            stationary = (all(abs(v) < .05 for v in velocities) if stationary_test is None
+                          else bool(stationary_test()))
         else:
             stationary = False
         now = clock()
@@ -54,6 +55,9 @@ including a late successful reply; callers must then STOP, never retry it.
         elif stationary_since is None:
             stationary_since = now
         elif now - stationary_since >= STATIONARY_DWELL:
+            if ready_to_submit is not None and not ready_to_submit():
+                pump()
+                continue
             remaining()
             attempts += 1
             emit(dict(event='PRESTART_START_REQUEST', time=now, attempt=attempts,

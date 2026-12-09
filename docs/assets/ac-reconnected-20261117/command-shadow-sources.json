@@ -1,0 +1,41 @@
+{
+  "script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/plot_command_shadow_v1.py",
+    "sha256": "52df4ab80f33729d94f5ae4455d978067716befeca4957253b3090044c990606"
+  },
+  "result": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/command-aware-shadow-results001/RESULT.json",
+    "sha256": "da129fa5dacbb6ab5e3f34684e2dab63f3b1e18dce99cd6985124464f4188c6e"
+  },
+  "predictions": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/command-aware-shadow-results001/PREDICTIONS.csv",
+    "sha256": "a9c1a537aa8fa7e8b3ab4578d6b518dae117f55f147b95efbd70e261ecd8b96b"
+  },
+  "models_rerun": false,
+  "files": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/command-aware-shadow-figures001/rmse.pdf",
+      "sha256": "f9e9bd57e3981aad59b33de2f02614e4af64b4610461ba0527bc4f195b1d144e"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/command-aware-shadow-figures001/rmse.png",
+      "sha256": "3e180a3e54a884e63547fc6ea5e36ab3824047db33e9c0cd111d07c67e49b4b8"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/command-aware-shadow-figures001/rmse.svg",
+      "sha256": "d39d651b46978a3507de804a419feee8d7eac49b7c950f4827925a55484d22ec"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/command-aware-shadow-figures001/whole-record-errors.pdf",
+      "sha256": "a06521cdbcd6241f128f8a5d4556675bf2661167dc0f445f1a239b5f17dcd15c"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/command-aware-shadow-figures001/whole-record-errors.png",
+      "sha256": "362b35a1a233f1b03383c2fe9a35466cfaca0d6244c311f1af8034e44e6f910b"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/command-aware-shadow-figures001/whole-record-errors.svg",
+      "sha256": "4bb47d70f4e9a5ae9d475d56e103160b2bed76df72e229d6be3345f055d461a8"
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+--- a/plan_stream.cpp
++++ b/plan_stream.cpp
+@@ -296,12 +296,37 @@
+   using Status=can_bus::msg::Status;
+   Feedback::ConstSharedPtr feedback;State::ConstSharedPtr state;Status::ConstSharedPtr bus;
+   double state_at=0,bus_at=0;std::string guard_fault;
++  double feedback_delivery=0.;
++  uint64_t feedback_direct_total=0,feedback_direct_this_check=0;
++  double feedback_drain_duration=0.,feedback_drain_max=0.;
++  const auto accept_feedback=[&](Feedback::ConstSharedPtr value) {
++    if(feedback && (value->feedback_count<=feedback->feedback_count || value->receive_time<=feedback->receive_time))
++      guard_fault="static guard feedback counter/time regression";
++    feedback=value;
++    feedback_delivery=mono();
++  };
+   const auto feedback_sub=node->create_subscription<Feedback>(config.topic_prefix+"/motor_3/feedback",
+-    rclcpp::QoS(8).best_effort(),[&](Feedback::ConstSharedPtr value) {
+-      if(feedback && (value->feedback_count<=feedback->feedback_count || value->receive_time<=feedback->receive_time))
+-        guard_fault="static guard feedback counter/time regression";
+-      feedback=value;
+-    });
++    rclcpp::QoS(8).best_effort(),accept_feedback);
++  const auto drain_guard_feedback=[&] {
++    // The main executor may have finished before a newer sample arrived.
++    // Visit the actual C queue immediately before the unchanged guard. This
++    // is bounded by its depth, never waits, and retains every taken sample's
++    // original acquisition time and counter. The main thread owns both paths.
++    const double began=mono();
++    feedback_direct_this_check=0;
++    Feedback sample;
++    rclcpp::MessageInfo info;
++    for(unsigned i=0;i<8 && !interrupted && rclcpp::ok();++i) {
++      if(!feedback_sub->take(sample,info))break;
++      accept_feedback(std::make_shared<Feedback>(std::move(sample)));
++      ++feedback_direct_this_check;
++      ++feedback_direct_total;
++      if(!guard_fault.empty())break;
++    }
++    feedback_drain_duration=mono()-began;
++    feedback_drain_max=std::max(feedback_drain_max,feedback_drain_duration);
++    if(interrupted || !rclcpp::ok())throw std::runtime_error("static guard interrupted");
++  };
+   const auto state_sub=node->create_subscription<State>(config.topic_prefix+"/motor_3/state",
+     rclcpp::QoS(1).best_effort(),[&](State::ConstSharedPtr value) {state=value;state_at=mono();});
+   const auto bus_sub=node->create_subscription<Status>(config.topic_prefix.empty()?"/can/main/status":config.topic_prefix+"/can/status",
+@@ -309,6 +334,7 @@
+   double guard_bound=0,guard_p=0,guard_v=0,guard_age=0,guard_sample=0;
+   uint64_t guard_count=0,guard_checks=0;
+   const auto check_guard=[&](const rig_plan::Target &target,bool preparing,bool probing) {
++    drain_guard_feedback();
+     const double now=mono();
+     if(!guard_fault.empty()) throw std::runtime_error(guard_fault);
+     if(!feedback || !state || !bus || now-state_at>=.1 || now-bus_at>=.1 ||
+@@ -463,6 +489,8 @@
+         << ",\"stamp_nanosec\":" << message.header.stamp.nanosec
+         << ",\"guard_bound\":" << guard_bound << ",\"guard_native_p\":" << guard_p << ",\"guard_native_v\":" << guard_v
+         << ",\"guard_age\":" << guard_age << ",\"guard_sample\":" << guard_sample << ",\"guard_count\":" << guard_count
++        << ",\"guard_delivery\":" << feedback_delivery << ",\"guard_direct_takes\":" << feedback_direct_this_check
++        << ",\"guard_drain_duration\":" << feedback_drain_duration
+         << ",\"mode\":1,\"position\":" << target.position << ",\"velocity\":" << target.velocity
+         << ",\"kp\":" << target.kp << ",\"kd\":" << target.kd << ",\"torque\":" << target.torque
+         << ",\"valid_for\":" << valid_for << ",\"hold_until_lease_expiry\":false,\"phase\":"
+@@ -728,7 +756,9 @@
+     << ",\"max_publish_duration\":" << max_publish_duration
+     << ",\"static_guard_enabled\":true,\"static_guard_limit\":0.70,\"static_guard_checks\":" << guard_checks
+     << ",\"static_guard_epoch\":" << config.guard_epoch << ",\"static_guard_header_sha256\":\"" << STATIC_GUARD_SHA256 << "\""
+-    << ",\"static_guard_last_bound\":" << guard_bound << ",\"neutral_errors\":[";
++    << ",\"static_guard_last_bound\":" << guard_bound
++    << ",\"static_guard_direct_takes\":" << feedback_direct_total << ",\"static_guard_max_drain_s\":" << feedback_drain_max
++    << ",\"neutral_errors\":[";
+   first = true;
+   for (const auto &error : neutral_errors) {
+     if (!first) summary << ',';

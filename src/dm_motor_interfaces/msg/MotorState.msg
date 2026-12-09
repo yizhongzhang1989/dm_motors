@@ -69,6 +69,9 @@ bool target_active
 bool maintenance_available
 bool activity_available
 bool host_fault
+bool output_inhibited
+float64 mos_temperature_stop
+float64 rotor_temperature_stop
 bool device_fault
 string status_text
 bool host_protection_enabled

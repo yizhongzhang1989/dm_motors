@@ -271,7 +271,7 @@ class BilateralSharedReferenceIntegration(PhysicalMotorScene):
         reply = self.service(descriptor, DescribeParameters.Request(names=["control_mode"]))
         self.assertTrue(reply.descriptors[0].read_only)
         for values in ({"control_mode": "native"}, {"control_mode": "invalid_mode"},
-                       {"stiffness": 250.01}, {"coupling_damping": 0.5}):
+                       {"stiffness": 250.01}, {"coupling_damping": 2.5}):
             reply = self.service(self.parameter_client, SetParametersAtomically.Request(parameters=[
                 Parameter(key, value=value).to_parameter_msg() for key, value in values.items()]))
             self.assertFalse(reply.result.successful, values)
@@ -302,12 +302,16 @@ class BilateralSharedReferenceIntegration(PhysicalMotorScene):
         monitor = json.loads((Path(self.directory.name) / "positive_30" / "monitor.json").read_text())
         self.assert_fresh_stop_evidence("positive_30", monitor["stop_time"])
 
-    def test_driver_capability_rejects_unscaled_native_gain_before_enable(self):
-        self.begin_capture("rejected_capability")
-        self.assertEqual(self.states["motor_1"].kp_limit, 99.0)
-        self.rejected_start()
-        self.assert_never_enabled("rejected_capability")
-        self.assert_no_coordinate_writes("rejected_capability")
+    def test_driver_capability_ignores_legacy_gain_limit_and_uses_full_protocol(self):
+        self.begin_capture("full_capability")
+        self.assertEqual(self.states["motor_1"].kp_limit, 500.0)
+        try:
+            self.guarded_start()
+            self.wait(lambda: all(state.active_target.kp == 100.0 for state in self.states.values()))
+            self.assertEqual(self.follow.gain_scale, 1.0)
+            self.assert_no_coordinate_writes("full_capability")
+        finally:
+            self.guarded_stop()
 
     def test_shared_angle_expiry_and_explicit_stop_never_replay(self):
         self.begin_capture("expiry")

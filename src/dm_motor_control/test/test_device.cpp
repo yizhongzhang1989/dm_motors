@@ -1,4 +1,5 @@
 #include "dm_motor_control/simulation/device.hpp"
+#include "dm_motor_control/simulation/model.hpp"
 #include <gtest/gtest.h>
 #include <cmath>
 #include <cstring>
@@ -8,6 +9,75 @@
 #include <unistd.h>
 
 using namespace dm_motor::simulation;
+
+TEST(MeasuredModel, InheritanceOverridesAndEvidenceAreExplicit)
+{
+  auto document = YAML::Load(R"(
+schema_version: 1
+defaults:
+  parameters: {inertia: 0.02, actuator_gain: 0.9, command_delay: 0.001, encoder_noise_seed: 7}
+  evidence:
+    prior: {parameters: [inertia, actuator_gain, command_delay, encoder_noise_seed], status: assumed, source: baseline}
+motors:
+  motor_3:
+    parameters: {inertia: 0.004, feedback_velocity_delay: 0.002}
+    evidence:
+      dynamic: {parameters: [inertia, feedback_velocity_delay], status: unidentified, source: pending_identification}
+)");
+  const auto values = motor_model_values(document, "motor_3");
+  const auto p = device_parameters(values);
+  EXPECT_DOUBLE_EQ(p.physics.inertia, .004);
+  EXPECT_DOUBLE_EQ(p.physics.actuator_gain, .9);
+  EXPECT_DOUBLE_EQ(p.command_delay, .001);
+  EXPECT_DOUBLE_EQ(p.feedback_velocity_delay, .002);
+  EXPECT_EQ(p.encoder_noise_seed, 7);
+  EXPECT_EQ(p.motor.id, 1);  // Physical model cannot silently replace topology.
+  EXPECT_THROW(motor_model_values(document, "missing"), std::invalid_argument);
+  document["motors"]["motor_3"]["parameters"]["inertai"] = .003;
+  EXPECT_THROW(motor_model_values(document, "motor_3"), std::invalid_argument);
+  document["motors"]["motor_3"]["parameters"].remove("inertai");
+  document["motors"]["motor_3"]["evidence"]["dynamic"]["status"] = "validated";
+  EXPECT_THROW(motor_model_values(document, "motor_3"), std::invalid_argument);
+}
+
+TEST(Device, EncoderSamplingIsReproducibleAndQueriesDoNotResampleNoise)
+{
+  DeviceParameters p;
+  p.physics.initial_position = .12345;
+  p.encoder_noise_stddev = .001; p.encoder_resolution = .00001;
+  p.encoder_sample_period = .001; p.encoder_noise_seed = 19;
+  VirtualMotor a(p), b(p);
+  const double initial = a.encoder_position();
+  for (int i = 0; i < 50; ++i) {
+    EXPECT_DOUBLE_EQ(a.encoder_position(), initial);
+    a.feedback(); a.register_value(80);
+  }
+  a.advance(.0005); b.advance(.0005);
+  EXPECT_DOUBLE_EQ(a.encoder_position(), initial);
+  a.advance(.001); b.advance(.001);
+  EXPECT_DOUBLE_EQ(a.encoder_position(), b.encoder_position());
+  EXPECT_NE(a.encoder_position(), initial);
+  EXPECT_NEAR(a.encoder_position() / p.encoder_resolution,
+    std::round(a.encoder_position() / p.encoder_resolution), 1e-10);
+  EXPECT_DOUBLE_EQ(a.state().position, p.physics.initial_position);
+  EXPECT_DOUBLE_EQ(b.state().position, p.physics.initial_position);
+}
+
+TEST(PhysicsModel, ActuatorGainPrecedesThePhysicalTorqueEnvelope)
+{
+  PhysicsParameters p;
+  p.actuator_gain = .5; p.max_torque = 2; p.torque_time_constant = 0;
+  p.no_load_speed = 1000; p.constant_torque_speed = 999;
+  JointPhysics motor(p);
+  motor.step(.0001, 1, 0, true);
+  EXPECT_DOUBLE_EQ(motor.state().motor_torque, .5);
+  motor.step(.0001, 8, 0, true);
+  EXPECT_DOUBLE_EQ(motor.state().motor_torque, 2);
+  motor.step(.0001, -8, 0, true);
+  EXPECT_DOUBLE_EQ(motor.state().motor_torque, -2);
+  motor.step(.0001, 8, 0, false);
+  EXPECT_DOUBLE_EQ(motor.state().motor_torque, 0);
+}
 
 TEST(FeedbackDynamics, PreservesInitialStateAndQueriesDoNotAdvanceTheMeasurementChain)
 {
@@ -30,6 +100,39 @@ TEST(FeedbackDynamics, PreservesInitialStateAndQueriesDoNotAdvanceTheMeasurement
     EXPECT_NEAR(chain.torque(10.002), torque, 1e-12);
     EXPECT_NEAR(chain.internal_velocity(), .2 + -std::expm1(-.002 / .02), 1e-14);
   }
+}
+
+TEST(FeedbackDynamics, InternalDelayPreservesSinusoidAmplitudeAndIsIndependentOfReporting)
+{
+  FeedbackParameters p;
+  p.velocity_delay = .0015;
+  FeedbackDynamics internal_report(p, 0);
+  p.feedback_velocity_source = "physical";
+  FeedbackDynamics physical_report(p, 0);
+  const double omega = 2 * std::acos(-1.0) * 37;
+  for (int step = 1; step <= 400; ++step) {
+    const double t = step * .00025, velocity = std::sin(omega * t);
+    internal_report.advance(.00025, t, velocity, 0);
+    physical_report.advance(.00025, t, velocity, 0);
+    const double expected = t <= p.velocity_delay ? 0 : std::sin(omega * (t - p.velocity_delay));
+    EXPECT_NEAR(internal_report.internal_velocity(), expected, 1e-12);
+    EXPECT_NEAR(internal_report.velocity(t), expected, 1e-12);
+    EXPECT_NEAR(physical_report.internal_velocity(), expected, 1e-12);
+    EXPECT_DOUBLE_EQ(physical_report.velocity(t), velocity);
+  }
+}
+
+TEST(FeedbackDynamics, InternalDelayInterpolatesAtFractionalSubsteps)
+{
+  FeedbackParameters p;
+  p.velocity_delay = .0015;
+  FeedbackDynamics chain(p, 0);
+  chain.advance(.001, .001, 1, 0);
+  EXPECT_DOUBLE_EQ(chain.internal_velocity(), 0);
+  chain.advance(.001, .002, 2, 0);
+  EXPECT_NEAR(chain.internal_velocity(), .5, 1e-12);
+  chain.advance(.001, .003, 3, 0);
+  EXPECT_NEAR(chain.internal_velocity(), 1.5, 1e-12);
 }
 
 TEST(Device, LuGreMemorySurvivesStopEnableAndVirtualPowerCycle)
@@ -356,7 +459,8 @@ TEST(Device, ReportingChannelsRejectInvalidSourcesAndLatencies)
   p.feedback_velocity_source = "unknown";
   EXPECT_THROW(VirtualMotor{p}, std::invalid_argument);
   p.feedback_velocity_source = "internal";
-  for (auto member : {&DeviceParameters::feedback_velocity_time_constant, &DeviceParameters::feedback_velocity_delay,
+  for (auto member : {&DeviceParameters::velocity_delay,
+      &DeviceParameters::feedback_velocity_time_constant, &DeviceParameters::feedback_velocity_delay,
       &DeviceParameters::feedback_torque_time_constant, &DeviceParameters::feedback_torque_delay})
   {
     for (double value : {-0.001, 0.100001, std::numeric_limits<double>::infinity(),

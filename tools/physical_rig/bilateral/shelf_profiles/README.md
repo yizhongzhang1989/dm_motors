@@ -1,0 +1,11 @@
+# Reproduce the named finite-test profiles
+
+This is a research patch to an exact **frozen package**, not an installer and not a change to the running production controller. [named-profiles.json](named-profiles.json) pins the original and revised source trees. The reference package contains the shared-time position control, original K20 and T7 profiles, and the same-packet 0.8 N·m whole-pair admission check. The patch changes only the three files named in the manifest.
+
+To review the precise code difference, open [named-profiles.patch](named-profiles.patch). To reproduce it, copy the pinned parent package to a new directory, confirm all three original hashes, apply the patch there with `patch -p1`, then confirm the three resulting hashes. None of these steps enables hardware. The compiled study binary and its fake-axis results are linked from [the experiment report](../../../../docs/bilateral-contact-results-20261118.md).
+
+For K500/K1000 the selectable profiles are `shelf50_K500_v1` and `shelf50_K1000_v1`. The gain values, clock rate, damping, disabled extra branches and torque check are validated explicitly; setting a stiffness number alone does not select this mode. The controller builds the spring on common acquisition times; the local damping path is separate. The default profile and general spring constructor keep their prior restrictions.
+
+The later [continuous-margin patch](continuous-margin-profiles.patch) and [input/output hashes](continuous-margin-profiles.json) reproduce the separate explicitly selected `continuous_margin064_v1` binary from the same frozen parent; apply it to a new parent copy, not on top of the named patch. Only this mode applies the symmetric spring effort margin, 0.64 tanh(F/0.64), before the existing full P+D+FF gate. Its high-frequency slope is 35 through K300 then increases linearly to 50 at K500. The time constant is 0.5 s through K500 then increases linearly to 1.5 s at K1000. This is a finite-test research mode, not a production/default selection.
+
+The optional [margin reply transport update](margin-reply-transport.patch) applies on top of the continuous-margin patch. It changes only that selected profile’s A/B reply reader reliability; all motor request and actuation paths remain unchanged. The updated binary retained the same control and safety regression suite.

@@ -9,6 +9,8 @@ struct PhysicsParameters
 {
   double inertia{0.01};
   double viscous_friction{0.02}, coulomb_friction{0.03}, static_friction{0.05};
+  // Zero keeps linear viscosity; positive values use b*vs*tanh(v/vs).
+  double viscous_saturation_velocity{0};
   std::string friction_model{"coulomb_viscous"};
   double stribeck_velocity{0.15}, friction_negative_scale{1};
   // Optional symmetric LuGre branch: sigma1=0, stiffness=static_friction/scale.
@@ -16,6 +18,8 @@ struct PhysicsParameters
   double gravity_torque{0}, gravity_offset{0};
   double joint_stiffness{0}, load_torque{0};
   double max_torque{10}, no_load_speed{50}, torque_time_constant{0.002};
+  // Physical torque / requested torque, before the physical torque envelope.
+  double actuator_gain{1};
   // Motoring torque stays constant up to this speed; zero preserves the legacy envelope.
   double constant_torque_speed{0};
   double lower_limit{-1e6}, upper_limit{1e6};
@@ -25,6 +29,26 @@ struct PhysicsParameters
   double initial_position{0}, initial_velocity{0};
   void validate() const;
 };
+
+// Shared field map for ROS devices, offline fixtures and calibration acquisition.
+template<typename Read>
+PhysicsParameters read_physics_parameters(Read read, PhysicsParameters p = {})
+{
+#define PHYSICS(name) p.name = read(#name, p.name)
+  PHYSICS(inertia); PHYSICS(viscous_friction); PHYSICS(coulomb_friction);
+  PHYSICS(viscous_saturation_velocity);
+  PHYSICS(static_friction); PHYSICS(friction_model); PHYSICS(stribeck_velocity);
+  PHYSICS(friction_negative_scale); PHYSICS(friction_displacement_scale);
+  PHYSICS(initial_bristle_displacement); PHYSICS(gravity_torque); PHYSICS(gravity_offset);
+  PHYSICS(joint_stiffness); PHYSICS(load_torque); PHYSICS(max_torque);
+  PHYSICS(no_load_speed); PHYSICS(constant_torque_speed); PHYSICS(torque_time_constant);
+  PHYSICS(actuator_gain); PHYSICS(lower_limit); PHYSICS(upper_limit);
+  PHYSICS(contact_stiffness); PHYSICS(contact_damping); PHYSICS(ambient_temperature);
+  PHYSICS(heat_capacity); PHYSICS(thermal_resistance); PHYSICS(winding_resistance);
+  PHYSICS(torque_constant); PHYSICS(initial_position); PHYSICS(initial_velocity);
+#undef PHYSICS
+  return p;
+}
 
 struct PhysicsState
 {

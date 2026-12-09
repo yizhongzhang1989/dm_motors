@@ -2,7 +2,7 @@
 <package format="3">
   <name>dm_motor_lead_follow</name>
   <version>0.1.0</version>
-  <description>Explicitly armed, leased leader/follower position control for independent Damiao motor nodes.</description>
+  <description>Leader/follower control using shared differential-torque coupling for continuous motor positions.</description>
   <maintainer email="yizhongzhang1989@users.noreply.github.com">yizhongzhang1989</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
@@ -12,6 +12,7 @@
   <depend>std_srvs</depend>
   <depend>dm_motor_interfaces</depend>
   <depend>dm_motor_control</depend>
+  <depend>dm_motor_bilateral_control</depend>
   <depend>common</depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>launch</exec_depend>

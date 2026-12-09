@@ -37,6 +37,7 @@ KINDS = {
     "control_lease": MotorRequest.LEASE, "operation": MotorRequest.OPERATION,
     "registers": MotorRequest.REGISTERS, "get_capabilities": MotorRequest.CAPABILITIES,
     "get_operation": MotorRequest.OPERATION_RESULT, "control_rate": MotorRequest.CONTROL_RATE,
+    "thermal_limits": MotorRequest.THERMAL_LIMITS,
     "enable": MotorRequest.LEGACY_ENABLE, "reset": MotorRequest.LEGACY_RESET,
     "set_target": MotorRequest.TARGET,
     "target": MotorRequest.TARGET,

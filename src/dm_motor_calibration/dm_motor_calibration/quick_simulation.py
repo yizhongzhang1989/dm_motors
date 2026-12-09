@@ -167,7 +167,7 @@ class QuickMotorRunner:
         if sample["observation_saturated"]:
             raise CalibrationError("Reported observation exceeded the compact encoder range")
         guard(sample["position"] - self.origin, sample["velocity"], sample["torque"],
-              sample["temperature"], self.settings)
+              sample["temperature"], max_temperature=self.settings.max_temperature)
 
     def next_dt(self, remaining=None):
         dt = (1 + float(self.rng.uniform(-self.jitter, self.jitter))) / self.rate
@@ -295,7 +295,7 @@ def collect_quick_simulation(parameters, settings=None, *, observer=None, rate=2
     requested = asdict(settings)
     runner = QuickMotorRunner(parameters, settings, observer=observer, rate=rate, seed=seed,
                               jitter=jitter, executable=executable)
-    adaptation = (QuickAdaptation(settings, kp_limit=500., kd_limit=1.,
+    adaptation = (QuickAdaptation(settings, kp_limit=500., kd_limit=5.,
                   position_lsb_rad=2 * runner.observer.pmax / 65535, strategy="tracking_first_adaptive_window")
                   if excitation == "auto" else None)
     formal_start = None if adaptation else 0

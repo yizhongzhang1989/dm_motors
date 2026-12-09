@@ -193,10 +193,16 @@
         </div>
       </form>
       <details class="control-settings">
-        <summary>控制频率与驱动状态</summary>
+        <summary>控制频率、温度阈值与驱动状态</summary>
         <label for="control-rate">控制频率 / Hz（20–1000，修改后立即提交）</label>
         <input id="control-rate" type="number" min="20" max="1000" step="any" value="200" disabled>
         <p id="control-rate-status" class="subtle" role="status">等待设定频率与实测频率。</p>
+        <label for="mos-temperature-stop">MOS 过热失能阈值 / °C</label>
+        <input id="mos-temperature-stop" type="number" min="0.1" max="255" step="any" value="55" disabled>
+        <label for="rotor-temperature-stop">转子过热失能阈值 / °C</label>
+        <input id="rotor-temperature-stop" type="number" min="0.1" max="255" step="any" value="55" disabled>
+        <button id="thermal-apply" type="button" class="secondary" disabled>应用温度阈值</button>
+        <p id="thermal-status" class="subtle" role="status">两项温度阈值同时更新，运行中也可设置。</p>
         <p id="mode-status" class="subtle" role="status">等待驱动确认模式。</p>
         <p id="capabilities" class="subtle">等待驱动能力发现。</p>
       </details>
@@ -206,7 +212,7 @@
         <p>Kp 为位置刚度，Kd 为速度误差增益。Kp=0 时位置目标不起作用；Kp=Kd=0 时仅前馈力矩起作用。正 Kp 配合过小 Kd 可能振荡。</p>
         <p>MIT 的 Kp / Kd 均为 12 位向下量化：编码分别为 floor(Kp / 500 × 4095)、floor(Kd / 5 × 4095)。Kp 分辨率为 500/4095 ≈ 0.122100122；0.01 和 0.1221 都会编码为 0，不能产生位置刚度。Kd 分辨率为 5/4095 ≈ 0.001221001，不随应用上限改变。</p>
         <p>输入框旁的协议值是编码预测，不是设备增益回读；不会替你调大增益或更改输入。多圈运动后，累计位置可能远离零位；不要在已使能且目标为零时直接增大 Kp。MIT 位置字段仍受 ±PMAX 限制，多圈绝对定位须核对模式、坐标与允许行程。</p>
-        <p>本机实测 Kd 大于 1 容易振荡，应用层上限固定为 1；驱动配置可进一步降低，不能提高。协议编码尺度仍为 0～5。</p>
+        <p>MIT 协议支持 Kp 0～500、Kd 0～5。实际稳定刚度取决于闭环延迟、负载和耦合阻尼，增益范围不代表稳定性保证。</p>
         <p>位置显示为启动时读取 p_m 后由软件累计的连续关节位置，不是回绕后的紧凑反馈；位置基准无效时禁止使能，需检查错误并重启节点。</p>
         <p>范围来自驱动反馈的有效限制，不是建议实验值，也不代表最终输出力矩的硬限幅。请从小幅目标和小增益开始。</p>
         <p>位置控件为真正的旋转滚轮：外圈刻度随目标转动，可连续绕圈拖动，没有滑块和轨道。每转一整圈累计 2π rad，松手保持角度，不回中、不回零；方向键为 0.01 rad，Shift 为 0.1 rad。</p>

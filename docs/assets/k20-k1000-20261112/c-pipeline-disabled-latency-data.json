@@ -1,0 +1,220 @@
+{
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/low-frequency-probe-001/c-priority-repair/direct-reference-preparation/c-pipeline-timing-preparation/analysis-preparation/executor-preparation/analysis001/RESULT.json",
+    "sha256": "40e402c6462b2da9d0c1cfc28cec92d84ded05a0ea2d0ef383a4ceac3f427818"
+  },
+  "primary_N": 14996,
+  "scope": "One disabled fixed30s cohort +2s tail; distributions already saved by one frozen analysis; not ACTIVE or historical S7 cause",
+  "stages": [
+    {
+      "name": "host_RX_to_transport",
+      "label": "主机 RX → 驱动回调",
+      "complete_ms": {
+        "n": 14996,
+        "min": 0.011808,
+        "mean": 0.07694158862363297,
+        "p50": 0.0554475,
+        "p95": 0.18521475,
+        "p99": 0.45791824999999986,
+        "max": 3.093839
+      },
+      "worst_chain": "driver:0:12333"
+    },
+    {
+      "name": "transport_lock_wait",
+      "label": "等待 transport 锁",
+      "complete_ms": {
+        "n": 14996,
+        "min": 3.8e-05,
+        "mean": 0.0004986230994931982,
+        "p50": 0.000177,
+        "p95": 0.00062,
+        "p99": 0.000959,
+        "max": 0.561212
+      },
+      "worst_chain": "driver:0:31104"
+    },
+    {
+      "name": "transport_locked_to_queue",
+      "label": "取得锁 → 入接收队列",
+      "complete_ms": {
+        "n": 14996,
+        "min": 5.7e-05,
+        "mean": 0.00043846379034409176,
+        "p50": 0.000282,
+        "p95": 0.0010205000000000001,
+        "p99": 0.002188,
+        "max": 0.306819
+      },
+      "worst_chain": "driver:0:34602"
+    },
+    {
+      "name": "incoming_queue_wait",
+      "label": "接收队列等待",
+      "complete_ms": {
+        "n": 14996,
+        "min": 0.000839,
+        "mean": 0.02172598179514537,
+        "p50": 0.008309,
+        "p95": 0.05844425,
+        "p99": 0.25292934999999966,
+        "max": 3.325444
+      },
+      "worst_chain": "driver:0:42495"
+    },
+    {
+      "name": "IO_pop_to_runtime",
+      "label": "IO 取出 → runtime",
+      "complete_ms": {
+        "n": 14996,
+        "min": 6e-05,
+        "mean": 0.0003733182848759669,
+        "p50": 0.000235,
+        "p95": 0.00103925,
+        "p99": 0.0020810999999999985,
+        "max": 0.22231
+      },
+      "worst_chain": "driver:0:16521"
+    },
+    {
+      "name": "runtime_to_decoded",
+      "label": "runtime → 解码完成",
+      "complete_ms": {
+        "n": 14996,
+        "min": 4.1e-05,
+        "mean": 0.0003274533875700187,
+        "p50": 0.000203,
+        "p95": 0.000789,
+        "p99": 0.0016170999999999985,
+        "max": 0.234377
+      },
+      "worst_chain": "driver:0:47496"
+    },
+    {
+      "name": "decoded_to_count",
+      "label": "解码 → 分配计数",
+      "complete_ms": {
+        "n": 14996,
+        "min": 2.8e-05,
+        "mean": 0.00015980328087489997,
+        "p50": 0.0001,
+        "p95": 0.00045224999999999996,
+        "p99": 0.0008570499999999993,
+        "max": 0.033777
+      },
+      "worst_chain": "driver:0:3981"
+    },
+    {
+      "name": "count_to_pending",
+      "label": "计数 → pending",
+      "complete_ms": {
+        "n": 14996,
+        "min": 9e-05,
+        "mean": 0.0006311046945852227,
+        "p50": 0.000398,
+        "p95": 0.00144325,
+        "p99": 0.003025049999999999,
+        "max": 0.269937
+      },
+      "worst_chain": "driver:0:43377"
+    },
+    {
+      "name": "pending_to_publication_enqueue",
+      "label": "pending → 发布入队",
+      "complete_ms": {
+        "n": 14996,
+        "min": 0.00012,
+        "mean": 0.002084283075486796,
+        "p50": 0.000707,
+        "p95": 0.00520725,
+        "p99": 0.022364399999999982,
+        "max": 2.903988
+      },
+      "worst_chain": "driver:0:42375"
+    },
+    {
+      "name": "publication_enqueue_scope",
+      "label": "发布入队调用范围",
+      "complete_ms": {
+        "n": 14996,
+        "min": 7e-05,
+        "mean": 0.0006522141904507869,
+        "p50": 0.000447,
+        "p95": 0.001537,
+        "p99": 0.0036455499999999918,
+        "max": 0.206436
+      },
+      "worst_chain": "driver:0:19002"
+    },
+    {
+      "name": "publication_queue_residence",
+      "label": "发布队列等待",
+      "complete_ms": {
+        "n": 14996,
+        "min": 0.001501,
+        "mean": 0.01529017304614564,
+        "p50": 0.0038645,
+        "p95": 0.04498575,
+        "p99": 0.23154244999999943,
+        "max": 2.35252
+      },
+      "worst_chain": "driver:0:23970"
+    },
+    {
+      "name": "batch_to_publish_begin",
+      "label": "取出批次 → 开始发布",
+      "complete_ms": {
+        "n": 14996,
+        "min": 9.7e-05,
+        "mean": 0.0009184859295812216,
+        "p50": 0.000494,
+        "p95": 0.0024465,
+        "p99": 0.004115,
+        "max": 0.413318
+      },
+      "worst_chain": "driver:0:26571"
+    },
+    {
+      "name": "publish_call_span",
+      "label": "publish 调用耗时",
+      "complete_ms": {
+        "n": 14996,
+        "min": 0.004095,
+        "mean": 0.02562860516137637,
+        "p50": 0.01532,
+        "p95": 0.07017025,
+        "p99": 0.24507829999999983,
+        "max": 1.049926
+      },
+      "worst_chain": "driver:0:23871"
+    },
+    {
+      "name": "publish_begin_to_observer_consume",
+      "label": "开始发布 → 观测器接收",
+      "complete_ms": {
+        "n": 14996,
+        "min": 0.01187412081336975,
+        "mean": 0.07534929100465844,
+        "p50": 0.041641541270375254,
+        "p95": 0.2656392091599107,
+        "p99": 0.5033588516131037,
+        "max": 2.87205698288846
+      },
+      "worst_chain": "driver:0:42468"
+    },
+    {
+      "name": "host_RX_to_observer_consume",
+      "label": "主机 RX → 观测器接收（总计）",
+      "complete_ms": {
+        "n": 14996,
+        "min": 0.04790815062022209,
+        "mean": 0.19473857001239384,
+        "p50": 0.13750143020927907,
+        "p95": 0.5092663524207472,
+        "p99": 0.8870049199019191,
+        "max": 5.279211970859528
+      },
+      "worst_chain": "driver:0:11244"
+    }
+  ]
+}

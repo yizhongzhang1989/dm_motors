@@ -1,0 +1,24 @@
+{
+  "scope": "Plot of saved exact nominal_code_histogram and saved median differences; no raw reread/no new qualification",
+  "inputs": [
+    {
+      "label": "\u539f\u79ef\u5206\u589e\u76ca",
+      "input": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/input-priority-control/mode4-safe-runtime/hardware-preparation/MICROSTEP-INCREMENTAL-001/effort-diagnostic001/RESULTS-001.json",
+      "sha256": "e7b67ff72cbd58aba218262134809e373c16fda30df4bc08596c579684242942"
+    },
+    {
+      "label": "KI = 0",
+      "input": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/input-priority-control/mode4-safe-runtime/hardware-preparation/MICROSTEP-KI0-001/DIAGNOSTIC-001.json",
+      "sha256": "7e5820f9e7486c361c4548c1e78128640c9916d53ce8870bf462dcd2077487da"
+    },
+    {
+      "label": "KI = 0\uff0cKP \u00d7 2",
+      "input": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/input-priority-control/mode4-safe-runtime/hardware-preparation/MICROSTEP-KI0-P2-001/DIAGNOSTIC-001.json",
+      "sha256": "18691e6d2fe0f417a2c4db124c6fedfe683442e7bed0960a733d766dc3108908"
+    }
+  ],
+  "outputs": {
+    "/home/robot/Documents/dm_motors/docs/assets/k20-k1000-20261111/mode4-effort-microstep-20261112.png": "e25313d63844aa702e86b5e32a10132582bd366a4cfb0dace6ede759f75e9c29",
+    "/home/robot/Documents/dm_motors/docs/assets/k20-k1000-20261111/mode4-effort-microstep-20261112.pdf": "937de28617d06f24aba08ee4d50e060d7c1e4871e774295d066a693a10f0845a"
+  }
+}

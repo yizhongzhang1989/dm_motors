@@ -1,9 +1,9 @@
 "use strict";
 (() => {
   const $ = id => document.getElementById(id);
-  const numbers = ["kp", "kd", "target_speed", "max_error", "max_travel", "max_speed", "max_torque", "max_temperature"];
-  const fields = ["swap_roles", "direction", "motion_limits_enabled", ...numbers];
-  const phases = ["待机 / 已停止", "获取控制租约", "中性目标使能中", "正在跟随", "停止中 · 等待确认", "故障停机"];
+  const numbers = ["kp", "kd"];
+  const fields = ["swap_roles", "direction", ...numbers];
+  const phases = ["待机 / 已停止", "获取控制租约", "中性目标使能中", "正在跟随", "停止中 · 等待确认", "输出已中性 · 检查原因"];
   let session = "", data = null, dirty = false, initialized = false, busy = false;
   let heartbeatPending = false, lastSeen = 0, disconnected = true, history = [], mapping = "";
   let startGeneration = 0;
@@ -37,7 +37,7 @@
       const token = session;
       session = "";
       fetch("/api/release", {method: "POST", headers: {"Content-Type": "application/json", "X-Control-Session": token},
-        body: "{}", keepalive: true}).catch(error => notice(`停止请求未送达，心跳保护将接管：${error.message}`, true));
+        body: "{}", keepalive: true}).catch(error => notice(`网页会话释放未送达，运行不受影响：${error.message}`, true));
     }
     notice(message, true);
     controls();
@@ -53,7 +53,6 @@
     const idle = online && data?.configuration_fresh && motorsReady
       && state?.stop_confirmed && [0, 5].includes(state.phase);
     $("edit-fields").disabled = !idle || busy || document.hidden;
-    $("limit-fields").disabled = !$("motion_limits_enabled").checked;
     $("start").disabled = !idle || busy || !initialized || document.hidden;
     $("stop").disabled = false;
     $("dirty").textContent = dirty ? "有未应用修改；开始时会应用当前全部配置" : "配置来自控制器；运行期间不可修改";
@@ -67,8 +66,7 @@
     $("availability").classList.toggle("blocked", !idle);
   }
   function readSettings() {
-    const settings = {swap_roles: $("swap_roles").value === "true", direction: Number($("direction").value),
-      motion_limits_enabled: $("motion_limits_enabled").checked};
+    const settings = {swap_roles: $("swap_roles").value === "true", direction: Number($("direction").value)};
     for (const name of numbers) {
       if ($(name).value.trim() === "") throw new Error(`${name} 不能为空`);
       const value = Number($(name).value);
@@ -135,8 +133,7 @@
     const configuration = data.configuration;
     if (configuration && (!dirty || !initialized)) {
       for (const name of fields) {
-        if (name === "motion_limits_enabled") $(name).checked = configuration[name];
-        else $(name).value = String(configuration[name]);
+        $(name).value = String(configuration[name]);
       }
       $("swap_roles").options[0].textContent = `${configuration.leader} → ${configuration.follower}`;
       $("swap_roles").options[1].textContent = `${configuration.follower} → ${configuration.leader}`;
@@ -159,21 +156,21 @@
       $("ideal").textContent = current ? format(state.ideal_position) : "—";
       $("target").textContent = current ? format(state.target_position) : "—";
       $("error").textContent = current ? format(state.following_error) : "—";
-      $("origins").textContent = `启动偏置：主 ${format(state.leader_origin)} rad / 从 ${format(state.follower_origin)} rad · ${state.direction === 1 ? "同向" : "反向"} · ${state.operator_guarded ? "网页心跳保护生效" : "未由网页启动"}`;
+      $("origins").textContent = `启动偏置：主 ${format(state.leader_origin)} rad / 从 ${format(state.follower_origin)} rad · ${state.direction === 1 ? "同向" : "反向"}`;
       if (current && [state.ideal_position, data.motors[state.follower].position, state.target_position].every(Number.isFinite)) {
         history.push({time: Date.now(), values: [state.ideal_position, data.motors[state.follower].position, state.target_position]});
         if (history.length > 200) history.shift();
       }
       if ([4, 5].includes(state.phase)) notice(state.message, true);
       else if (!disconnected && state.phase === 0 && previousPhase === 4) notice("两台已确认失能，可重新配置或开始。");
-      else if (!disconnected && state.phase === 3 && previousPhase !== 3) notice("主从跟随已确认。请保持控制页面可见；可随时点击停止。");
+      else if (!disconnected && state.phase === 3 && previousPhase !== 3) notice("主从跟随已确认。可随时点击停止；关闭页面不会结束跟随。");
     }
     $("events").replaceChildren(...[...data.events].reverse().map(event => {
       const item = document.createElement("li"), time = document.createElement("time");
       time.textContent = new Date(event.time * 1000).toLocaleTimeString();
       item.append(time, document.createTextNode(event.message)); return item;
     }));
-    $("connection").textContent = disconnected ? "状态过期，禁止开始" : "状态实时更新 · 浏览器心跳 250 ms";
+    $("connection").textContent = disconnected ? "状态过期，禁止开始" : "状态实时更新 · 网页会话与运行独立";
     if (disconnected && session) abandon("控制器状态断开，已释放网页控制");
     controls(); draw();
   }
@@ -189,7 +186,7 @@
       }
     } catch (error) {
       disconnected = true;
-      abandon(`连接失败：${error.message}；请确认设备最终停止状态`);
+      abandon(`连接失败：${error.message}；控制器运行状态未知`);
       if (data) render({...data, connected: false});
     } finally {
       setTimeout(poll, 200);
@@ -238,10 +235,10 @@
     }
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) abandon("控制页面已隐藏，已请求释放并停止");
+    if (document.hidden) abandon("控制页面已隐藏；网页会话已释放，跟随继续");
     else controls();
   });
-  window.addEventListener("pagehide", () => abandon("控制页面已关闭，已请求停止"));
+  window.addEventListener("pagehide", () => abandon("控制页面已关闭；跟随继续"));
   window.addEventListener("resize", draw);
   setInterval(async () => {
     if (lastSeen && Date.now() - lastSeen > 1000 && !disconnected) {

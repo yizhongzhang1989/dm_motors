@@ -114,6 +114,7 @@ class Dashboard(Node):
         self.topic_transport.target_listener = self.on_target_result
         self.target_client = self.topic_transport.endpoint("target")
         self.rate_client = self.topic_transport.endpoint("control_rate")
+        self.thermal_client = self.topic_transport.endpoint("thermal_limits")
         self.subscription = self.create_subscription(MotorState, "state", self.on_state, 1)
         self.feedback_subscription = self.create_subscription(
             MotorFeedback, "feedback", self.on_feedback,
@@ -147,7 +148,7 @@ class Dashboard(Node):
 
     def on_state(self, msg):
         if msg.motor_id != self.motor_id:
-            self.stop_async("Wrong motor ID on state topic; check namespace/remapping.", release=True)
+            self.neutral_async("Wrong motor ID on state topic; check namespace/remapping.", release=True)
             return
         with self.lock:
             self.state = {name: plain_message(getattr(msg, name)) for name in msg.get_fields_and_field_types()
@@ -164,7 +165,7 @@ class Dashboard(Node):
 
     def on_feedback(self, msg):
         if msg.motor_id != self.motor_id:
-            self.stop_async("Wrong motor ID on feedback topic; check namespace/remapping.", release=True)
+            self.neutral_async("Wrong motor ID on feedback topic; check namespace/remapping.", release=True)
             return
         with self.stream_condition:
             if self.last_feedback_count is not None:
@@ -197,7 +198,7 @@ class Dashboard(Node):
                     or msg.token != self.driver_token or msg.target_sequence < self.sequence):
                 return
             if not msg.success:
-                self.stop_async(f"Driver rejected topic target: {msg.message}", release=True)
+                self.neutral_async(f"Driver rejected topic target: {msg.message}", release=True)
 
     def snapshot(self, session):
         with self.lock:
@@ -325,11 +326,11 @@ class Dashboard(Node):
                     if not response.success:
                         raise RuntimeError(response.message)
                     if expired or time.monotonic() >= now + response.remaining:
-                        self.stop_async("Lease renewal arrived after expiry; control revoked.", release=True)
+                        self.neutral_async("Lease renewal arrived after expiry; control revoked.", release=True)
                     else:
                         self.driver_deadline = now + response.remaining
                 except Exception as error:
-                    self.stop_async(f"Driver lease renewal failed: {error}", release=True)
+                    self.neutral_async(f"Driver lease renewal failed: {error}", release=True)
 
         future.add_done_callback(renewed)
 
@@ -350,21 +351,28 @@ class Dashboard(Node):
         future.add_done_callback(discovered)
 
     def stop_async(self, reason, release=False):
+        """Explicit stop only; asynchronous failures must use neutral_async."""
+        return self.withdraw_async(reason, release, MotorOperation.Request.DISABLE)
+
+    def neutral_async(self, reason, release=False):
+        return self.withdraw_async(reason, release, MotorOperation.Request.NEUTRAL)
+
+    def withdraw_async(self, reason, release, operation):
         self.disarm(reason, release)
         self.get_logger().warning(reason)
         if not self.enable_client.is_ready():
-            self.get_logger().error("Disable unconfirmed: controller command topic unavailable; watchdog is required.")
+            self.get_logger().error("Output withdrawal unconfirmed: controller command topic unavailable.")
             return None
-        future = self.enable_client.call_async(MotorOperation.Request(operation=MotorOperation.Request.DISABLE))
+        future = self.enable_client.call_async(MotorOperation.Request(operation=operation))
         self.stop_future = future
 
         def done(result):
             try:
                 response = result.result()
                 if not response.success:
-                    self.get_logger().error(f"Disable rejected: {response.message}")
+                    self.get_logger().error(f"Output withdrawal rejected: {response.message}")
             except Exception as error:
-                self.get_logger().error(f"Disable request failed: {error}")
+                self.get_logger().error(f"Output withdrawal failed: {error}")
 
         future.add_done_callback(done)
         return future
@@ -383,9 +391,9 @@ class Dashboard(Node):
         if expired:
             self.disarm("Browser heartbeat expired; this source keepalive released.", release=True)
         elif disconnected:
-            self.stop_async("Motor state disconnected; target cleared and disable requested.", release=True)
+            self.neutral_async("Motor state disconnected; target cleared; neutral output requested.", release=True)
         elif task_expired:
-            self.stop_async("Task acknowledgement/result timeout; outcome unknown, disable requested.")
+            self.neutral_async("Task acknowledgement/result timeout; outcome unknown; neutral output requested.")
             with self.lock:
                 self.task["state"] = "unknown"
 
@@ -448,15 +456,15 @@ class Dashboard(Node):
                         self.apply(session, {field: neutral[field] for field in MODE_FIELDS[neutral["mode"]]})
                         break
                     if time.monotonic() >= deadline:
-                        raise ApiError(504, "Enable feedback timeout; disable requested.")
+                        raise ApiError(504, "Enable feedback timeout; neutral output requested.")
                     time.sleep(0.005)
             except ApiError:
-                self.stop_async("Enable failed or unconfirmed; target cleared and disable requested.",
+                self.neutral_async("Enable failed or unconfirmed; target cleared; neutral output requested.",
                                 release=generation != self.generation)
                 raise
             with self.lock:
                 if generation != self.generation:
-                    self.stop_async("Enable superseded; driver lease revoked and disable requested.", release=True)
+                    self.neutral_async("Enable superseded; driver lease revoked; neutral output requested.", release=True)
                     raise ApiError(409, "Enable superseded by STOP or session expiry; target is not armed.")
                 self.notice = result["message"]
             return result
@@ -487,7 +495,7 @@ class Dashboard(Node):
         try:
             self.topic_transport.publish_target(request)
         except RuntimeError as error:
-            self.stop_async("Target publication failed; control lease revoked.", release=True)
+            self.neutral_async("Target publication failed; control lease revoked.", release=True)
             raise ApiError(503, str(error)) from error
         with self.lock:
             self.require_session(session)
@@ -556,6 +564,27 @@ class Dashboard(Node):
             request = MotorRequest(token=self.driver_token, value=rate)
             response = self.command_response(self.rate_client, request, generation)
             return {"message": response.message, "control_rate": response.control_rate}
+        finally:
+            self.operation_lock.release()
+
+    def set_thermal_limits(self, session, body):
+        fields = ("mos_temperature_stop", "rotor_temperature_stop")
+        if set(body) != set(fields):
+            raise ApiError(400, "Both MOS and rotor temperature thresholds are required.")
+        values = {name: finite_number(body[name], name) for name in fields}
+        if any(not 0 < value <= 255 for value in values.values()):
+            raise ApiError(400, "Temperature thresholds must be in (0,255] degrees Celsius.")
+        if not self.operation_lock.acquire(blocking=False):
+            raise ApiError(409, "Another operation is pending.")
+        try:
+            with self.lock:
+                self.require_session(session)
+                generation = self.generation
+            response = self.command_response(self.thermal_client, MotorRequest(**values), generation)
+            with self.lock:
+                if self.capabilities:
+                    self.capabilities["configuration"].update(values)
+            return {"message": response.message, **values}
         finally:
             self.operation_lock.release()
 
@@ -629,10 +658,10 @@ class Dashboard(Node):
                             handle = response.result()
                             if generation != self.generation:
                                 if handle.accepted and not self.armed:
-                                    self.stop_async("Late task acceptance after STOP; disable requested.")
+                                    self.neutral_async("Late task acceptance after session change; neutral output requested.")
                                 return
                             if not handle.accepted:
-                                self.stop_async("Driver rejected task; inspect limits and task parameters.")
+                                self.neutral_async("Driver rejected task; inspect limits and task parameters.")
                                 self.task["state"] = "rejected"
                                 return
                             self.task_handle = handle
@@ -642,7 +671,7 @@ class Dashboard(Node):
                             self.notice = self.task["message"]
                             handle.get_result_async().add_done_callback(completed)
                         except Exception as error:
-                            self.stop_async(f"Task acceptance failed: {error}")
+                            self.neutral_async(f"Task acceptance failed: {error}")
                             self.task["state"] = "failed"
 
                 def completed(response):
@@ -660,7 +689,7 @@ class Dashboard(Node):
                             self.task_handle = None
                             self.notice = result.message
                         except Exception as error:
-                            self.stop_async(f"Task result failed: {error}")
+                            self.neutral_async(f"Task result failed: {error}")
                             self.task["state"] = "failed"
 
                 future.add_done_callback(accepted)
@@ -948,6 +977,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 result = node.operation(self.session(), body)
             elif path == "/api/control-rate":
                 result = node.set_control_rate(self.session(), body)
+            elif path == "/api/thermal-limits":
+                result = node.set_thermal_limits(self.session(), body)
             elif path == "/api/registers":
                 result = node.read_registers(body)
             elif path == "/api/register-write":
@@ -971,7 +1002,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.server.node.get_logger().warning(f"HTTP control rejected ({error.status}): {error}")
             self.json_response(error.status, {"error": str(error)})
         except Exception as error:
-            self.server.node.stop_async(f"Unexpected web control error: {error}", release=True)
+            self.server.node.neutral_async(f"Unexpected web control error: {error}", release=True)
             self.server.node.get_logger().error(f"HTTP POST failed: {error}")
             self.json_response(500, {"error": "Control operation failed; target cleared. See server log."})
 

@@ -149,6 +149,9 @@ Output differential_output(
   for (size_t i = 0; i < 2; ++i) {
     out.coupling_torque[i] = raw_spring[i] * out.coupling_scale;
     out.targets[i].t = feedforward[i] + out.quantization_torque[i] + out.coupling_torque[i];
+    if (settings.nearest_feedforward) {
+      out.targets[i].t += limits[i].direction * (torque_bin[i] / 2);
+    }
     const auto decoded = encode_decode(out.targets[i], limits[i]);
     out.decoded_kp = decoded.kp; out.decoded_kd = decoded.kd;
     out.estimated_torque[i] = limits[i].direction * (decoded.kd * ve[i] + decoded.t);
@@ -193,26 +196,27 @@ void Settings::validate() const
     default:
       throw std::invalid_argument("Unknown bilateral coupling mode");
   }
-  if (stiffness < 0 || gains.kp > 500 ||
-    (control_mode == ControlMode::DifferentialTorque && stiffness > 500) ||
-    coupling_damping < 0 || local_damping < 0 ||
-    gains.kd > dm_motor::max_kd || max_torque < 0 || max_feedback_torque <= 0 ||
-    max_travel <= 0 || warning_temperature < 0 || warning_temperature >= max_temperature ||
-    max_temperature > 120)
+  if (nearest_feedforward && (control_mode != ControlMode::DifferentialTorque ||
+    coupling_mode != CouplingMode::Bilateral || stiffness != 500 ||
+    coupling_damping != .65 || local_damping != .2 || max_torque != 0))
   {
-    throw std::invalid_argument("Invalid gains or motion limits; mapped MIT Kp/Kd must respect driver limits");
+    throw std::invalid_argument("nearest_feedforward requires bilateral differential K500/Dc0.65/Dl0.2/max_torque0");
+  }
+  if (stiffness < 0 || gains.kp > 500 ||
+    coupling_damping < 0 || local_damping < 0 ||
+    gains.kd > dm_motor::max_kd || max_torque < 0)
+  {
+    throw std::invalid_argument("Nonnegative gains required; mapped MIT Kp/Kd must respect the wire range");
   }
   if (friction_compensation_fraction < 0 || friction_compensation_fraction > 1 ||
-    friction_torque_limit <= 0 || friction_torque_limit > 0.5)
+    friction_torque_limit <= 0)
   {
-    throw std::invalid_argument("Friction fraction must be in 0..1 and torque limit in (0,0.5] Nm");
+    throw std::invalid_argument("Friction fraction must be in 0..1 and its assistance budget must be positive");
   }
-  if (extra_viscous[0] < 0 || extra_viscous[0] > 0.05 ||
-    extra_viscous[1] < 0 || extra_viscous[1] > 0.05 ||
-    extra_viscous_velocity_limit < 0 || extra_viscous_velocity_limit > 50 ||
+  if (extra_viscous[0] < 0 || extra_viscous[1] < 0 || extra_viscous_velocity_limit < 0 ||
     ((extra_viscous[0] > 0 || extra_viscous[1] > 0) && extra_viscous_velocity_limit == 0))
   {
-    throw std::invalid_argument("Extra viscosity must be in [0,0.05] Nm s/rad with an explicit speed ceiling in (0,50] rad/s");
+    throw std::invalid_argument("Extra viscosity must be nonnegative with an explicit positive model velocity domain");
   }
   if (feedback_age < 0.002 || feedback_age > 0.1 || pair_skew <= 0 || pair_skew > feedback_age ||
     feedback_stop <= feedback_age || feedback_stop > 0.5 || recovery_time < 0.01 || recovery_time > 1)
@@ -556,22 +560,11 @@ Output symmetric_targets(
   return result;
 }
 
-void check_motion(const Sample & sample, double origin, double temperature, const Settings & settings)
+void check_motion(const Sample & sample, double origin, double temperature, const Settings &)
 {
   finite_sample(sample);
   if (!std::isfinite(origin) || !std::isfinite(temperature)) {
     throw std::runtime_error("Non-finite bilateral feedback");
-  }
-  if (settings.motion_limits_enabled) {
-    if (std::abs(sample.position - origin) > settings.max_travel) {
-      throw std::runtime_error("Bilateral travel limit exceeded");
-    }
-    if (std::abs(sample.torque) > settings.max_feedback_torque) {
-      throw std::runtime_error("Bilateral measured torque limit exceeded");
-    }
-    if (temperature >= settings.max_temperature) {
-      throw std::runtime_error("Bilateral temperature limit exceeded");
-    }
   }
 }
 

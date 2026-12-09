@@ -235,6 +235,9 @@ def main():
             if sha(trial / filename) != digest:
                 raise ValueError(f"Frozen real input changed: {trial / filename}")
         configuration = result["effective_configuration"]
+        if configuration.get("spring_high_frequency_ratio", 1.) not in (None, 1.):
+            raise ValueError("Historical identified comparison does not replay spring shaping; "
+                             "use the matching synchronized production fixture and explicit shape parameters")
         if configuration["control_mode"] != "differential_torque" or configuration["direction"] != 1:
             raise ValueError("Fixture requires the matching differential control convention")
         case = dict(speed=result["requested_speed"], duration=geometry(result["requested_speed"])["duration"],

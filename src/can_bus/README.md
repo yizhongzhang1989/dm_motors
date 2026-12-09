@@ -93,8 +93,8 @@ they do not wait for the `io_rate` timer. Client rate ceilings, coalescing, TTLs
 RX-readiness and maintenance ownership still apply. The periodic timer remains
 responsible for physical RX polling, watchdog/lease checks and rate-limited
 pending traffic; lowering it therefore still increases hardware receive latency.
-Fault heartbeats also trigger an immediate drain so registered STOP frames do
-not wait for the next periodic tick. Pending priority STOP frames precede other
+Fault heartbeats also trigger an immediate drain so a registered neutral fallback
+does not wait for the next periodic tick. Pending priority STOP frames precede other
 clients' normal frames within a drain batch.
 
 Private filtered RX is forwarded directly to device clients before optional
@@ -206,7 +206,11 @@ Custom middleware profiles need their own process-failure and latency qualificat
   as read-only; the broker remains protocol-neutral. Unregistered frames,
   active traffic and priority-two parameter traffic do not get this exception.
 * Publish `Heartbeat` on `heartbeat` every 50 ms: `token`, `epoch`, separate
-  monotonic `sequence`, `quiet`, `fault`, `sent_steady`. Quiet means physically
+  monotonic `sequence`, `quiet`, `fault`, `sent_steady`, `neutral_frame_valid`, and
+  `neutral_frame`. A neutral fallback must match the client’s owned TX route and
+  must not equal a registered STOP. The motor bridge binds it only after mode
+  readback, withdraws it during mode changes, and waits for heartbeat sequence
+  acknowledgement before enabling. Quiet means physically
   disabled, not merely that the sender has no queued command. Activity
   atomically clears quiet. After activity, even a newer quiet heartbeat
   cannot restore quiet until an exact registered stop has been dispatched
@@ -250,20 +254,28 @@ Each client can transmit at most its registered `max_tx_hz`; emergency stops
 are exempt. TTL is measured from publication, including DDS and local queues.
 The I/O timer has bounded physical reads.
 
-Lease expiry clears work, revokes the token, and sends the opaque stops once.
-An explicitly reported ungrouped fault sends stops and rejects activity but
-keeps the token, RX, stop transmission, and read-only polling alive; an
-explicit host reset can clear that client's fault flag without registering
-again. A nonempty fault group latches and stops/revokes all its
-members independently of motor processes. A fresh same-name registration can
-replace revoked ownership but cannot clear a latched fault group, and the
-motor bridge still requires disabled startup confirmation and explicit enable.
-Maintenance expiry similarly revokes its owner. Hardware
-failure latches `ready=false` and attempts all stops; failed hardware cannot
-guarantee stop delivery, so devices still need their own watchdogs.
+Lease expiry clears active work, revokes the token, and sends the confirmed
+neutral fallback once, if one is bound. It never substitutes an automatic disable
+for source loss. Already queued explicit STOPs retain priority. An ungrouped
+fault neutralizes and rejects activity while keeping its token, RX, explicit STOP
+and read-only polling available; an explicit host reset can clear that flag.
+A nonempty fault group latches and revokes its members with the same neutral
+fallback. A fresh same-name registration can replace revoked ownership but
+cannot clear a latched fault group; startup still requires confirmed disabled
+status and an explicit enable. Maintenance expiry similarly revokes its owner.
+Hardware failure latches `ready=false` and attempts known neutral fallbacks.
+Unknown mode has no fallback. A broken transport cannot guarantee delivery,
+so the device watchdog remains the boundary for complete host/link death.
+Explicit bus shutdown sends registered STOPs, including previously revoked
+sources. User-configured thermal disable is requested by the motor layer.
 Distributed faults deliberately require bus/client relaunch; there is no
 automatic group reset, replacement registration, reconnect, or resume.
 Repeated stale traffic cannot revive a token.
+
+The debug dashboard’s “停止并释放调试租约” button explicitly submits the
+registered STOP frames before releasing its session (`POST /api/release` with
+`stop: true`). The response reports submission, not confirmed wire delivery.
+Passive release, page closure and heartbeat expiry do not submit STOP frames.
 
 ## Simulation and library
 

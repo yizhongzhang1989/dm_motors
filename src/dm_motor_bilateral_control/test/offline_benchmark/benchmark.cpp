@@ -1,7 +1,7 @@
 // Pure offline causal queue fixture. No ROS runtime, transport, or hardware initialization.
 #include "controller.hpp"
 #include <dm_motor_control/system_parameters.hpp>
-#include "dm_motor_control/simulation/device.hpp"
+#include "dm_motor_control/simulation/model.hpp"
 #include <yaml-cpp/yaml.h>
 #include <array>
 #include <algorithm>
@@ -106,6 +106,8 @@ int main(int argc, char**argv){
       throw std::runtime_error("Usage: offline_bilateral_benchmark MODELS.json CASE.json TRACE.csv");
     }
     const auto models = YAML::LoadFile(argv[1]), c = YAML::LoadFile(argv[2]);
+    const auto transport = dm_motor::simulation::device_parameters(
+      dm_motor::simulation::motor_model_values(models, "motor_1"));
     auto d = [&](const char*k, double v){
                return c[k]?c[k].as<double>():v;
              };
@@ -129,7 +131,7 @@ int main(int argc, char**argv){
     if (hand_axis > 1) {
       throw std::runtime_error("Invalid hand axis");
     }
-    const Tick period = ticks(.002), brokerperiod = ticks(.001), c2d = ticks(d("c2d", 0)), wire = ticks(d("wire", .001)), back = ticks(d("back", .001)), d2c = ticks(d("d2c", 0));
+    const Tick period = ticks(.002), brokerperiod = ticks(.001), c2d = ticks(d("c2d", 0)), wire = ticks(d("wire", models["schema_version"] ? transport.command_delay : .001)), back = ticks(d("back", models["schema_version"] ? transport.feedback_delay : .001)), d2c = ticks(d("d2c", 0));
     const std::array<Tick, 2> phases{{0, ticks(d("stagger", .001))}};
     if (phases[1] >= period) {
       throw std::runtime_error("Invalid stagger");
@@ -180,50 +182,16 @@ int main(int argc, char**argv){
       (calibration_namespace.empty() ? "" : "/");
     for (size_t i = 0; i < 2; ++i) {
       auto&m = pars[i];
-      const auto n = models["motor_" + std::to_string(i + 1)];
+      const auto n = dm_motor::simulation::motor_model_values(models, "motor_" + std::to_string(i + 1));
+      m = dm_motor::simulation::device_parameters(n);
       m.motor.id = i + 1;
       m.motor.master = 0;
       m.motor.mode = dm_motor::Mode::Mit;
-      m.motor.mapping = {n["mapping_position"].as<double>(), n["mapping_velocity"].as<double>(), n["mapping_torque"].as<double>()};
       m.integration_step = step;
-      m.physics.inertia = n["inertia"].as<double>();
-      m.physics.viscous_friction = n["viscous_friction"].as<double>();
-      m.physics.coulomb_friction = n["coulomb_friction"].as<double>();
-      m.physics.static_friction = n["static_friction"].as<double>();
-      m.physics.stribeck_velocity = n["stribeck_velocity"].as<double>();
-      m.physics.friction_negative_scale = n["friction_negative_scale"].as<double>();
-      m.physics.gravity_torque = n["gravity_torque"].as<double>();
-      m.physics.gravity_offset = n["gravity_offset"].as<double>();
-      m.physics.joint_stiffness = n["joint_stiffness"].as<double>();
-      m.physics.load_torque = n["load_torque"].as<double>();
-      m.physics.max_torque = n["max_torque"].as<double>();
-      m.physics.no_load_speed = n["no_load_speed"].as<double>();
-      m.physics.constant_torque_speed = n["constant_torque_speed"].as<double>();
-      m.physics.torque_time_constant = n["torque_time_constant"].as<double>();
-      m.physics.lower_limit = n["lower_limit"].as<double>();
-      m.physics.upper_limit = n["upper_limit"].as<double>();
-      m.physics.contact_stiffness = n["contact_stiffness"].as<double>();
-      m.physics.contact_damping = n["contact_damping"].as<double>();
-      m.physics.ambient_temperature = n["ambient_temperature"].as<double>();
-      m.physics.heat_capacity = n["heat_capacity"].as<double>();
-      m.physics.thermal_resistance = n["thermal_resistance"].as<double>();
-      m.physics.winding_resistance = n["winding_resistance"].as<double>();
-      m.physics.torque_constant = n["torque_constant"].as<double>();
-      m.physics.initial_position = n["initial_position"].as<double>();
-      m.physics.initial_velocity = n["initial_velocity"].as<double>();
-      m.bus_voltage = n["bus_voltage"].as<double>();
-      m.velocity_time_constant = n["velocity_time_constant"].as<double>();
-      m.feedback_velocity_time_constant = n["feedback_velocity_time_constant"].as<double>();
-      m.feedback_velocity_delay = n["feedback_velocity_delay"].as<double>();
-      m.feedback_torque_time_constant = n["feedback_torque_time_constant"].as<double>();
-      m.feedback_torque_delay = n["feedback_torque_delay"].as<double>();
-      m.velocity_kp = n["velocity_kp"].as<double>();
-      m.velocity_ki = n["velocity_ki"].as<double>();
-      m.position_kp = n["position_kp"].as<double>();
-      m.position_ki = n["position_ki"].as<double>();
-      m.anchor_stiffness = n["anchor_stiffness"].as<double>();
-      m.physics.friction_model = n["friction_model"].as<std::string>();
-      m.feedback_velocity_source = n["feedback_velocity_source"].as<std::string>();
+      if (models["schema_version"] &&
+        ((!c["wire"] && m.command_delay != transport.command_delay) ||
+        (!c["back"] && m.feedback_delay != transport.feedback_delay)))
+      {throw std::invalid_argument("This benchmark requires common bus delays or explicit scenario overrides");}
       m.physics.inertia *= axis("inertia_scale", i, 1);
       m.physics.coulomb_friction *= axis("friction_scale", i, 1);
       m.physics.static_friction *= axis("friction_scale", i, 1);

@@ -1,0 +1,41 @@
+--- a/src/bilateral_control_node.cpp
++++ b/src/bilateral_control_node.cpp
+@@ -24,6 +24,25 @@
+ #include <map>
+ #include <random>
+ #include <sstream>
++
++namespace dm_motor {
++inline void attach_margin_observed_session(
++  rclcpp::Node & node, MotorSession & axis,
++  std::function<void(const MotorSession::Reply &)> on_reply)
++{
++  if (axis.name.empty() || axis.name.back() == '/') {
++    throw std::invalid_argument("Motor namespaces must be nonempty without trailing slash");
++  }
++  axis.name = node.get_node_topics_interface()->resolve_topic_name(axis.name);
++  axis.control = node.create_publisher<MotorSession::Request>(axis.name + "/control", rclcpp::QoS(64).reliable());
++  axis.setpoint = node.create_publisher<MotorSession::Setpoint>(axis.name + "/setpoint", rclcpp::QoS(1).best_effort());
++  axis.states = node.create_subscription<MotorSession::State>(
++    axis.name + "/state", rclcpp::QoS(1).reliable(),
++    [&axis](MotorSession::State::ConstSharedPtr state) {axis.state = *state; axis.received = steady_seconds();});
++  axis.replies = node.create_subscription<MotorSession::Reply>(
++    axis.name + "/control_result", rclcpp::QoS(256).best_effort(), std::move(on_reply));
++}
++}
+ 
+ namespace dm_motor_bilateral_control
+ {
+@@ -194,7 +213,11 @@
+     client << "bilateral_" << std::hex << random() << random();
+     client_ = client.str();
+     for (size_t i = 0; i < 2; ++i) {
+-      dm_motor::attach_motor_session(*this, axes_[i], [this, i](const Reply & reply) {receive_reply(i, reply);});
++      if (settings_.research_margin_064) {
++        dm_motor::attach_margin_observed_session(*this, axes_[i], [this, i](const Reply & reply) {receive_reply(i, reply);});
++      } else {
++        dm_motor::attach_motor_session(*this, axes_[i], [this, i](const Reply & reply) {receive_reply(i, reply);});
++      }
+       feedback_[i] = create_subscription<Feedback>(axes_[i].name + "/feedback", research_ordinary_k20_ ? rclcpp::QoS(256).best_effort() : rclcpp::QoS(256).reliable(),
+         [this, i](const Feedback & message) {receive_feedback(i, message);});
+     }

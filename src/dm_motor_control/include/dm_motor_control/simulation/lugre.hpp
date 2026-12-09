@@ -85,7 +85,12 @@ inline Step integrate(const PhysicsParameters & p, PhysicsState & state, double 
     if (residual(low) > 0 || residual(high) < 0) {
       throw std::runtime_error("LuGre monotone root is not bracketed");
     }
-    for (unsigned iteration = 0; iteration < 96; ++iteration) {
+    // The global force bracket stays wide even when free relaxation makes the
+    // velocity extremely small. A fixed 96 bisections then leaves an absolute
+    // root error large enough to fail the relative work identity. Resolve the
+    // root to adjacent long doubles, with a finite budget for tiny states;
+    // retain the same energy check below and never snap the state to rest.
+    for (unsigned iteration = 0; iteration < 2048; ++iteration) {
       const long double middle = low + (high - low) / 2;
       if (middle == low || middle == high) {break;}
       const long double value = residual(middle);

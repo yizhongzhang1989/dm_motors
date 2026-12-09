@@ -1,6 +1,21 @@
 # 三电机双边力控物理台架配置
 
-[bilateral_physical_rig.yaml](bilateral_physical_rig.yaml) 是当前 A/B/C 台架的显式真机运行配置，复用现有启动代码。它固定了 2026-11-05 所选的 B100 减阻参数：13.2 rad/s 往返、释放、统一冷启动及标定历史恢复已通过；**V16正式连续变速验收通过，总长302.04 s、运动301.24 s、17组、408次速度目标阶跃，全部高速固定窗口三轴实测均达到4π rad/s，结束后三轴停止确认**。软件与交付验证的作用域见[阶段报告](../docs/experiment-history.md#three-motor-bilateral-baseline-2026-11-05)。普通 [dm_motors.yaml](dm_motors.yaml) 的默认行为没有改变。
+**用途纠正：本文件及同名YAML是11月10日B自由台架的历史配置，不能作为当前双面挡板台架的启动／运动说明。** 当前部署和验收以[唯一当前状态](../docs/bilateral-current-status.json)及[最新目标与流程复核](../docs/bilateral-goal-and-workflow-review-20261202.md)为准。以下高速结果和冷启动步骤仅供复现旧工装条件，参数数值保持历史原样。
+
+2026-11-10 当时选择为 **静态名义 K200/D0.65，弹簧频率整形 r=0.375、τ=0.04 s**，摩擦补偿比例0.3。
+整形响应 `H(s)=0.375+0.625/(1+0.04s)`：直流刚度系数200，高频极限75 Nm/rad；**不是全频段K200**。
+在重新固定A/C、B自由的台架上，通过301.24秒连续运动、612个速度窗口，以及七轮规定速度释放。
+0.3 rad/s三轮用C P5/D1、5秒准备；1.5、6、13.2 rad/s用C P10/D0.6，最高速重复两轮。
+从本配置读取参数后的施力重复和六档速度复核也已完成。A/B事件反馈、C周期反馈，RAM带宽分别100/40 Hz。
+
+同带宽施力对照中，0.8/1.2 Nm输入的A/B位置误差RMS平均降低17.3%/31.9%。
+连续变速长测的RMS比历史未整形K75长测高12.2%，故不把本配置称为所有工况下更同步。
+A/C总间隙约0.0214 rad；当时B实体止挡尚未安装。11月17日用户已安装刚性/厚硅胶双面挡板，之后的真实接触证据见新的验收核查。
+方法、完整证据和适用范围见[静态K200整形验证报告](../docs/shaped-stiffness-200-20261110.md)。
+此前未整形K75的验收见[重新固定后的复验报告](../docs/bilateral-free-release-20261110.md)；
+[2026-11-09报告](../docs/bilateral-free-release-20261109.md)、下文V16和旧安装前缀均为历史证据。
+
+[bilateral_physical_rig.yaml](bilateral_physical_rig.yaml) 是当时 A/B/C 自由台架的显式真机运行配置，复用现有启动代码。它固定了 2026-11-05 所选的 B100 减阻参数：13.2 rad/s 往返、释放、统一冷启动及标定历史恢复已通过；**V16正式连续变速验收通过，总长302.04 s、运动301.24 s、17组、408次速度目标阶跃，全部高速固定窗口三轴实测均达到4π rad/s，结束后三轴停止确认**。软件与交付验证的作用域见[阶段报告](../docs/experiment-history.md#three-motor-bilateral-baseline-2026-11-05)。普通 [dm_motors.yaml](dm_motors.yaml) 的默认行为没有改变。
 
 相同B100系数的离线补充也已通过：新增3个短场景加保留的释放覆盖固定4场，另完成一次302.04 s序列。原长序列门与补充实际速度诊断分开，释放仍只有0.1238个百分点余量；条件及原B80证据边界见[仿真验证范围](../docs/experiment-history.md#three-motor-bilateral-baseline-2026-11-05)。
 
@@ -21,28 +36,27 @@
 | 参数 | A/B | C |
 | --- | ---: | ---: |
 | 控制 / 状态频率 | 500 / 500 Hz | 500 / 500 Hz |
+| 反馈发布 | 事件触发 | 周期触发 |
 | 模式 | MIT | MIT |
 | 启动 RAM 速度带宽 | 100 Hz | 40 Hz |
 | 指令超时 | 0.25 s | 0.12 s |
 | 设备通信 watchdog | 0.2 s | 0.1 s |
 | 反馈超时 | 0.1 s | 0.08 s |
-| 请求 / 报告速度门限 | 26 / 26 rad/s | 16 / 16 rad/s |
-| 请求 / 估算 / 报告力矩门限 | 0 / 0 / 0：不加额外门限 | 4 / 4 / 4 Nm |
 | MOS / 转子温度门限 | 50 / 50 °C | 48 / 48 °C |
-| 主机位置范围 | ±350 rad | ±350 rad |
-| 保护连续样本数 | 1 | 1 |
 
-三轴启用主机保护。启动时在失能条件下读取速度带宽，仅在需要时修改RAM并独立读回，A/B为100 Hz、C为40 Hz，不写Flash。每轮台架实验还要独立读取C的实际值并记录；不同值不能与本分组混合比较。
+三轴仅因显式/预定 STOP 或达到温度阈值而请求软件失能。温度阈值可由用户调整；数据或来源失效时撤销输出并保留使能。启动时在失能条件下读取速度带宽，仅在需要时修改RAM并独立读回，A/B为100 Hz、C为40 Hz，不写Flash。每轮台架实验还要独立读取C的实际值并记录；不同值不能与本分组混合比较。
 
-主机位置范围与 MIT 位置命令编码范围不是同一项。当前 PMAX=12.5，C 的位置参考必须留在原生 ±12.5 rad 内；高速度长行程前需要检查完整轨迹包络。26/16 rad/s 和 4 Nm 是运行保护设置，不是已完成的测试速度或标定有效范围。每轮实验还应有更严格、明确的速度、行程、力矩、温度和持续时间边界。
+当前 PMAX=12.5，C 的位置参考必须留在原生 ±12.5 rad 内；高速度长行程前检查完整轨迹包络。速度、行程和力矩用于协议编码核验、记录及离线评分，不增加软件运动阈值停机。每轮实验预先规定轨迹、持续时间和结束 STOP；失能不能代替释放阶段的实际运动记录。
 
-双边采用 `differential_torque`，显式 `allow_differential_hardware=true`；K=50 Nm/rad、耦合阻尼 0.4975、本地阻尼 0.005 Nm·s/rad，500 Hz，对应原生 P0/D1。`max_torque=0` 不加应用层预算，仍受设备与协议能力约束。控制器每次 START 独立读回 A/B 的 V_BW=100。
+双边采用 `differential_torque`，显式 `allow_differential_hardware=true`；静态名义K=200 Nm/rad、`spring_high_frequency_ratio=0.375`、`spring_transition_time=0.04` s、耦合阻尼 0.65、本地阻尼 0.005 Nm·s/rad，500 Hz，对应原生请求 P0/D1.305。`max_torque=0` 不加应用层预算，仍受设备与协议能力约束。控制器每次 START 独立读回 A/B 的 V_BW=100。
 
-原摩擦补偿开启，比例0.6，使用实测速度。B另加独立台架辨识得到的粘性增益0.02584737521699079 Nm/(rad/s)，速度输入上界13.2 rad/s；A的附加增益为0。两部分共享每轴0.4 Nm补偿上限、原滤波/换向复位/斜率限制。这是显式控制增益，不是把原标定的低速适用域扩大。原模型仍来自同目录 [system_parameters.yaml](system_parameters.yaml) 的真实硬件注册表，没有被替换。控制原理与移植步骤见[双边力控教程](../docs/bilateral-control-tutorial.md)。
+原摩擦补偿开启，比例由0.6调整为0.3，使用实测速度。B另加独立台架辨识得到的粘性增益0.02584737521699079 Nm/(rad/s)，速度输入上界13.2 rad/s；A的附加增益为0。两部分共享每轴0.4 Nm补偿上限、原滤波/换向复位/斜率限制。这是显式控制增益，不是把原标定的低速适用域扩大。原模型仍来自同目录 [system_parameters.yaml](system_parameters.yaml) 的真实硬件注册表，没有被替换。控制原理与移植步骤见[双边力控教程](../docs/bilateral-control-tutorial.md)。
 
-B100表示B附加粘性系数取独立辨识值的100%，不是把原摩擦补偿比例改成100%。13.2 rad/s分组固定窗中，C平均驱动力矩为0.64685 Nm，比B80的0.7101 Nm低8.9%，相对V9原补偿的1.01859 Nm低36.5%。8.9%来自V14/V15同一控制器实例；V9至V15跨控制器版本，36.5%仅描述整套阶段结果，不能单独归因于B100增益。C仍机械连接，其摩擦和惯量参与拖动及释放；这些结果不等于独立A物理标定、惯量消除或任意负载下的最优补偿。
+当前释放验收保留5秒完整零PD观察和原始停稳阈值。1.5、6 rad/s的最晚停稳确认分别为0.80、3.15秒；13.2 rad/s两轮分别为4.60、3.80秒，低速三轮均不超过0.60秒。停稳同时检查位置变化和原始上报速度，不能据有限次数通过宣称任意位置、负载或温度下都可靠。本轮高速最大滑行约10.21 rad，下一次位置轨迹必须先检查当前位置及完整包络。
 
-## 冷启动
+B100表示B附加粘性系数取独立辨识值的100%，不是把原摩擦补偿比例改成100%。以下为原比例0.6时的历史结果：13.2 rad/s分组固定窗中，C平均驱动力矩为0.64685 Nm，比B80的0.7101 Nm低8.9%，相对V9原补偿的1.01859 Nm低36.5%。8.9%来自V14/V15同一控制器实例；V9至V15跨控制器版本，36.5%仅描述整套阶段结果，不能单独归因于B100增益。C仍机械连接，其摩擦和惯量参与拖动及释放；这些结果不等于独立A物理标定、惯量消除或任意负载下的最优补偿。
+
+## 历史自由台架冷启动（不适用于当前双面挡板）
 
 以下命令仅用于原有 CAN、三台驱动和双边进程已结束之后的完整冷启动。当前实例仍在运行时，使用现有面板。首次部署先按[教程第8.1节](../docs/bilateral-control-tutorial.md#simulation)从当前完整源码构建工作区，记录该次构建实际选择的安装前缀。下面的`/absolute/path/to/this-build/install`是占位符，须替换为该前缀；仓库中已有`install/`不等于已构建或已验收当前版本。然后在仓库根目录执行：
 
@@ -55,7 +69,9 @@ ros2 launch dm_motor_bringup bilateral_control.launch.py \
   simulation:=false
 ```
 
-本机V16的已验收安装前缀为`~/.ros/dm_motor_bilateral_control/three-motor-optimization-20261105/final-current-install`，其中双边节点SHA256为`ea0dbba86a6062e8a370385198d4913fcfb72005bc6113ba2a89851b4ef6642c`；这是[本机冷启动记录](/home/robot/.ros/dm_motor_bilateral_control/three-motor-optimization-20261105/runtime/selected-b100-cold-start-01/DEPLOYMENT.json)中的产物身份，不是其他机器的固定安装路径或预期哈希。
+本机历史V16的已验收安装前缀为`~/.ros/dm_motor_bilateral_control/three-motor-optimization-20261105/final-current-install`，其中双边节点SHA256为`ea0dbba86a6062e8a370385198d4913fcfb72005bc6113ba2a89851b4ef6642c`；这是[本机冷启动记录](/home/robot/.ros/dm_motor_bilateral_control/three-motor-optimization-20261105/runtime/selected-b100-cold-start-01/DEPLOYMENT.json)中的产物身份，不是其他机器的固定安装路径或预期哈希。
+
+本轮实际双边产物位于 `~/.ros/dm_motor_optimization/20261109-resume/install-stage19/dm_motor_bilateral_control`，节点SHA256为 `4b3d442db30c74aace499cc459906e8ac5611296a2df1b0b814d44f8f31e6799`。它是本机隔离构建的包前缀，完整依赖和运行进程见现场 `DEPLOYMENT.json`；不能把它当作另一台机器的完整工作区。此次已验证控制器从当前profile读取新增参数；没有把旧V16完整冷启动记录计作stage19的全栈冷启动。
 
 该文件采用项目 `version: 2` 配置格式，传给 `config_file`，不能当作 ROS `--params-file`。串口使用当前台架的 `/dev/serial/by-id/usb-HDSC_CDC_Device_00000000050C-if00`。迁移到其他适配器时编辑该配置中的真实端口；不要把当前标定数值直接套到另一台实物。
 
@@ -71,7 +87,7 @@ ros2 launch dm_motor_bringup bilateral_control.launch.py \
 
 默认监听 `0.0.0.0`；只需本机访问时可以追加 `dashboard_host:=127.0.0.1`。本配置不启动标定节点或标定面板。
 
-启动完成后先确认三轴 `ready`、真实反馈新鲜、失能且无活动目标，双边处于停止；核对模式、驱动频率、限值、模型路径及实际速度带宽。使能后才能确认实际原生 P0/D1 和双边补偿状态。面板能打开或 YAML 解析成功都不能代替这些运行时检查。
+启动完成后先确认三轴 `ready`、真实反馈新鲜、失能且无活动目标，双边处于停止；核对模式、驱动频率、限值、模型路径及实际速度带宽。使能后才能确认实际原生 P0/D1.305 请求和双边补偿状态。面板能打开或 YAML 解析成功都不能代替这些运行时检查。
 
 ## 已有驱动时只附加控制器
 
@@ -86,7 +102,7 @@ ros2 launch dm_motor_bilateral_control bilateral_control.launch.py \
 
 这条命令只创建控制器及其面板，不初始化或修改已有驱动。显式指定两个 profile 选择参数，使附加入口与完整启动使用同一配置；本文件没有单独的 attach profile。所有进程必须使用一致的 ROS 域和 namespace。
 
-双边面板的停止按钮控制 A/B。C 属于台架驱动轴，完整自动试验必须由独立守卫在正常结束和异常时停止 **A/B/C 三轴**，并等待 STOP 请求之后的新鲜失能反馈。此 YAML 不会替代守卫、有限轨迹、记录器或试验报告。当前高速度入口是[独立双边台架工具](../tools/physical_rig/bilateral/README.md)，有固定短轮、释放、连续变速试跑和正式长轮，默认仅生成计划。C的轨迹增益使用已测试的P10/D0.6。旧单轴 `rig_compare.py` 已移出生产树；所有联轴模式复用当前有限轨迹和三轴停机入口。
+双边面板的停止按钮控制 A/B。C 属于台架驱动轴，完整自动试验在预定结束或主动 STOP 时停止 **A/B/C 三轴**，并等待 STOP 请求之后的新鲜失能反馈；采集或来源异常则撤销本试验输出。此 YAML 不会替代守卫、有限轨迹、记录器或试验报告。当前高速度入口是[独立双边台架工具](../tools/physical_rig/bilateral/README.md)，有固定短轮、释放、连续变速试跑和正式长轮，默认仅生成计划。当前连续变速及中高速释放须显式传 `--driver-kp 10 --driver-kd 0.6`；0.3 rad/s 释放使用 `--driver-kp 5 --driver-kd 1 --release-plateau 5`。均需 `--driver-bandwidth 40 --friction-fraction 0.3 --spring-high-frequency-ratio 0.375 --spring-transition-time 0.04`，核对实际读回及完整轨迹包络。旧单轴 `rig_compare.py` 已移出生产树；所有联轴模式复用当前有限轨迹和三轴停止入口。
 
 ## 仿真与验证状态
 

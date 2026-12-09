@@ -1,0 +1,103 @@
+{
+  "schema": "spatial_ripple_frozen_v1",
+  "alpha": 0.25,
+  "design_velocity": -0.29,
+  "lead_seconds": 0.0023,
+  "phase_anchor": -311.1932146965627,
+  "quantum": 0.004884004884004884,
+  "cap_codes": 6,
+  "feedback_age_limit": 0.01,
+  "step_gap_limit": 0.006,
+  "taper_start": 0.8,
+  "full_start": 2.05,
+  "full_end": 8.05,
+  "taper_end": 9.3,
+  "neutral_start": 10.05,
+  "duration": 15.1,
+  "components": [
+    {
+      "order": 720,
+      "beta_real": 0.00017585805072899488,
+      "beta_imag": -0.00026408429291870095,
+      "h_real": -0.003711941775949408,
+      "h_imag": -0.007542326230616087
+    },
+    {
+      "order": 840,
+      "beta_real": -0.0002637285068230067,
+      "beta_imag": -6.0009261928468255e-05,
+      "h_real": -0.010129606272420493,
+      "h_imag": -0.0048384724457705905
+    },
+    {
+      "order": 960,
+      "beta_real": 3.0796423540938034e-05,
+      "beta_imag": 0.00027138722380521015,
+      "h_real": -0.008693922777134943,
+      "h_imag": 0.0009530646951103149
+    }
+  ],
+  "base_plan": {
+    "path": "base_plan.csv",
+    "sha256": "5fa35b019d473a3fb2c09bec538cb057861eee0c6719810f28f3e2b1db9bd90a",
+    "rows": 7551,
+    "axis": 2,
+    "duration": 15.1
+  },
+  "provenance": {
+    "trained_path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/control-design/sliding-frf-map/TRAINED.json",
+    "trained_sha256": "7dc85a8b62b81444e315d67ab69f37f6e52c9a4dc0cdcd80285b6b6a0f405cb5",
+    "model_path": "/home/robot/.ros/dm_motor_optimization/20261110-k20-k1000/vibration-protocol/SLIDING-FRF-V3-CALIBRATION.json",
+    "model_sha256": "e321a5384eb3765d6ba9fc9b6facbcde182352c0215c6a02ffca7ddbcbaae0a0",
+    "original_policy_sha256": "43d0d5c9aa4ddca7d20096463d97cc87cbad61e2dc8f81d7a27001f8d53dffb8"
+  },
+  "interpolation": [
+    {
+      "order": 720,
+      "frequency_hz": 33.231552117587746,
+      "bracket_hz": [
+        30.5,
+        35.5
+      ],
+      "interpolation_roundoff": 0.0,
+      "unadvanced_correction_real": 0.009356036838404783,
+      "unadvanced_correction_imag": 0.001224482792452482,
+      "unadvanced_correction_amplitude": 0.009435824470103266
+    },
+    {
+      "order": 840,
+      "frequency_hz": 38.7701441371857,
+      "bracket_hz": [
+        36.5,
+        41.5
+      ],
+      "interpolation_roundoff": 0.0,
+      "unadvanced_correction_real": -0.004723690110899712,
+      "unadvanced_correction_imag": -0.003737337751136318,
+      "unadvanced_correction_amplitude": 0.006023366312111559
+    },
+    {
+      "order": 960,
+      "frequency_hz": 44.30873615678366,
+      "bracket_hz": [
+        41.5,
+        48.5
+      ],
+      "interpolation_roundoff": 3.2526065174565133e-19,
+      "unadvanced_correction_real": 0.0017203988812054727,
+      "unadvanced_correction_imag": 0.0076153373124320176,
+      "unadvanced_correction_amplitude": 0.00780724885555548
+    }
+  ],
+  "phase_rule": "q_held_from_actual_producer_callback + design_velocity*lead_seconds; no age addition",
+  "inversion_rule": "C=-alpha*B/conjugate(H_positive); q decreases",
+  "rounding": "nearest integer, half away from zero, AFTER summing and windowing all three components",
+  "shadow_rule": "compute the same alpha=.25 candidate; applied delta code is exactly zero",
+  "fault_rule": "latched terminal source-scoped NEUTRAL and supervisor STOP; no automatic recovery",
+  "limitations": [
+    "Engineering objective is measured compact M; physical Q can worsen.",
+    "Original four-case package remains unqualified; later evidence is cross-protocol.",
+    "Observed gain/phase scatter is descriptive and is not a future bound.",
+    "No hardware execution or deployment is authorized by this asset."
+  ]
+}

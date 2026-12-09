@@ -44,13 +44,22 @@ class OfflineChecks(unittest.TestCase):
 
     def test_invalid_motion_envelope_is_rejected_offline(self):
         for extra in [('--speed', 'nan'), ('--speed', '-1'),
-                      ('--speed-guard', '.6'), ('--speed-guard', '19'),
-                      ('--torque-guard', '5.1'), ('--travel-guard', '.5')]:
+                      ('--speed-guard', 'nan'), ('--torque-guard', 'inf')]:
             with self.subTest(extra=extra):
                 result = self.runner(*extra)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertNotIn('rclpy', result.stderr)
                 self.assertFalse(self.output.exists())
+
+    def test_legacy_motion_guards_are_only_recorded_and_full_protocol_gains_are_allowed(self):
+        result = self.runner('--speed-guard', '.1', '--torque-guard', '.01',
+                             '--travel-guard', '.001', '--driver-kp', '500', '--driver-kd', '5')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertEqual(plan['ignored_legacy_guard_options'], dict(speed=.1, torque=.01, travel=.001))
+        self.assertEqual(plan['plan']['driver_kd'], 5.)
+        zero = self.runner('--driver-kp', '0', '--driver-kd', '0')
+        self.assertEqual(zero.returncode, 0, zero.stderr)
 
     def test_unilateral_plan_keeps_both_axis_compensation_and_same_motion(self):
         unilateral = self.runner('--condition', 'unilateral_friction')
@@ -95,9 +104,9 @@ class OfflineChecks(unittest.TestCase):
                     trial.decode_bandwidth_result(state, address, raw)
 
     def test_driver_gains_have_explicit_finite_bounds(self):
-        for option, value in [('--driver-kp', '0'), ('--driver-kp', '30.1'),
-                              ('--driver-kp', 'nan'), ('--driver-kd', '0'),
-                              ('--driver-kd', '1.1'), ('--driver-kd', 'inf')]:
+        for option, value in [('--driver-kp', '-.01'), ('--driver-kp', '500.01'),
+                              ('--driver-kp', 'nan'), ('--driver-kd', '-.01'),
+                              ('--driver-kd', '5.01'), ('--driver-kd', 'inf')]:
             with self.subTest(option=option, value=value):
                 result = self.runner(option, value)
                 self.assertEqual(result.returncode, 2, result.stderr)
@@ -154,10 +163,10 @@ class OfflineChecks(unittest.TestCase):
         self.assertFalse(self.output.exists())
 
     def guard_config(self):
-        return dict(schema=1,
-                    axes=[dict(namespace=f'/motor_{a}', motor_id=a, origin=0.) for a in [1, 2, 3]],
+        return dict(schema=2,
+                    axes=[dict(namespace=f'/motor_{a}', motor_id=a, origin=0., sources=['trial']) for a in [1, 2, 3]],
                     bilateral_namespace='/bilateral_control',
-                    guards=dict(speed=1.6, torque=1.2, travel=.8, temperature=48.),
+                    session='trial-session', motion_duration_s=3.25,
                     max_total_duration_s=17.25,
                     result_path=str(self.directory / 'guard-result.json'))
 
@@ -180,12 +189,12 @@ class OfflineChecks(unittest.TestCase):
                            ('torque', True), ('travel', 0.)]:
             with self.subTest(key=key, value=value):
                 config = self.guard_config()
-                config['guards'][key] = value
+                config['guards'] = {key: value}
                 result = self.guard(config)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('ValueError', result.stderr)
                 self.assertNotIn('rclpy', result.stderr)
-        for duration in [3, 40.1, float('nan')]:
+        for duration in [0, 3, 3.25, float('nan'), True]:
             config = self.guard_config()
             config['max_total_duration_s'] = duration
             self.assertNotEqual(self.guard(config).returncode, 0)

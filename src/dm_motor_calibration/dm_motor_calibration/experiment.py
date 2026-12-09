@@ -69,7 +69,7 @@ def bounded_mit_pd(position: float, velocity: float, target_position: float, tar
                    pmax: float, vmax: float, tmax: float, direction: float = 1.0,
                    offset: float = 0.0, damping_priority: bool = False) -> MitPdPlan:
     if (not all(math.isfinite(v) for v in (position, velocity, kp, kd, budget, direction, offset)) or
-            not 0 <= kp <= 500 or not 0 <= kd <= 1 or budget <= 0 or direction not in (-1, 1)):
+            not 0 <= kp <= 500 or not 0 <= kd <= 5 or budget <= 0 or direction not in (-1, 1)):
         raise CalibrationError("Invalid native MIT feedback gains, budget or coordinates")
     p = direction * decoded_mit_value(direction * (target_position - offset), -pmax, pmax, 16) + offset
     v = direction * decoded_mit_value(direction * target_velocity, -vmax, vmax, 12)
@@ -213,14 +213,13 @@ def feedback_torque(position: float, velocity: float, target_position: float,
 
 
 def guard(position: float, velocity: float, torque: float, temperature: float,
-          settings: MotionLimits, *, check_motion_bounds: bool = True) -> None:
+          *, max_temperature: float | None = None) -> None:
     if not all(math.isfinite(value) for value in (position, velocity, torque, temperature)):
         raise CalibrationError("Nonfinite feedback")
-    if check_motion_bounds and abs(position) >= settings.max_travel:
-        raise CalibrationError(f"Travel limit reached: |position - origin|={abs(position):.6g} rad >= {settings.max_travel:.6g} rad")
-    if check_motion_bounds and abs(velocity) >= settings.max_speed:
-        raise CalibrationError(f"Speed limit reached: |velocity|={abs(velocity):.6g} rad/s >= {settings.max_speed:.6g} rad/s")
-    if abs(torque) > settings.max_torque * 1.25:
-        raise CalibrationError(f"Measured torque limit reached: |torque|={abs(torque):.6g} Nm > {settings.max_torque * 1.25:.6g} Nm")
-    if temperature >= settings.max_temperature:
-        raise CalibrationError(f"Temperature limit reached: {temperature:.6g} C >= {settings.max_temperature:.6g} C")
+    # ROS delegates temperature to the motor driver. Standalone simulators have
+    # no driver and must explicitly supply the user's thermal threshold here.
+    if max_temperature is not None:
+        if not math.isfinite(max_temperature) or not 0 < max_temperature <= 255:
+            raise CalibrationError("Temperature limit must be in (0,255] degrees Celsius")
+        if temperature >= max_temperature:
+            raise CalibrationError("Temperature limit reached")

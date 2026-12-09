@@ -1,0 +1,30 @@
+{
+  "script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/root_b_upper_slow102_figures_v1.py",
+    "sha256": "1c1e64c490aace6017d937aff80049d28db50f63de917a35c2523e91b6270edf"
+  },
+  "inputs": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/B-upper-slow102-001/result.json",
+      "sha256": "8151a61524fbb4d8156501d07b26935ea8b0e465600bca4261e8edd22c420936"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/B-upper-slow102-001/feedback.jsonl",
+      "sha256": "f041f5b49a0f6154d13750868c2c1c8d55545ca82332c89a974933cbb817a0e0"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/B-upper-slow102-001/output_observations.jsonl",
+      "sha256": "178a4ca9b69bc6a20f961b8b75b6e326500200a5f6037995e687ec7aea2fa703"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/B-upper-slow102-001/plan.csv",
+      "sha256": "53b7d9bf0886bafe6c6acb31977033b9f95cc98b7e778d13dacd7f8716bc8e91"
+    }
+  ],
+  "description": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/b-upper-slow102-figures-results001/DESCRIPTION.json",
+    "sha256": "eb834555a2d569bfa491fd55b68629d46362e636c27b7ddea5c13c0e2ad2517d"
+  },
+  "models": 0,
+  "devices": 0
+}

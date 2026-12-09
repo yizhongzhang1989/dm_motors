@@ -2,6 +2,9 @@
 #include "dm_motor_bilateral_control/neutral_target.hpp"
 #include "dm_motor_bilateral_control/velocity_bandwidth.hpp"
 #include "dm_motor_bilateral_control/stop_confirmation.hpp"
+#include "dm_motor_bilateral_control/timing_trace.hpp"
+#include "dm_motor_bilateral_control/spring_response.hpp"
+#include "dm_motor_bilateral_control/common_velocity_response.hpp"
 #include "dm_motor_control/motor_session.hpp"
 #include "dm_motor_control/system_parameters.hpp"
 #include "common/config.hpp"
@@ -51,8 +54,6 @@ std::map<std::string, double *> settings_fields(Settings & settings)
     {"extra_viscous_a", &settings.extra_viscous[0]},
     {"extra_viscous_b", &settings.extra_viscous[1]},
     {"extra_viscous_velocity_limit", &settings.extra_viscous_velocity_limit},
-    {"max_feedback_torque", &settings.max_feedback_torque}, {"max_travel", &settings.max_travel},
-    {"warning_temperature", &settings.warning_temperature}, {"max_temperature", &settings.max_temperature},
     {"feedback_age", &settings.feedback_age}, {"pair_skew", &settings.pair_skew},
     {"feedback_stop", &settings.feedback_stop}, {"recovery_time", &settings.recovery_time}};
 }
@@ -65,6 +66,14 @@ public:
     const common::Config config(declare_parameter<std::string>("config_file", common::default_config_path()));
     const std::string prefix = "packages.dm_motor_bilateral_control.nodes.bilateral_control_node.";
     rcl_interfaces::msg::ParameterDescriptor fixed; fixed.read_only = true;
+    const auto timing_file = declare_parameter<std::string>("timing_trace_file", "", fixed);
+    const auto timing_capacity = declare_parameter<int64_t>("timing_trace_capacity", 750000, fixed);
+    if (!timing_file.empty()) {
+      if (timing_capacity < 1 || timing_capacity > 2000000) {
+        throw std::invalid_argument("timing_trace_capacity must be in [1,2000000]");
+      }
+      timing_trace_ = std::make_unique<TimingTrace>(timing_file, static_cast<size_t>(timing_capacity));
+    }
     control_mode_ = declare_parameter<std::string>("control_mode",
       config.has(prefix + "control_mode") ? config.get<std::string>(prefix + "control_mode") : "native", fixed);
     if (control_mode_ == "native") {settings_.control_mode = ControlMode::Native;}
@@ -74,6 +83,8 @@ public:
     settings_.coupling_mode = parse_coupling_mode(declare_parameter<std::string>("coupling_mode",
       config.has(prefix + "coupling_mode") ? config.get<std::string>(prefix + "coupling_mode") : "bilateral"));
     allow_differential_hardware_ = declare_parameter<bool>("allow_differential_hardware", false, fixed);
+    settings_.nearest_feedforward = declare_parameter<bool>("nearest_feedforward",
+      config.has(prefix + "nearest_feedforward") ? config.get<bool>(prefix + "nearest_feedforward") : false, fixed);
     if (allow_differential_hardware_ && settings_.control_mode != ControlMode::DifferentialTorque) {
       throw std::invalid_argument("allow_differential_hardware requires differential_torque control mode");
     }
@@ -98,8 +109,8 @@ public:
     const auto direction = declare_parameter<int64_t>("direction", config.get<int64_t>(prefix + "direction"));
     if (direction != 1 && direction != -1) {throw std::invalid_argument("direction must be 1 or -1");}
     settings_.direction = static_cast<int>(direction);
-    settings_.motion_limits_enabled = declare_parameter<bool>(
-      "motion_limits_enabled", config.get<bool>(prefix + "motion_limits_enabled"));
+    declare_parameter<bool>("motion_limits_enabled", false);
+    settings_.motion_limits_enabled = false;
     settings_.friction_compensation_enabled = declare_parameter<bool>(
       "friction_compensation_enabled", config.get<bool>(prefix + "friction_compensation_enabled"));
     for (const auto & item : settings_fields(settings_)) {
@@ -108,6 +119,32 @@ public:
         *item.second : config.get<double>(prefix + item.first);
       *item.second = declare_parameter<double>(item.first, fallback);
     }
+    if (settings_.nearest_feedforward && settings_.max_torque != 0) {
+      throw std::invalid_argument("nearest_feedforward requires configured max_torque=0");
+    }
+    settings_.max_torque = 0;
+    spring_response_.emplace(
+      declare_parameter<double>("spring_high_frequency_ratio",
+        config.has(prefix + "spring_high_frequency_ratio") ?
+        config.get<double>(prefix + "spring_high_frequency_ratio") : 1., fixed),
+      declare_parameter<double>("spring_transition_time",
+        config.has(prefix + "spring_transition_time") ?
+        config.get<double>(prefix + "spring_transition_time") : .04, fixed),
+      declare_parameter<double>("spring_parallel_maxwell_stiffness",
+        config.has(prefix + "spring_parallel_maxwell_stiffness") ?
+        config.get<double>(prefix + "spring_parallel_maxwell_stiffness") : 0., fixed),
+      declare_parameter<double>("spring_parallel_maxwell_transition_time",
+        config.has(prefix + "spring_parallel_maxwell_transition_time") ?
+        config.get<double>(prefix + "spring_parallel_maxwell_transition_time") : .02, fixed));
+    common_velocity_response_.emplace(
+      declare_parameter<double>("common_velocity_high_frequency_ratio",
+        config.has(prefix + "common_velocity_high_frequency_ratio") ?
+        config.get<double>(prefix + "common_velocity_high_frequency_ratio") : 1., fixed),
+      declare_parameter<double>("common_velocity_transition_time",
+        config.has(prefix + "common_velocity_transition_time") ?
+        config.get<double>(prefix + "common_velocity_transition_time") : .08, fixed));
+    set_parameters({rclcpp::Parameter("max_torque", 0.0),
+      rclcpp::Parameter("motion_limits_enabled", false)});
     validate_settings(settings_);
     std::ostringstream client;
     std::random_device random;
@@ -133,7 +170,13 @@ public:
               const auto direction = value.as_int();
               if (direction != 1 && direction != -1) {throw std::invalid_argument("direction must be 1 or -1");}
               candidate.direction = static_cast<int>(direction);
-            } else if (name == "motion_limits_enabled") {candidate.motion_limits_enabled = value.as_bool();}
+            } else if (name == "motion_limits_enabled") {
+              if (value.as_bool()) {throw std::invalid_argument("Motion-triggered disable is no longer supported");}
+              candidate.motion_limits_enabled = false;
+            } else if (name == "max_torque") {
+              if (value.as_double() != 0) {throw std::invalid_argument("Use the confirmed protocol torque range; no extra application budget");}
+              candidate.max_torque = 0;
+            }
             else if (name == "friction_compensation_enabled") {candidate.friction_compensation_enabled = value.as_bool();}
             else if (name == "coupling_mode") {candidate.coupling_mode = parse_coupling_mode(value.as_string());}
             else if (fields.count(name)) {*fields.at(name) = value.as_double();}
@@ -155,7 +198,7 @@ public:
         catch (const std::exception & error) {response->message = error.what(); RCLCPP_WARN(get_logger(), "%s", error.what());}
       });
     stop_ = create_service<Trigger>("~/stop", [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr response) {
-        begin_stop("Explicit bilateral STOP", false);
+        begin_stop("Explicit bilateral STOP");
         response->success = true; response->message = "STOP requested; wait for stop_confirmed";
       });
     operator_ = create_service<Control>("~/operator_control",
@@ -169,7 +212,7 @@ public:
               throw std::runtime_error("Bilateral operator request expired or has invalid timing");
             }
           }
-          if (request->operation == Control::Request::STOP) {begin_stop("Operator bilateral STOP", false);}
+          if (request->operation == Control::Request::STOP) {begin_stop("Operator bilateral STOP");}
           else if (request->operation == Control::Request::START) {
             if (request->session.size() < 16 || request->session.size() > 128) {
               throw std::invalid_argument("Operator session must be 16..128 characters");
@@ -180,6 +223,11 @@ public:
               throw std::runtime_error("No matching active bilateral operator session");
             }
             heartbeat_ = dm_motor::steady_seconds();
+          } else if (request->operation == Control::Request::NEUTRAL) {
+            if (!operator_session_.empty() && request->session != operator_session_) {
+              throw std::runtime_error("Output withdrawal requires the current operator session");
+            }
+            begin_neutral("Bilateral run ended; output withdrawn", false);
           } else {throw std::invalid_argument("Unknown bilateral operator command");}
           response->success = true; response->message = "Accepted; check bilateral state";
         } catch (const std::exception & error) {
@@ -292,10 +340,11 @@ public:
   }
 
   bool stopping() const {return phase_ == State::STOPPING;}
+  bool flush_timing_trace() {return !timing_trace_ || timing_trace_->flush();}
   void shutdown_stop()
   {
     if (phase_ != State::IDLE || !axes_[0].token.empty() || !axes_[1].token.empty()) {
-      begin_stop("Bilateral controller shutting down", false);
+      begin_stop("Bilateral controller shutting down");
     }
   }
 
@@ -306,6 +355,8 @@ private:
     angle_offset_.cancel();
     for (auto & compensation : compensators_) {if (compensation) {compensation->reset();}}
     for (auto & filter : peer_velocity_filters_) {filter.reset();}
+    if (spring_response_) {spring_response_->reset();}
+    if (common_velocity_response_) {common_velocity_response_->reset();}
     compensation_clamped_ = {};
   }
 
@@ -359,6 +410,32 @@ private:
   void validate_settings(const Settings & value) const
   {
     value.validate();
+    if (spring_response_) {
+      spring_response_->validate_configuration(value,
+        common_velocity_response_ && common_velocity_response_->enabled());
+    }
+    if (spring_response_ && spring_response_->parallel_transition_time() == .04 &&
+      (!value.nearest_feedforward || value.friction_compensation_enabled ||
+      value.friction_compensation_fraction != 0 || value.extra_viscous[0] != 0 || value.extra_viscous[1] != 0))
+    {
+      throw std::invalid_argument("Parallel Maxwell T.04 requires nearest_feedforward and disabled/zero friction assistance");
+    }
+    if (value.nearest_feedforward && (!spring_response_ || !spring_response_->parallel_enabled() ||
+      spring_response_->ratio() != .025 || spring_response_->transition_time() != .5 ||
+      spring_response_->parallel_stiffness() != 60 ||
+      (spring_response_->parallel_transition_time() != .02 && spring_response_->parallel_transition_time() != .04) ||
+      !common_velocity_response_ || common_velocity_response_->ratio() != 1))
+    {
+      throw std::invalid_argument("nearest_feedforward requires shelf 0.025/0.5 plus parallel Maxwell 60/(0.02 or 0.04) and common velocity ratio 1");
+    }
+    if (spring_response_ && spring_response_->enabled() &&
+      (value.control_mode != ControlMode::DifferentialTorque ||
+      value.coupling_mode != CouplingMode::Bilateral))
+    {throw std::invalid_argument("Spring response requires bilateral differential torque mode");}
+    if (common_velocity_response_ && common_velocity_response_->enabled() &&
+      (value.control_mode != ControlMode::DifferentialTorque ||
+      value.coupling_mode != CouplingMode::Bilateral))
+    {throw std::invalid_argument("Common velocity response requires bilateral differential torque mode");}
     if (value.feedback_age < 2 / rate_ || value.feedback_stop < validity_) {
       throw std::invalid_argument("feedback_age must cover two controller periods; feedback_stop must cover target validity");
     }
@@ -392,15 +469,16 @@ private:
       throw std::runtime_error(axis.name + ": extra viscosity speed ceiling exceeds driver capabilities");
     }
     if (!state.ready || !state.absolute_position_valid || state.host_fault || state.device_fault ||
-      state.phase == Motor::FAULT || !state.error.empty() || state.mode != 1 || state.task_active)
+      state.phase == Motor::FAULT ||
+      state.mode != 1 || state.task_active)
     {
       throw std::runtime_error(axis.name + ": " + (state.error.empty() ?
         "requires ready fault-free MIT feedback without an active task" : state.error));
     }
     check_motion(*latest_[i], axis.origin, std::max(state.mos_temperature, state.rotor_temperature), settings_);
-    if (state.position < state.position_min || state.position > state.position_max) {
-      throw std::runtime_error(axis.name + ": position outside motor joint bounds");
-    }
+    // The unfolded measurement may span many turns. Command bounds constrain
+    // the encoded reference, not the measured position; differential mode uses
+    // an encodable P with Kp=0 and computes its spring in continuous coordinates.
     if (active()) {
       const auto & previous = limits_[i];
       const auto & identity = start_identities_[i];
@@ -413,13 +491,11 @@ private:
       {
         throw std::runtime_error(axis.name + ": motor identity, coordinates or command limits changed; explicit restart required");
       }
-      if (state.rejected_commands != axis.rejected) {
-        throw std::runtime_error(axis.name + ": driver rejected a command during bilateral control");
-      }
       if (state.target_active && state.active_source != client_) {
         throw std::runtime_error(axis.name + ": another command source replaced the bilateral target: " + state.active_source);
       }
-      if (phase_ == State::ACTIVE && dm_motor::steady_seconds() - phase_since_ > validity_ && !state.target_active) {
+      if (phase_ == State::ACTIVE && !output_inhibited_ && !state.output_inhibited &&
+        dm_motor::steady_seconds() - phase_since_ > validity_ && !state.target_active) {
         throw std::runtime_error(axis.name + ": bilateral target is no longer active");
       }
     }
@@ -441,9 +517,15 @@ private:
       }
       pairs_.push(i, sample);
       latest_[i] = sample;
+      if (timing_trace_ && (active() || phase_ == State::STOPPING)) {
+        TimingTrace::Record row;
+        row.kind = static_cast<int>(i + 1); row.phase = phase_; row.host_time = time;
+        row.feedback_time[i] = sample.time; row.feedback_sequence[i] = sample.sequence;
+        timing_trace_->record(row);
+      }
     } catch (const std::exception & error) {
-      if (active()) {begin_stop(axes_[i].name + ": " + error.what(), true);}
-      else {RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "%s", error.what());}
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "%s: ignored feedback: %s",
+        axes_[i].name.c_str(), error.what());
     }
   }
 
@@ -491,7 +573,7 @@ private:
       }
     }
     for (size_t i = 0; i < 2; ++i) {axes_[i].origin = (*pairs_.pair())[i].position;}
-    const auto desired = reference_targets(false);
+    const auto desired = reference_targets(false, time);
     const auto validation_samples = settings_.control_mode != ControlMode::Native ?
       latest() : *pairs_.pair();
     symmetric_targets(desired, validation_samples, limits_, settings_, 1, {}, spring_positions(time));
@@ -499,11 +581,11 @@ private:
     bandwidth_verified_ = false; bandwidth_post_read_ = 0; bandwidth_poll_after_ = 0;
     last_disturbance_stamp_ = 0;
     last_angle_offset_stamp_ = 0;
-    phase_ = State::ACQUIRING; phase_since_ = time; fault_stop_ = false; enabled_pair_after_ = 0;
+    phase_ = State::ACQUIRING; phase_since_ = time; output_inhibited_ = false; enabled_pair_after_ = 0;
     message_ = "Acquiring non-exclusive motor sessions and verifying driver configuration";
     try {
       for (auto & axis : axes_) {request(axis, Request::LEASE, Request::ACQUIRE);}
-    } catch (const std::exception & error) {begin_stop(error.what(), true); throw;}
+    } catch (const std::exception & error) {begin_neutral(error.what()); throw;}
   }
 
   std::array<double, 2> origins() const {return {axes_[0].origin, axes_[1].origin};}
@@ -516,7 +598,7 @@ private:
     const auto & axis = limits_[i];
     return std::clamp(measured + axis.direction * axis.mapping.v / 4095.0, -axis.mapping.v, axis.mapping.v);
   }
-  std::array<dm_motor::Command, 2> reference_targets(bool update_filters)
+  std::array<dm_motor::Command, 2> reference_targets(bool update_filters, double control_time)
   {
     if (settings_.control_mode != ControlMode::Native) {
       auto reference = latest();
@@ -527,6 +609,9 @@ private:
       // The reference follows both measured positions. It is not a fixed world
       // center, and no position prediction is added to this control mode.
       auto targets = shared_reference_targets(reference, origins(), settings_);
+      if (update_filters && common_velocity_response_ && common_velocity_response_->enabled()) {
+        targets = common_velocity_response_->reference(targets, reference, settings_, control_time);
+      }
       return targets;
     }
     auto pair = *pairs_.pair();
@@ -636,7 +721,7 @@ private:
       RCLCPP_ERROR(get_logger(), "%s: STOP rejected: %s", axis.name.c_str(), reply.message.c_str());
     }
     if (reply.kind == Request::TARGET && !reply.success && active()) {
-      begin_stop(axis.name + ": target rejected: " + reply.message, true);
+      begin_neutral(axis.name + ": target rejected: " + reply.message);
     }
     if (!axis.pending || reply.request_id != axis.pending->request_id || reply.kind != axis.pending->kind) {return;}
     const auto pending = *axis.pending;
@@ -645,14 +730,14 @@ private:
       if (phase_ == State::STOPPING) {
         RCLCPP_ERROR(get_logger(), "%s: %s", axis.name.c_str(), reply.message.c_str());
         if (pending.kind == Request::LEASE && pending.operation == Request::RELEASE) {axis.token.clear();}
-      } else {begin_stop(axis.name + ": " + reply.message, true);}
+      } else {begin_neutral(axis.name + ": " + reply.message);}
       return;
     }
     if (pending.kind == Request::LEASE) {
       if (pending.operation == Request::RELEASE) {axis.token.clear();}
       else {
         axis.token = reply.token; axis.renew_at = dm_motor::steady_seconds() + 0.5;
-        if (axis.token.empty()) {begin_stop(axis.name + ": empty motor session", true);}
+        if (axis.token.empty()) {begin_neutral(axis.name + ": empty motor session");}
       }
     } else if (pending.kind == Request::CAPABILITIES && phase_ != State::STOPPING) {
       const auto & value = reply.configuration;
@@ -661,7 +746,7 @@ private:
         !std::isfinite(value.watchdog_timeout) || value.watchdog_timeout <= std::max(settings_.feedback_stop, 2 / rate_) ||
         value.watchdog_timeout > 0.2 || !std::isfinite(value.state_rate) || value.state_rate < 2 / settings_.feedback_stop)
       {
-        begin_stop(axis.name + ": incompatible driver rate, timeout, watchdog or state rate; driver control_rate must cover bilateral rate", true);
+        begin_neutral(axis.name + ": incompatible driver rate, timeout, watchdog or state rate; driver control_rate must cover bilateral rate");
       } else if (!std::isfinite(value.estimated_torque_limit) || value.estimated_torque_limit < 0 ||
         (value.host_protection_enabled && value.estimated_torque_limit > 0 &&
         (settings_.max_torque == 0 || value.estimated_torque_limit < settings_.max_torque)))
@@ -672,7 +757,7 @@ private:
         if (settings_.max_torque == 0) {
           reason << " (no application budget); use the bilateral driver profile or set a matching positive budget";
         }
-        begin_stop(reason.str(), true);
+        begin_neutral(reason.str());
       } else {axis.configuration_checked = true;}
     } else if (pending.kind == Request::REGISTERS || pending.kind == Request::OPERATION_RESULT) {
       // STOP can race with a late, otherwise valid read result. It must never
@@ -687,24 +772,50 @@ private:
           RCLCPP_INFO(get_logger(), "%s: fresh V_BW readback %.3f Hz verified for this START",
             axis.name.c_str(), bandwidth_checks_[i].value());
         }
-      } catch (const std::exception & error) {begin_stop(axis.name + ": " + error.what(), true);}
+      } catch (const std::exception & error) {begin_neutral(axis.name + ": " + error.what());}
     }
   }
 
-  void begin_stop(const std::string & reason, bool fault)
+  void begin_neutral(const std::string & reason, bool recover = true)
+  {
+    if (phase_ == State::STOPPING) {return;}  // Never weaken an explicit STOP.
+    // Clear both new states even if output was already inhibited, or a neutral
+    // publish below throws. The disabled feature keeps the original lifecycle.
+    if (spring_response_ && spring_response_->parallel_enabled()) {spring_response_->reset();}
+    if (!output_inhibited_) {
+      for (auto & axis : axes_) {dm_motor::send_motor_neutral(axis, client_, request_id_, now());}
+      ++recovery_.degradation_count;
+      reset_compensation();
+      RCLCPP_WARN(get_logger(), "%s; withdrawing bilateral output, retaining enable", reason.c_str());
+    }
+    output_inhibited_ = true;
+    output_ = {};
+    recovery_.quality = Quality::Degraded; recovery_.scale = 0; recovery_.fresh_pairs = 0;
+    message_ = reason + "; output withdrawn; explicit STOP remains available";
+    if (phase_ != State::ACTIVE || !recover) {
+      phase_ = State::FAULT;
+      operator_session_.clear(); bandwidth_verified_ = false;
+      for (auto & check : bandwidth_checks_) {check.cancel();}
+      for (auto & axis : axes_) {
+        axis.pending.reset();
+        if (!axis.token.empty()) {request(axis, Request::LEASE, Request::RELEASE);}
+      }
+    }
+  }
+
+  void begin_stop(const std::string & reason)
   {
     operator_session_.clear();
     reset_compensation(); output_ = {};
     bandwidth_verified_ = false;
     for (auto & check : bandwidth_checks_) {check.cancel();}
     if (phase_ == State::STOPPING) {return;}
-    fault_stop_ = fault; phase_ = State::STOPPING; phase_since_ = dm_motor::steady_seconds(); last_stop_ = 0;
+    output_inhibited_ = false; phase_ = State::STOPPING; phase_since_ = dm_motor::steady_seconds(); last_stop_ = 0;
     message_ = reason; stop_warned_ = false;
     for (auto & axis : axes_) {
       dm_motor::send_motor_stop(axis, client_, request_id_, now());
     }
-    if (fault) {RCLCPP_ERROR(get_logger(), "%s; stopping both motors", reason.c_str());}
-    else {RCLCPP_INFO(get_logger(), "%s", reason.c_str());}
+    RCLCPP_INFO(get_logger(), "%s", reason.c_str());
   }
 
   void stop_tick(double time)
@@ -718,7 +829,7 @@ private:
     }
     if (time - last_stop_ >= 0.2) {last_stop_ = time;}
     if (confirmed && time - phase_since_ > 0.6) {
-      phase_ = fault_stop_ ? State::FAULT : State::IDLE;
+      phase_ = State::IDLE;
       message_ += "; both motors confirmed disabled";
     } else if (!stop_warned_ && time - phase_since_ > 3) {
       stop_warned_ = true; message_ += "; STOP UNCONFIRMED, inspect devices; retrying";
@@ -726,8 +837,10 @@ private:
     }
   }
 
-  void send_targets(const std::array<dm_motor::Command, 2> & commands)
+  void send_targets(const std::array<dm_motor::Command, 2> & commands, double control_time,
+    double common_time)
   {
+    const double dispatch_time = timing_trace_ ? dm_motor::steady_seconds() : 0;
     for (size_t i = 0; i < 2; ++i) {
       Target target;
       target.mode = 1; target.position = commands[i].p; target.velocity = commands[i].v;
@@ -735,6 +848,18 @@ private:
       dm_motor::send_motor_target(axes_[i], target, client_, validity_, now());
     }
     ++command_count_;
+    if (timing_trace_) {
+      TimingTrace::Record row;
+      row.kind = 3; row.phase = phase_; row.host_time = dispatch_time;
+      row.control_time = control_time; row.common_time = common_time;
+      row.command_count = command_count_;
+      for (size_t i = 0; i < 2; ++i) {
+        row.feedback_time[i] = latest_[i]->time;
+        row.feedback_sequence[i] = latest_[i]->sequence;
+        row.target_sequence[i] = axes_[i].sequence;
+      }
+      timing_trace_->record(row);
+    }
   }
 
   void tick()
@@ -753,7 +878,7 @@ private:
       if (phase_ == State::STOPPING) {stop_tick(time); return;}
       if (!active()) {return;}
       if (!operator_session_.empty() && time - heartbeat_ > operator_timeout_) {
-        throw std::runtime_error("Bilateral operator heartbeat lost");
+        throw std::runtime_error("Bilateral operator heartbeat expired");
       }
       if (dt > std::min(validity_, settings_.feedback_stop)) {
         throw std::runtime_error("Bilateral control timer stalled");
@@ -806,7 +931,7 @@ private:
               (settings_.coupling_mode == CouplingMode::ALeadsB ? "; Unilateral A leads B, no B reaction on A" : "") +
               (settings_.friction_compensation_enabled ? " with both-axis friction compensation" :
               "; friction compensation disabled");
-            desired_ = reference_targets(false);
+            desired_ = reference_targets(false, time);
             ++pair_count_;
           } else if (time - enabled_pair_after_ > settings_.feedback_stop) {
             throw std::runtime_error("No fresh paired feedback after neutral enabling");
@@ -827,10 +952,10 @@ private:
       double angle_offset = 0;
       if (angle_offset_.active()) {
         if (!disturbance_permitted(time)) {
-          throw std::runtime_error("Angle-offset feedback/session degraded; stopping both motors before clearing the offset");
+          throw std::runtime_error("Angle-offset feedback/session degraded; withdrawing output and canceling the offset");
         }
         if (angle_offset_.expired(time)) {
-          begin_stop("Angle-offset hold completed; stopping both motors before clearing the offset", false);
+          begin_stop("Angle-offset hold completed; stopping both motors before clearing the offset");
           return;
         }
         angle_offset = angle_offset_.update(time);
@@ -842,13 +967,14 @@ private:
         RCLCPP_INFO(get_logger(), "Bilateral feedback quality %u; recovery scale %.3f",
           static_cast<unsigned>(recovery_.quality), recovery_.scale);
       }
+      double common_time = -1;
       if (recovery_.scale == 0) {
         reset_compensation();
         auto neutral = desired_;
         for (size_t i = 0; i < 2; ++i) {neutral[i] = neutral_mit_target(limits_[i]);}
         output_ = symmetric_targets(neutral, latest(), limits_, settings_, 0);
       } else {
-        desired_ = reference_targets(true);
+        desired_ = reference_targets(true, time);
         auto desired = apply_angle_offset(desired_, angle_offset, settings_);
         for (size_t i = 0; i < axes_.size(); ++i) {
           desired[i].t = 0;
@@ -864,13 +990,28 @@ private:
               settings_.extra_viscous[i], settings_.extra_viscous_velocity_limit);
           }
         }
+        const auto synchronized = spring_positions(time);
+        if (synchronized) {common_time = synchronized->time;}
+        if (spring_response_ && spring_response_->enabled()) {
+          if (!synchronized) {throw std::runtime_error("Spring response requires common-time feedback");}
+          desired = spring_response_->reference(desired, *synchronized, settings_);
+        }
         output_ = symmetric_targets(desired, latest(), limits_, settings_, recovery_.scale, disturbance,
-          spring_positions(time));
+          synchronized);
+        if (spring_response_ && spring_response_->parallel_enabled()) {
+          // symmetric_targets has validated/encoded both complete targets before
+          // returning. This records a nominal pair, not actual driver application.
+          spring_response_->commit_scale(output_.coupling_scale);
+        }
       }
-      send_targets(output_.targets);
+      send_targets(output_.targets, time, common_time);
+      if (output_inhibited_) {
+        output_inhibited_ = false;
+        message_ = "Fresh paired feedback restored; bilateral output recovering";
+      }
     } catch (const std::exception & error) {
       if (phase_ == State::STOPPING) {RCLCPP_ERROR(get_logger(), "Bilateral STOP retry: %s", error.what());}
-      else {begin_stop(error.what(), true);}
+      else {begin_neutral(error.what());}
     }
   }
 
@@ -900,6 +1041,39 @@ private:
     State state;
     state.header.stamp = now(); state.phase = phase_; state.quality = static_cast<uint8_t>(recovery_.quality);
     state.message = message_; state.motor_a = axes_[0].name; state.motor_b = axes_[1].name;
+    if (spring_response_ && spring_response_->enabled()) {
+      state.message += "; spring DC gain=1, high-frequency ratio=" + std::to_string(spring_response_->ratio()) +
+        ", transition time=" + std::to_string(spring_response_->transition_time()) + "s";
+    }
+    if (spring_response_ && spring_response_->parallel_enabled()) {
+      std::ostringstream diagnostic;
+      diagnostic.precision(17);
+      const bool nominal_pair_valid = spring_response_->time().has_value() && !spring_response_->pending();
+      diagnostic << "; parallel Maxwell K1=" << spring_response_->parallel_stiffness()
+        << " T=" << spring_response_->parallel_transition_time()
+        << " nominal_HF_stiffness=" << settings_.stiffness*spring_response_->ratio()+spring_response_->parallel_stiffness()
+        << " common_time=" << spring_response_->time().value_or(-1.)
+        << " e=" << spring_response_->input() << " z=" << spring_response_->filtered()
+        << " x=" << spring_response_->parallel_state()
+        << " shelf_request=" << spring_response_->shelf_force()
+        << " Maxwell_request=" << spring_response_->parallel_force()
+        << " nominal_pair_valid=" << nominal_pair_valid
+        << " nominal_pair_scale=" << (nominal_pair_valid ? spring_response_->last_scale() : 0.)
+        << " scaled_shelf_request=" << spring_response_->scaled_shelf_force()
+        << " scaled_Maxwell_request=" << spring_response_->scaled_parallel_force()
+        << " pending=" << spring_response_->pending()
+        << "; nominal codec-validated requests, not measured torque or wire application";
+      state.message += diagnostic.str();
+    }
+    if (settings_.nearest_feedforward) {
+      state.message += "; nearest_feedforward=1: final native FF half-bin shift before floor codec; "
+        "spring/raw/pulse fields remain nominal; not measured torque";
+    }
+    if (common_velocity_response_ && common_velocity_response_->enabled()) {
+      state.message += "; common velocity DC gain=1, high-frequency ratio=" +
+        std::to_string(common_velocity_response_->ratio()) + ", transition time=" +
+        std::to_string(common_velocity_response_->transition_time()) + "s; native damping unchanged";
+    }
     state.controller_source = client_;
     state.disturbance_remaining = disturbance_.remaining(time);
     state.disturbance_active = state.disturbance_remaining > 0 && disturbance_permitted(time);
@@ -912,7 +1086,7 @@ private:
     state.angle_offset_target = angle_offset_.target(); state.angle_offset_applied = angle_offset_.applied();
     state.angle_offset_ramping = angle_offset_.ramping(); state.angle_offset_id = angle_offset_.id();
     state.angle_offset_remaining = angle_offset_.remaining(time);
-    state.direction = settings_.direction; state.motion_limits_enabled = settings_.motion_limits_enabled;
+    state.direction = settings_.direction; state.motion_limits_enabled = false;
     state.system_parameters_file = system_parameters_file_;
     state.compensation_active = phase_ == State::ACTIVE && settings_.friction_compensation_enabled &&
       settings_.friction_compensation_fraction > 0 && recovery_.scale > 0;
@@ -944,6 +1118,7 @@ private:
       }
     }
     state.stop_confirmed = (phase_ == State::IDLE || phase_ == State::FAULT) && disabled(axes_[0]) && disabled(axes_[1]);
+    state.output_inhibited = output_inhibited_;
     state.operator_guarded = !operator_session_.empty(); state.pair_waiting = pair_waiting_;
     state.commands_ready = std::all_of(axes_.begin(), axes_.end(), [](const Axis & axis) {
         return axis.control->get_subscription_count() > 0 && axis.setpoint->get_subscription_count() > 0 &&
@@ -979,8 +1154,11 @@ private:
   }
 
   std::array<Axis, 2> axes_;
+  std::unique_ptr<TimingTrace> timing_trace_;
   std::array<std::optional<Sample>, 2> latest_;
   std::array<PeerVelocityFilter, 2> peer_velocity_filters_;
+  std::optional<SpringResponse> spring_response_;
+  std::optional<CommonVelocityResponse> common_velocity_response_;
   std::array<AxisLimits, 2> limits_;
   std::array<Motor, 2> start_identities_;
   std::array<std::optional<Configuration>, 2> driver_configurations_;
@@ -1011,7 +1189,7 @@ private:
   uint64_t request_id_{0}, command_count_{0}, pair_count_{0};
   double rate_{0}, validity_{0}, operator_timeout_{0}, heartbeat_{0}, last_tick_{0}, phase_since_{0};
   double enabled_pair_after_{0}, last_stop_{0};
-  bool fault_stop_{false}, stop_warned_{false}, pair_waiting_{false};
+  bool output_inhibited_{false}, stop_warned_{false}, pair_waiting_{false};
   bool allow_differential_hardware_{false};
   rclcpp::Publisher<State>::SharedPtr publisher_;
   rclcpp::Service<Trigger>::SharedPtr start_, stop_;
@@ -1050,6 +1228,10 @@ int main(int argc, char ** argv)
         RCLCPP_ERROR(node->get_logger(), "Bilateral shutdown STOP unconfirmed; inspect devices");
         result = 1;
       }
+    }
+    if (!node->flush_timing_trace()) {
+      RCLCPP_ERROR(node->get_logger(), "Timing trace could not be saved completely");
+      result = 1;
     }
   } catch (const std::exception & error) {
     RCLCPP_FATAL(rclcpp::get_logger("bilateral_control"), "%s", error.what());

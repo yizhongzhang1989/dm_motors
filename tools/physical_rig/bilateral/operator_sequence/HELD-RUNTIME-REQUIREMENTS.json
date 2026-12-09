@@ -1,0 +1,19 @@
+{
+  "requester_launcher": {
+    "path": "/usr/bin/taskset",
+    "sha256": "8157dd0973743f6961557ab4d5f625e1fd668880b0912559a6d9edf08c0dd37e"
+  },
+  "parent_requester_software_review": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1868-parent-requester-affinity001/PACKAGE-REVIEW.json",
+    "sha256": "99d64e4b66f84bc5e97dfd794af20b18e16eb9f05f89e65b52d4a3c6f20f0599"
+  },
+  "final_sample_causality_review": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1866-fixed-end-final-sample001/PACKAGE-REVIEW.json",
+    "sha256": "7efffc782f668432eb7dfdb736a41ae5e0e0f1c0e63afce801457d6b7fdb0b5a"
+  },
+  "previous": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1876-current-k1000-direct-loaded001/PLAN.json",
+    "sha256": "59a05636272a1bc3dc5c4244dc901f2f0911f2325d70a2448e3d2f96b00da424"
+  },
+  "hardware_admission": false
+}

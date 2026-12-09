@@ -1,0 +1,33 @@
+{
+  "scope": "Independent provenance for the copied fixed-color ROOT figure; static copy and metadata only, no new numerical analysis.",
+  "figure": {
+    "source_path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/local-damping020-analysis001/free-common-drift-v2.png",
+    "copied_path": "docs/assets/ab-handles-contact-fix-20261117/local-damping020-free-common-drift.png",
+    "sha256": "bf93cc00f8e28c03c7a8bdddda6f2f64c74d694ef6c949cef6ef3096ef8976b8"
+  },
+  "plot_source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/root/plot_local_d_free_v2.py",
+    "sha256": "a09f0f37b919069ac608e65ca51ca16e8f367b3481c3f7efefe48757f44349c2"
+  },
+  "summary": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/local-damping020-analysis001/SUMMARY.json",
+    "sha256": "41babd18ec031891312621b65be37401df5b9aef29ad05a8fb07b3b35984934b"
+  },
+  "plot_inputs": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/bilateral-probe-model003/RESULTS.json",
+    "sha256": "6e29110dc93ae0aa246cf61e2e1ab302e8565657bfc63fd243c0ce83356ef944"
+  },
+  "selection": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/ROOT-LOCAL-DAMPING-020-SELECTION-001.json",
+    "sha256": "aab94fee12a4fb9bbefcaa6e0211007841f1e7a105c2a815a660a19512de9d22"
+  },
+  "traces": [
+    {"case":"J1-zero-legacy","path":"/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/bilateral-probe-model003/J1-zero-legacy/trace.csv","sha256":"5965d856c5e4199a6c1a5fd1e12654e1e62940a24a04fe31d82a01631ebfaa3e"},
+    {"case":"J1-zero-shelf_maxwell","path":"/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/bilateral-probe-model003/J1-zero-shelf_maxwell/trace.csv","sha256":"6f01149568ea6df13c9e0408a14ab7b70966d4ad5b9ba95af5c45df8ff416308"},
+    {"case":"J4-zero-legacy","path":"/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/bilateral-probe-model003/J4-zero-legacy/trace.csv","sha256":"f1b8ca4d6562b0c74d0202b0e5b754f7c7e1e7ec18e12d8444f7a1329a4ab2a8"},
+    {"case":"J4-zero-shelf_maxwell","path":"/home/robot/.ros/dm_motor_optimization/20261117-ab-handles-contact-fix/bilateral-probe-model003/J4-zero-shelf_maxwell/trace.csv","sha256":"f3873804d13932221be130845515bf4d202cefa09ed28786ef71c8a62682b2c3"}
+  ],
+  "plotted_quantities": ["physical common position", "physical A-B angle error in mrad", "physical common velocity"],
+  "plotted_interval": "Time relative to saved ACTIVE anchor, ending at STOP request. No disabled coast is plotted.",
+  "limitations": "Zero physical friction is a sensitivity assumption, not identified handle friction. The -0.05 rad common-position reference is not the actual per-axis travel predicate. No hardware qualification or unique codec-bias attribution."
+}

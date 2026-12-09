@@ -66,6 +66,7 @@ class FollowHarness(unittest.TestCase):
             command += ["-p", f"config_file:={config_file}"]
         self.launch("follow", command)
         self.wait(lambda: self.follow is not None and self.follow.stop_confirmed, timeout=10)
+        self.settle(.25)
 
     def wait(self, predicate, timeout=5):
         deadline = time.monotonic() + timeout
@@ -94,6 +95,9 @@ class FollowHarness(unittest.TestCase):
         self.assertEqual(response.results[0].successful, success, response.results[0].reason)
 
     def start_follow(self):
+        if hasattr(self, "requests"):
+            self.disable_count_at_start = sum(request.kind == MotorRequest.OPERATION and
+                request.operation == MotorRequest.DISABLE for _, request in self.requests)
         self.call(self.start_client, Trigger.Request())
         self.wait(lambda: self.follow.phase == LeadFollowState.FOLLOWING)
 
@@ -136,7 +140,7 @@ class TopicFollowTest(FollowHarness):
         for name, position in (("motor_1", 1.2), ("motor_2", -0.7)):
             self.states[name] = MotorState(
                 phase=MotorState.DISABLED, ready=True, feedback_fresh=True, status=0,
-                position=position, absolute_position_valid=True, mode=1,
+                position=position, absolute_position_valid=True, mode=1, direction=1.0,
                 kp_limit=500.0, kd_limit=5.0, position_min=-12.5, position_max=12.5,
                 pmax=12.5, vmax=30.0, tmax=10.0, mos_temperature=25, rotor_temperature=25)
             self.state_publishers[name] = self.node.create_publisher(MotorState, name + "/state", 1)
@@ -147,7 +151,7 @@ class TopicFollowTest(FollowHarness):
                     lambda msg, name=name: self.control(name, msg), 64),
                 self.node.create_subscription(
                     MotorSetpoint, name + "/setpoint",
-                    lambda msg, name=name: self.targets.__setitem__(name, msg),
+                    lambda msg, name=name: self.receive_target(name, msg),
                     QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)),
             ])
         self.timer = self.node.create_timer(0.005, self.publish_states)
@@ -157,12 +161,13 @@ class TopicFollowTest(FollowHarness):
         for name, state in self.states.items():
             if state.control_owner and time.monotonic() >= self.lease_deadlines.get(name, 0):
                 state.control_owner = ""
-                state.phase = MotorState.DISABLED
-                state.status = 0
+                state.output_inhibited = True
+                self.targets.pop(name, None)
             state.lease_remaining = max(0.0, self.lease_deadlines.get(name, 0) - time.monotonic())
             if name not in self.silent:
                 if not self.freeze_timestamps:
                     state.header.stamp = self.node.get_clock().now().to_msg()
+                    state.feedback_receive_time = time.monotonic()
                 state.feedback_count += 1
                 self.state_publishers[name].publish(state)
 
@@ -190,8 +195,8 @@ class TopicFollowTest(FollowHarness):
                 reply.token = self.tokens[name]
             elif request.operation == MotorRequest.RELEASE:
                 state.control_owner = ""
-                state.phase = MotorState.DISABLED
-                state.status = 0
+                state.output_inhibited = True
+                self.targets.pop(name, None)
         elif request.kind == MotorRequest.OPERATION:
             if request.operation == MotorRequest.ENABLE:
                 if request.token != self.tokens.get(name):
@@ -200,6 +205,9 @@ class TopicFollowTest(FollowHarness):
                 else:
                     state.phase = MotorState.ENABLED
                     state.status = 1
+            elif request.operation == MotorRequest.NEUTRAL:
+                state.output_inhibited = True
+                self.targets.pop(name, None)
             elif request.operation == MotorRequest.DISABLE:
                 state.phase = MotorState.DISABLED
                 state.status = 0
@@ -212,6 +220,22 @@ class TopicFollowTest(FollowHarness):
         if not (self.drop_enable_reply and request.kind == MotorRequest.OPERATION
                 and request.operation == MotorRequest.ENABLE):
             self.reply_publishers[name].publish(reply)
+
+    def receive_target(self, name, message):
+        self.targets[name] = message
+        self.states[name].output_inhibited = False
+
+    def assert_enabled_neutral(self):
+        self.assertTrue(all(state.status == 1 and state.phase == MotorState.ENABLED
+                            and state.output_inhibited for state in self.states.values()))
+        self.assertEqual(sum(request.kind == MotorRequest.OPERATION and
+                             request.operation == MotorRequest.DISABLE for _, request in self.requests),
+                         getattr(self, "disable_count_at_start", 0))
+        self.assertFalse(self.follow.stop_confirmed)
+
+    def net_torque(self, name):
+        target = self.targets[name].target
+        return target.torque + target.kd * (target.velocity - self.states[name].velocity)
 
     def assert_stopped_both(self):
         for name in self.states:
@@ -257,19 +281,20 @@ class TopicFollowTest(FollowHarness):
         self.start_follow()
         self.states["motor_1"].velocity = 1.0
         self.wait(lambda: self.targets.get("motor_1") is not None and
-                  abs(self.targets["motor_1"].target.torque - 0.088) < 1e-6)
-        self.assertEqual(self.targets["motor_2"].target.torque, 0)
+                  abs(self.net_torque("motor_1") - 0.088) < .008)
+        self.assertAlmostEqual(self.targets["motor_2"].target.torque, 0, delta=.008)
         self.states["motor_1"].velocity = 0.0
-        self.wait(lambda: self.targets["motor_1"].target.torque == 0)
+        self.wait(lambda: abs(self.net_torque("motor_1")) < .008)
         self.stop_follow()
         self.configure("swap_roles", True)
         self.start_follow()
         self.states["motor_2"].velocity = -1.0
         self.wait(lambda: self.targets.get("motor_2") is not None and
-                  abs(self.targets["motor_2"].target.torque + 0.152) < 1e-6)
-        self.assertEqual(self.targets["motor_1"].target.torque, 0)
+                  abs(self.net_torque("motor_2") + 0.152) < .008)
+        self.assertAlmostEqual(self.targets["motor_1"].target.torque, 0, delta=.008)
         self.states["motor_2"].direction = -1.0
-        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT and self.follow.stop_confirmed)
+        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT)
+        self.assert_enabled_neutral()
         self.assertIn("identity", self.follow.message)
 
     def test_shared_calibration_mismatch_is_rejected_before_enable(self):
@@ -286,14 +311,15 @@ class TopicFollowTest(FollowHarness):
         self.assertFalse(self.requests)
         self.assertFalse(self.targets)
         self.start_follow()
-        self.wait(lambda: "motor_2" in self.targets and self.targets["motor_2"].target.kp == 8)
-        self.assertAlmostEqual(self.targets["motor_2"].target.position, -0.7)
+        self.wait(lambda: "motor_2" in self.targets and self.targets["motor_2"].target.kd == .5)
+        self.assertAlmostEqual(self.net_torque("motor_2"), 0, delta=.008)
         self.states["motor_1"].position = 1.5
-        self.wait(lambda: abs(self.targets["motor_2"].target.position + 0.4) < 1e-9)
+        self.wait(lambda: abs(self.net_torque("motor_2") - 2.4) < .008)
         leader = self.targets["motor_1"].target
-        self.assertEqual((leader.kp, leader.kd, leader.velocity, leader.torque), (0, 0, 0, 0))
+        self.assertEqual(leader.kp, 0)
+        self.assertAlmostEqual(self.net_torque("motor_1"), 0, delta=.008)
         follower = self.targets["motor_2"]
-        self.assertEqual((follower.target.kp, follower.target.kd), (8, 0.5))
+        self.assertEqual((follower.target.kp, follower.target.kd), (0, 0.5))
         self.assertFalse(follower.hold_until_lease_expiry)
         self.assertEqual(follower.valid_for, 0.1)
         self.wait(lambda: all(any(
@@ -306,74 +332,81 @@ class TopicFollowTest(FollowHarness):
         self.states["motor_2"].position = 0.2
         self.settle()
         self.start_follow()
-        self.wait(lambda: self.targets["motor_2"].target.kp == 8
-                  and abs(self.targets["motor_2"].target.position - 0.2) < 1e-9)
+        self.wait(lambda: "motor_2" in self.targets and self.targets["motor_2"].target.kd == .5
+                  and abs(self.net_torque("motor_2")) < .008)
         self.assertAlmostEqual(self.follow.leader_origin, 1.5)
         self.assertAlmostEqual(self.follow.follower_origin, 0.2)
 
     def test_reverse_and_configuration_validation(self):
         self.configure("direction", -1)
         self.configure("kp", 4.0)
-        self.configure("kp", 501.0, success=False)
+        self.configure("kp", -1.0, success=False)
         self.configure("direction", 2, success=False)
         self.start_follow()
         self.states["motor_1"].position = 1.5
         self.wait(lambda: "motor_2" in self.targets
-                  and abs(self.targets["motor_2"].target.position + 1.0) < 1e-9)
-        self.assertEqual(self.targets["motor_2"].target.kp, 4)
+                  and abs(self.net_torque("motor_2") + 1.2) < .008)
+        self.assertEqual(self.targets["motor_2"].target.kp, 0)
 
-    def test_partial_acquisition_rolls_back_and_no_automatic_restart(self):
+    def test_partial_acquisition_neutralizes_without_enable_or_automatic_restart(self):
         self.reject_acquire.add("motor_2")
         self.call(self.start_client, Trigger.Request())
         self.wait(lambda: self.follow.phase == LeadFollowState.FAULT and self.follow.stop_confirmed)
-        self.assert_stopped_both()
+        self.assertFalse(any(request.kind == MotorRequest.OPERATION and
+                             request.operation in (MotorRequest.ENABLE, MotorRequest.DISABLE)
+                             for _, request in self.requests))
         self.assertIn("rejected", self.follow.message)
         count = len(self.requests)
         self.settle()
         self.assertEqual(len(self.requests), count)
+        self.stop_follow()
         self.reject_acquire.clear()
         self.start_follow()
 
-    def test_stale_feedback_stops_peer_and_requires_stop_confirmation(self):
+    def test_stale_feedback_neutralizes_and_fresh_feedback_recovers(self):
         self.start_follow()
         self.silent.add("motor_1")
-        self.wait(lambda: self.follow.phase == LeadFollowState.STOPPING)
-        self.assertFalse(self.follow.stop_confirmed)
-        self.wait(lambda: self.states["motor_2"].status == 0)
-        self.call(self.start_client, Trigger.Request(), success=False)
+        self.wait(lambda: all(state.output_inhibited for state in self.states.values())
+                  and "fresh" in self.follow.message)
+        self.assert_enabled_neutral()
+        self.assertEqual(self.follow.phase, LeadFollowState.FOLLOWING)
+        self.assertIn("fresh", self.follow.message)
         self.silent.clear()
-        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT and self.follow.stop_confirmed)
-        self.assertIn("stale", self.follow.message)
+        self.wait(lambda: all(not state.output_inhibited for state in self.states.values()))
+        self.assertEqual(self.follow.phase, LeadFollowState.FOLLOWING)
+        self.stop_follow()
         self.assert_stopped_both()
 
-    def test_fault_and_bounds_always_stop(self):
+    def test_fault_neutralizes_peer_but_old_joint_bounds_do_not_trip(self):
         self.start_follow()
         self.states["motor_1"].host_fault = True
-        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT and self.follow.stop_confirmed)
-        self.assert_stopped_both()
+        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT)
+        self.assert_enabled_neutral()
         self.call(self.start_client, Trigger.Request(), success=False)
         self.states["motor_1"].host_fault = False
-        self.settle()
+        self.stop_follow()
         self.start_follow()
-        self.states["motor_2"].position_min = -0.75
-        self.states["motor_1"].position = 1.0
-        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT and self.follow.stop_confirmed)
-        self.assertIn("outside joint bounds", self.follow.message)
+        self.states["motor_1"].position = 40.
+        self.states["motor_2"].position = 38.
+        self.wait(lambda: "motor_2" in self.targets and abs(self.net_torque("motor_2")) > .7)
+        self.assertEqual(self.follow.phase, LeadFollowState.FOLLOWING)
+        self.assertEqual(self.targets["motor_2"].target.kp, 0)
+        self.assertLessEqual(abs(self.targets["motor_2"].target.torque), 10)
 
-    def test_opt_in_error_limit_and_graceful_shutdown(self):
-        self.configure("motion_limits_enabled", True)
+    def test_large_error_saturates_physical_torque_and_shutdown_withdraws_output(self):
+        self.configure("motion_limits_enabled", True, success=False)
+        self.configure("kp", 10000.)
         self.start_follow()
-        self.states["motor_1"].position += 0.6
-        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT and self.follow.stop_confirmed)
-        self.assertIn("Following error", self.follow.message)
-        self.configure("motion_limits_enabled", False)
-        self.settle()
-        self.start_follow()
+        self.states["motor_1"].position += 30.
+        self.wait(lambda: "motor_2" in self.targets and self.targets["motor_2"].target.torque > 9.9)
+        self.assertEqual(self.follow.phase, LeadFollowState.FOLLOWING)
+        self.assertLessEqual(self.targets["motor_2"].target.torque, 10)
         process = self.processes["follow"]
         process.send_signal(signal.SIGINT)
         self.wait(lambda: process.poll() is not None)
         self.assertEqual(process.returncode, 0)
-        self.assert_stopped_both()
+        self.wait(lambda: all(state.output_inhibited for state in self.states.values()))
+        self.assert_enabled_neutral()
 
     def test_wrong_mode_or_motion_rejected_but_other_clients_do_not_block(self):
         state = self.states["motor_1"]
@@ -400,24 +433,26 @@ class TopicFollowTest(FollowHarness):
         self.assertFalse(any(request.kind == MotorRequest.OPERATION
                              and request.operation == MotorRequest.ENABLE
                              for _, request in self.requests))
-        self.assert_stopped_both()
+        self.assertFalse(any(request.kind == MotorRequest.OPERATION and request.operation == MotorRequest.DISABLE
+                             for _, request in self.requests))
 
-    def test_unacknowledged_enable_times_out_and_stops(self):
+    def test_unacknowledged_enable_times_out_and_neutralizes(self):
         self.drop_enable_reply = True
         self.call(self.start_client, Trigger.Request())
-        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT and self.follow.stop_confirmed)
+        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT)
         self.assertIn("timed out", self.follow.message)
-        self.assert_stopped_both()
+        self.assert_enabled_neutral()
 
     def test_replayed_state_is_not_fresh_feedback(self):
         self.start_follow()
         self.freeze_timestamps = True
-        self.wait(lambda: self.follow.phase == LeadFollowState.STOPPING)
-        self.assertFalse(self.follow.stop_confirmed)
-        self.assertIn("stale", self.follow.message)
+        self.wait(lambda: all(state.output_inhibited for state in self.states.values())
+                  and "fresh" in self.follow.message)
+        self.assert_enabled_neutral()
+        self.assertIn("fresh", self.follow.message)
         self.freeze_timestamps = False
-        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT and self.follow.stop_confirmed)
-        self.assert_stopped_both()
+        self.wait(lambda: all(not state.output_inhibited for state in self.states.values()))
+        self.assertEqual(self.follow.phase, LeadFollowState.FOLLOWING)
 
     def test_invalid_startup_mapping_and_integer_direction_fail(self):
         for parameter, message in (
@@ -435,30 +470,25 @@ class TopicFollowTest(FollowHarness):
         self.configure("swap_roles", True)
         self.start_follow()
         self.wait(lambda: self.follow.leader.endswith("/motor_2")
-                  and "motor_1" in self.targets and self.targets["motor_1"].target.kp == 8)
+                  and "motor_1" in self.targets and self.targets["motor_1"].target.kd == .5)
         self.states["motor_2"].position += 0.2
-        self.wait(lambda: abs(self.targets["motor_1"].target.position - 1.4) < 1e-9)
+        self.wait(lambda: abs(self.net_torque("motor_1") - 1.6) < .008)
         self.assertEqual(self.targets["motor_2"].target.kp, 0)
         self.configure("swap_roles", False, success=False)
 
-    def test_operator_heartbeat_is_required_only_for_guarded_start(self):
+    def test_operator_session_authorizes_commands_without_runtime_heartbeat(self):
         client = self.node.create_client(LeadFollowControl, "lead_follow/operator_control")
         token = "operator_session_for_test"
         self.call(client, LeadFollowControl.Request(operation=LeadFollowControl.Request.START, session=token))
-        self.wait(lambda: self.follow.phase == LeadFollowState.FOLLOWING and self.follow.operator_guarded)
+        self.wait(lambda: self.follow.phase == LeadFollowState.FOLLOWING)
+        self.assertFalse(self.follow.operator_guarded)
         self.call(client, LeadFollowControl.Request(
             operation=LeadFollowControl.Request.HEARTBEAT, session="wrong_operator_session"), success=False)
-        for _ in range(6):
-            self.call(client, LeadFollowControl.Request(operation=LeadFollowControl.Request.HEARTBEAT, session=token))
-            self.settle(0.2)
-            self.assertEqual(self.follow.phase, LeadFollowState.FOLLOWING)
-        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT and self.follow.stop_confirmed)
-        self.assertIn("Operator heartbeat lost", self.follow.message)
-        self.assert_stopped_both()
-        self.start_follow()
-        self.settle(1.2)
+        self.settle(1.3)
         self.assertEqual(self.follow.phase, LeadFollowState.FOLLOWING)
-        self.assertFalse(self.follow.operator_guarded)
+        self.call(client, LeadFollowControl.Request(operation=LeadFollowControl.Request.STOP, session=token))
+        self.wait(lambda: self.follow.stop_confirmed)
+        self.assert_stopped_both()
 
 
 class DriverSimulationTest(FollowHarness):
@@ -489,9 +519,9 @@ class DriverSimulationTest(FollowHarness):
         self.assertTrue(all(state.phase == MotorState.DISABLED for state in self.states.values()))
         self.start_follow()
         self.wait(lambda: all(state.target_active for state in self.states.values())
-                  and self.states["motor_2"].active_target.kp == 8)
+                  and all(state.active_target.kd == .5 for state in self.states.values()))
         self.assertEqual(self.states["motor_1"].active_target.kp, 0)
-        self.assertEqual(self.states["motor_1"].active_target.kd, 0)
+        self.assertEqual(self.states["motor_1"].active_target.kd, .5)
         self.assertEqual(self.states["motor_2"].active_target.kd, 0.5)
         self.settle(0.8)
         self.assertEqual(self.follow.phase, LeadFollowState.FOLLOWING, self.follow.message)
@@ -501,16 +531,19 @@ class DriverSimulationTest(FollowHarness):
         self.start_follow()
         self.processes["follow"].kill()
         self.processes["follow"].wait(timeout=3)
-        self.wait(lambda: all(state.status == 0 and state.phase in (MotorState.DISABLED, MotorState.FAULT)
+        self.wait(lambda: all(state.status == 1 and state.phase == MotorState.ENABLED and
+                             state.output_inhibited and not state.target_active
                              for state in self.states.values()), timeout=2)
 
-    def test_real_device_fault_stops_other_motor(self):
+    def test_real_device_fault_neutralizes_other_motor_without_disabling(self):
         self.start_follow()
         inject = self.node.create_client(SetBool, "can/main/inject_fault_motor_1")
         self.call(inject, SetBool.Request(data=True))
         self.wait(lambda: self.follow.phase in (LeadFollowState.STOPPING, LeadFollowState.FAULT))
-        self.wait(lambda: self.states["motor_2"].status == 0)
-        self.assertFalse(self.states["motor_2"].target_active)
+        self.wait(lambda: self.states["motor_2"].output_inhibited and not self.states["motor_2"].target_active)
+        self.assertEqual(self.states["motor_2"].status, 1)
+        self.assertEqual(self.states["motor_2"].phase, MotorState.ENABLED)
+        self.assertFalse(self.follow.stop_confirmed)
 
     def test_generic_dashboards_can_monitor_and_release_while_following(self):
         endpoints = {}
@@ -558,7 +591,7 @@ class DriverSimulationTest(FollowHarness):
             self.assertFalse(snapshot["state"]["control_owner"])
         self.stop_follow()
 
-    def test_dashboard_process_death_stops_both_drivers(self):
+    def test_dashboard_process_death_leaves_controller_running(self):
         with socket.socket() as endpoint:
             endpoint.bind(("127.0.0.1", 0))
             port = endpoint.getsockname()[1]
@@ -586,13 +619,13 @@ class DriverSimulationTest(FollowHarness):
                 return json.load(response)
 
         session = post("/api/session", {})["session"]
-        editable = ("swap_roles", "direction", "motion_limits_enabled", "kp", "kd", "target_speed",
-                    "max_error", "max_travel", "max_speed", "max_torque", "max_temperature")
+        editable = ("swap_roles", "direction", "kp", "kd")
         post("/api/start", {"settings": {key: snapshot["configuration"][key] for key in editable},
                             "confirm_hardware": False})
-        self.wait(lambda: self.follow.phase == LeadFollowState.FOLLOWING and self.follow.operator_guarded)
+        self.wait(lambda: self.follow.phase == LeadFollowState.FOLLOWING)
         self.processes["dashboard"].kill()
         self.processes["dashboard"].wait(timeout=3)
-        self.wait(lambda: self.follow.phase == LeadFollowState.FAULT and self.follow.stop_confirmed)
-        self.assertIn("Operator heartbeat lost", self.follow.message)
-        self.assertTrue(all(state.status == 0 and not state.control_owner for state in self.states.values()))
+        self.settle(1.3)
+        self.assertEqual(self.follow.phase, LeadFollowState.FOLLOWING)
+        self.assertTrue(all(state.status == 1 and state.target_active for state in self.states.values()))
+        self.stop_follow()

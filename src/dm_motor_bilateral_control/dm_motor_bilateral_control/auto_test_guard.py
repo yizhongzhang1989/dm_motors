@@ -1,4 +1,4 @@
-"""Independent, stop-only monitor for the bilateral automatic acceptance CLI."""
+"""Experiment recorder: failures withdraw output; only explicit/normal-end STOP disables."""
 
 import argparse
 import csv
@@ -18,6 +18,7 @@ from rclpy.signals import SignalHandlerOptions
 from rosidl_runtime_py.convert import message_to_ordereddict
 from std_srvs.srv import Trigger
 from dm_motor_interfaces.msg import BilateralState, MotorFeedback, MotorRequest, MotorState
+from dm_motor_interfaces.srv import BilateralControl
 from dm_motor_bilateral_control.velocity_bandwidth import bandwidth_evidence, required_bandwidth
 
 PHASES = {'preflight', 'homing', 'handoff', 'coupling', 'baseline', 'offset_transition',
@@ -49,8 +50,15 @@ def validate(config):
             raise ValueError(key + ' must be an absolute ROS name without a trailing slash')
     if config['motor_a'] == config['motor_b']:
         raise ValueError('Distinct motor namespaces required')
-    for key in ('total_timeout', 'active_timeout', 'max_speed', 'max_torque', 'max_temperature',
-                'feedback_timeout', 'max_test_travel', 'home_margin', 'parent_timeout'):
+    removed = {'max_speed', 'max_torque', 'max_temperature', 'max_test_travel', 'home_margin'} & config.keys()
+    if removed:
+        raise ValueError('Removed motion/temperature guard options: ' + ', '.join(sorted(removed)))
+    if not isinstance(config.get('session'), str) or not config['session']:
+        raise ValueError('Experiment operator session required')
+    if any(not isinstance(config.get('home_sources', {}).get(axis), str) or not config['home_sources'][axis]
+           for axis in (config['motor_a'], config['motor_b'])):
+        raise ValueError('Bound homing source IDs required')
+    for key in ('total_timeout', 'active_timeout', 'feedback_timeout', 'parent_timeout'):
         if isinstance(config[key], bool) or not math.isfinite(config[key]) or config[key] <= 0:
             raise ValueError(key + ' must be positive and finite')
     if not config['active_timeout'] <= config['total_timeout'] <= 60:
@@ -71,8 +79,7 @@ def validate(config):
             raise ValueError('ACTIVE deadline must include both observations and the offset transition')
     elif config.get('test_kind') == 'manual':
         fixed = dict(baseline_seconds=5., contact_seconds=5., observe_seconds=5.,
-            active_timeout=16.5, max_speed=.8, max_torque=.7, max_temperature=45.,
-            feedback_timeout=.05, max_test_travel=.08, home_margin=.08, parent_timeout=.25,
+            active_timeout=16.5, feedback_timeout=.05, parent_timeout=.25,
             required_velocity_bandwidth=100.)
         if any(isinstance(config.get(key), bool) or config.get(key) != value
                for key, value in fixed.items()) or config['total_timeout'] > 53:
@@ -97,6 +104,9 @@ class Guard(Node):
         self.failed, self.reason, self.stop_reason = False, '', ''
         self.arm_time = self.active_time = self.stop_time = self.confirmed_since = None
         self.stop_confirmed, self.parent_closed, self.logging_failed = False, False, False
+        self.neutral_confirmed = False
+        self.stop_operation = None
+        self.output_errors = {}
         self.states, self.state_times, self.feedback, self.follow = {}, {}, {}, None
         self.follow_time, self.parent_time = 0.0, time.monotonic()
         self.last_status = self.last_disable = self.last_service_stop = 0.0
@@ -118,6 +128,7 @@ class Guard(Node):
         self.client = 'bilateral_guard_' + uuid.uuid4().hex
         self.control_publishers = {a: self.create_publisher(MotorRequest, ns + '/control', 64) for a, ns in self.axes.items()}
         self.stop_client = self.create_client(Trigger, config['controller'] + '/stop')
+        self.neutral_client = self.create_client(BilateralControl, config['controller'] + '/operator_control')
         self.observers = []
         self.attach_observers()
         os.set_blocking(sys.stdin.fileno(), False)
@@ -143,35 +154,69 @@ class Guard(Node):
             self.logging_failed = True
             self.stop('recording_failed: ' + str(error), True)
 
-    def disable(self):
+    def withdraw(self):
         if not self.armed:
             return
+        operation = self.stop_operation or MotorRequest.NEUTRAL
         now = time.monotonic()
-        for publisher in self.control_publishers.values():
+        for axis, publisher in self.control_publishers.items():
             self.sequence += 1
-            request = MotorRequest(client_id=self.client, request_id=self.sequence,
-                kind=MotorRequest.OPERATION, operation=MotorRequest.DISABLE)
+            # Only the experiment's homing source is addressed directly. A
+            # coupling producer is withdrawn by its session-scoped service;
+            # guessing its current source could revoke a newer user's session.
+            source = self.client if operation == MotorRequest.DISABLE else self.config['home_sources'][self.axes[axis]]
+            request = MotorRequest(client_id=source, request_id=(1 << 61) + self.sequence,
+                kind=MotorRequest.OPERATION, operation=operation)
             request.header.stamp = self.get_clock().now().to_msg()
-            publisher.publish(request)
+            request.valid_for = .2
+            try:
+                publisher.publish(request)
+            except Exception as error:
+                self.output_errors[axis] = str(error)
         self.last_disable = now
-        if now - self.last_service_stop >= 0.2 and self.stop_client.service_is_ready():
-            if self.stop_future is None or self.stop_future.done():
-                self.stop_future = self.stop_client.call_async(Trigger.Request())
-                self.last_service_stop = now
+        if now - self.last_service_stop < .2 or (self.stop_future is not None and not self.stop_future.done()):
+            return
+        client = self.stop_client if operation == MotorRequest.DISABLE else self.neutral_client
+        if client.service_is_ready():
+            request = Trigger.Request() if operation == MotorRequest.DISABLE else BilateralControl.Request(
+                operation=BilateralControl.Request.NEUTRAL, session=self.config['session'], valid_for=.2)
+            if operation == MotorRequest.NEUTRAL:
+                request.header.stamp = self.get_clock().now().to_msg()
+            try:
+                self.stop_future = client.call_async(request)
+            except Exception as error:
+                self.output_errors['controller'] = str(error)
+            self.last_service_stop = now
 
-    def stop(self, reason, failure=False):
+    def stop(self, reason, failure=False, *, operator=False):
         if failure and not self.failed:
             self.failed, self.reason = True, reason
-        if self.stop_time is not None:
+        if self.stop_time is not None and not (operator and self.stop_operation != MotorRequest.DISABLE):
             return
         self.stop_reason = reason
         if not self.armed:
-            return  # Preflight rejection never disables someone else's active motor.
-        self.stop_time, self.phase = time.monotonic(), 'stopping'
+            return
+        self.stop_operation = MotorRequest.DISABLE if operator or not failure else MotorRequest.NEUTRAL
+        self.stop_time = time.monotonic()
+        self.phase = 'stopping' if self.stop_operation == MotorRequest.DISABLE else 'neutral_failed'
         self.stop_counts = {a: max(self.feedback[a].feedback_count if a in self.feedback else 0,
             self.states[a].feedback_count if a in self.states else 0) for a in self.axes}
-        self.disable()  # Never make the emergency output depend on successful logging.
-        self.record('stop', {'reason': reason, 'failure': failure, 'counts': self.stop_counts})
+        self.withdraw()  # Output withdrawal must not depend on working logging.
+        self.record('withdraw', {'reason': reason, 'failure': failure, 'operation': self.stop_operation})
+
+    def normal_completion_failure(self):
+        began = self.observation['started']
+        if self.failed or self.phase != 'observation' or began is None or \
+                time.monotonic() - began < self.config['observe_seconds']:
+            return 'normal_completion_before_full_observation'
+        return ''
+
+    def neutralized(self):
+        return self.fresh(False) and all(
+            self.states[a].output_inhibited and not self.states[a].target_active and
+            not self.states[a].task_active and self.states[a].feedback_count > self.stop_counts[a]
+            for a in self.axes) and self.follow is not None and self.follow_time >= self.stop_time and (
+                self.follow.output_inhibited or self.follow.phase == BilateralState.IDLE)
 
     def motor_state(self, axis, msg, minimal=False):
         self.states[axis], self.state_times[axis] = msg, time.monotonic()
@@ -221,21 +266,9 @@ class Guard(Node):
                 for name, value in (('speed', abs(msg.velocity)), ('torque', abs(msg.torque)),
                                     ('temperature', max(msg.mos_temperature, msg.rotor_temperature))):
                     peak[name] = max(peak[name], value)
-                    limit = self.config['max_' + name]
-                    if (value >= limit if name == 'temperature' else value > limit):
-                        self.stop(name + '_limit: ' + axis, True)
                 if self.test_origins and self.phase in COUPLED:
                     travel = abs(msg.position - self.test_origins[self.axes[axis]])
                     peak['test_travel'] = max(peak['test_travel'], travel)
-                    travel_limit = .08 if self.angle_test and self.phase in ('coupling', 'baseline') \
-                        else self.config['max_test_travel']
-                    if travel > travel_limit:
-                        self.stop('test_travel_limit: ' + axis, True)
-                else:
-                    start = self.config['initial_positions'][self.axes[axis]]
-                    margin = self.config['home_margin']
-                    if not min(start, 0) - margin <= msg.position <= max(start, 0) + margin:
-                        self.stop('home_corridor_limit: ' + axis, True)
                 if self.phase == 'observation':
                     self.observation['samples'][axis] += 1
                 if (self.angle_test or self.manual_test) and self.phase == 'baseline' and self.stop_time is None:
@@ -468,6 +501,11 @@ class Guard(Node):
                 if phase not in PHASES or not self.armed or self.stop_time is not None:
                     self.stop('invalid_phase_transition', True)
                     continue
+                if phase == 'stopping':
+                    reason = self.normal_completion_failure()
+                    if reason:
+                        self.stop(reason, True)
+                        continue
                 if self.manual_test:
                     reason = self.manual_phase_failure(phase, request, time.monotonic())
                     if reason:
@@ -518,10 +556,18 @@ class Guard(Node):
                 self.record('phase', {'name': phase, 'test_origins': self.test_origins,
                     'offset_id': self.bound_offset_id})
             elif operation == 'stop':
-                self.stop(request.get('reason', 'parent_stop'), request.get('failure', False))
+                if not request.get('operator', False) and self.stop_time is None:
+                    reason = self.normal_completion_failure()
+                    if reason:
+                        self.stop(reason, True)
+                        continue
+                self.stop(request.get('reason', 'parent_stop'), request.get('failure', False),
+                          operator=request.get('operator', False))
+            elif operation == 'neutral':
+                self.stop(request.get('reason', 'parent_failure'), True)
             elif operation == 'finish':
-                if self.armed and not self.stop_confirmed:
-                    self.stop('finish_before_stop_confirmed', True)
+                if self.armed and not (self.stop_confirmed or self.neutral_confirmed):
+                    self.stop('finish_before_withdrawal_confirmed', True)
                 else:
                     self.done = True
             elif operation != 'ping':
@@ -530,6 +576,8 @@ class Guard(Node):
     def status(self):
         return dict(kind='status', ready=self.ready, armed=self.armed, phase=self.phase, failed=self.failed,
             reason=self.reason if self.failed else self.stop_reason, stop_confirmed=self.stop_confirmed,
+            neutral_confirmed=self.neutral_confirmed, output_operation=self.stop_operation,
+            output_errors=getattr(self, 'output_errors', {}),
             counts=self.counts, peak=self.peak, test_origins=self.test_origins, observation=self.observation,
             baseline=self.baseline, angle_offset=self.angle_offset,
             velocity_bandwidth=getattr(self, 'velocity_bandwidth', {}),
@@ -572,11 +620,18 @@ class Guard(Node):
                 reason = self.manual_deadline_failure(now)
                 if reason:
                     self.stop(reason, True)
-        if self.stop_time is not None and not self.stop_confirmed:
-            if now - self.last_disable >= 0.04:
-                self.disable()
-            self.confirmed_since = (self.confirmed_since or now) if self.disabled(True) else None
-            self.stop_confirmed = self.confirmed_since is not None and now - self.confirmed_since >= 0.1
+        if self.stop_time is not None:
+            if self.stop_operation == MotorRequest.NEUTRAL:
+                self.neutral_confirmed = self.neutralized()
+                if self.neutral_confirmed or now - self.stop_time >= 2.:
+                    self.done = True
+                elif now - self.last_disable >= .04:
+                    self.withdraw()
+            elif not self.stop_confirmed:
+                if now - self.last_disable >= .04:
+                    self.withdraw()
+                self.confirmed_since = (self.confirmed_since or now) if self.disabled(True) else None
+                self.stop_confirmed = self.confirmed_since is not None and now - self.confirmed_since >= .1
         if now - self.last_status >= 0.05:
             self.last_status = now
             try:
@@ -624,7 +679,7 @@ def main(argv=None):
             if interrupted:
                 if node.armed:
                     node.stop('guard_signal', True)
-                    if node.stop_confirmed:
+                    if node.stop_confirmed or node.neutral_confirmed:
                         node.done = True
                 else:
                     node.done = True
@@ -637,7 +692,9 @@ def main(argv=None):
                     node.done = True
     finally:
         if node.armed and not node.stop_confirmed:
-            node.disable()
+            if node.stop_time is None:
+                node.stop('guard_shutdown_before_completion', True)
+            node.withdraw()
         try:
             node.close()
         finally:

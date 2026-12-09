@@ -32,7 +32,7 @@ def test_zero_local_damping_requires_an_explicit_parameter_choice():
 @pytest.mark.parametrize("overrides", [
     {"direction": True}, {"direction": 0}, {"stiffness": float("nan")},
     {"stiffness": -0.01}, {"stiffness": 500.01}, {"stiffness": True},
-    {"coupling_damping": 0.75, "local_damping": 0.5}, {"max_torque": -0.01},
+    {"coupling_damping": 4.75, "local_damping": 0.5}, {"max_torque": -0.01},
     {"max_torque": True}, {"max_torque": float("inf")}, {"max_feedback_torque": 0},
     {"feedback_age": 0.1, "feedback_stop": 0.08}, {"pair_skew": 0.11},
     {"recovery_time": 0}, {"warning_temperature": 60, "max_temperature": 55},
@@ -40,7 +40,7 @@ def test_zero_local_damping_requires_an_explicit_parameter_choice():
     {"friction_compensation_enabled": 1}, {"friction_compensation_enabled": "false"},
     {"friction_compensation_fraction": -0.01}, {"friction_compensation_fraction": 1.01},
     {"friction_compensation_fraction": True}, {"friction_compensation_fraction": float("nan")},
-    {"friction_torque_limit": 0}, {"friction_torque_limit": 0.50001},
+    {"friction_torque_limit": 0}, {"friction_torque_limit": -0.01},
     {"friction_torque_limit": float("inf")},
 ])
 def test_invalid_parameters_are_explicitly_rejected(overrides):
@@ -56,17 +56,19 @@ def test_simple_bilateral_parameters_are_not_accepted():
 
 
 @pytest.mark.parametrize("stiffness", [0, 100, 500])
-def test_zero_application_budget_preserves_requested_gains_and_other_limits(stiffness):
-    configured = {**settings(), "max_torque": 0, "stiffness": stiffness}
+def test_requested_gains_use_protocol_range_without_application_budget(stiffness):
+    assert "max_torque" not in EDITABLE
+    configured = {**settings(), "stiffness": stiffness}
     assert validate_settings(configured) == configured
 
 
 @pytest.mark.parametrize("fraction", [0, 1])
-def test_friction_compensation_accepts_fraction_endpoints_and_maximum_limit(fraction):
+@pytest.mark.parametrize("limit", [.5, 2.])
+def test_friction_compensation_accepts_fraction_endpoints_and_positive_limit(fraction, limit):
     result = validate_settings({**settings(), "friction_compensation_fraction": fraction,
-                                "friction_torque_limit": 0.5})
+                                "friction_torque_limit": limit})
     assert result["friction_compensation_fraction"] == fraction
-    assert result["friction_torque_limit"] == 0.5
+    assert result["friction_torque_limit"] == limit
 
 
 def idle_snapshot():
@@ -78,30 +80,27 @@ def idle_snapshot():
                   "paired": True, "pair_age": settings()["feedback_age"] / 2,
                   "pair_skew": settings()["pair_skew"] / 2},
         "motors": {name: {"connected": True, "ready": True, "feedback_fresh": True,
-                          "kp_limit": 500., "kd_limit": 1.}
+                          "kp_limit": 500., "kd_limit": 5.}
                    for name in ("/motor_1", "/motor_2")},
     }
 
 
-@pytest.mark.parametrize("budget", [0., .5])
-def test_shared_effective_gains_map_to_native_limits_without_changing_requested_values(budget):
-    configured = {**settings(), "stiffness": 250., "coupling_damping": .4975,
-                  "local_damping": .005, "max_torque": budget}
+def test_shared_effective_gains_map_to_full_native_protocol_limits():
+    configured = {**settings(), "stiffness": 250., "coupling_damping": 2.4975,
+                  "local_damping": .005}
     assert validate_settings(configured, control_mode="shared_reference") == configured
-    for changes in ({"stiffness": 250.01}, {"coupling_damping": .5}, {"local_damping": .006}):
+    for changes in ({"stiffness": 250.01}, {"coupling_damping": 2.5}, {"local_damping": .006}):
         with pytest.raises(ApiError, match="2\\*Kc and 2\\*Dc\\+B"):
             validate_settings({**configured, **changes}, control_mode="shared_reference")
 
 
-@pytest.mark.parametrize("stiffness", [0., 50., 500.])
-@pytest.mark.parametrize("budget", [0., .5])
-def test_differential_host_stiffness_is_independent_of_native_position_cap(stiffness, budget):
+@pytest.mark.parametrize("stiffness", [0., 50., 500., 5000.])
+def test_differential_host_stiffness_is_independent_of_native_position_cap(stiffness):
     configured = {**settings(), "stiffness": stiffness, "coupling_damping": .375,
-                  "local_damping": .05, "max_torque": budget}
+                  "local_damping": .05}
     assert validate_settings(configured, control_mode="differential_torque",
                              kp_limit=2., kd_limit=.8) == configured
-    for changes in ({"stiffness": -0.01}, {"stiffness": 500.01},
-                    {"coupling_damping": .3751}, {"local_damping": .0501}):
+    for changes in ({"stiffness": -0.01}, {"coupling_damping": .3751}, {"local_damping": .0501}):
         with pytest.raises(ApiError, match="driver gain limits"):
             validate_settings({**configured, **changes}, control_mode="differential_torque",
                               kp_limit=2., kd_limit=.8)
@@ -290,7 +289,7 @@ def test_browser_maps_gains_from_read_only_mode_and_driver_capabilities():
       assert.equal(stiffnessLimit(gainCapability()),150);
       data.state.control_mode='differential_torque'; data.motors['/motor_2'].kp_limit=2;
       assert.deepEqual(gainCapability(), {mode:'differential_torque',multiplier:2,kp:2,kd:.8});
-      assert.equal(stiffnessLimit(gainCapability()),500);
+      assert.equal(stiffnessLimit(gainCapability()),Infinity);
       data.state.control_mode='missing'; assert.equal(gainCapability(), null);
       assert.throws(()=>nativeGains({},'missing'));
       data.state.control_mode='native'; data.motors['/motor_2'].feedback_fresh=false;
@@ -339,7 +338,7 @@ def test_browser_differential_form_start_gate_and_wire_limit_display():
     script += numbers + """
       const elements=new Map();
       const $=id=>{if(!elements.has(id))elements.set(id,{value:'',checked:false,
-        classList:{toggle(){}}});return elements.get(id);};
+        classList:{toggle(){}},removeAttribute(name){delete this[name];}});return elements.get(id);};
       const format=(value,digits=4)=>Number.isFinite(value)?value.toFixed(digits):'—';
       const document={hidden:false};
       let disconnected=false, initialized=true, busy=false, stopping=false, dirty=false;
@@ -351,11 +350,12 @@ def test_browser_differential_form_start_gate_and_wire_limit_display():
       assert.equal($('control-mode').textContent,'差模力矩');
       assert.match($('gain-help').textContent,/主机弹簧/);
       assert.match($('gain-help').textContent,/Kp=0/);
-      assert.equal($('stiffness').max,'500');
+      assert.equal($('stiffness').max,undefined);
       assert.equal($('coupling_damping').max,'0.375');
       assert.equal($('start').disabled,false);
       assert.equal(readSettings().stiffness,500);
-      $('stiffness').value='500.01'; assert.throws(readSettings,/Kc/);
+      $('stiffness').value='5000'; assert.equal(readSettings().stiffness,5000);
+      $('stiffness').value='-0.01'; assert.throws(readSettings,/Kp.*Kd/);
       $('stiffness').value='50'; $('coupling_damping').value='.376';
       assert.throws(readSettings,/Kp.*Kd/);
       $('coupling_damping').value='.375';

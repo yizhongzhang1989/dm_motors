@@ -141,29 +141,44 @@ def test_report_chain_is_observed_but_physical_truth_is_not_a_controller_input(s
     assert runner.stop_evidence["confirmed"]
 
 
-@pytest.mark.parametrize("field,value,reason", [
-    ("velocity", 3.1, "Speed limit"), ("position", 2.1, "Travel limit"),
-    ("torque", 1.3, "Measured torque limit"), ("temperature", 50, "Temperature limit"),
-    ("position", 13, "compact encoder range"),
-])
-def test_fault_trigger_sample_is_retained_and_always_disabled(monkeypatch, field, value, reason):
-    motors = fake_motor(monkeypatch, lambda t, n, enabled: {field: value} if enabled and n >= 4 else {})
+def test_unencodable_feedback_is_retained_and_virtual_runner_closes(monkeypatch):
+    motors = fake_motor(monkeypatch, lambda t, n, enabled: {"position": 13} if enabled and n >= 4 else {})
     out = qs.collect_quick_simulation({}, SHORT)
-    assert out.status == "failed" and reason in out.error
+    assert out.status == "failed" and "compact encoder range" in out.error
     assert out.failure_phase == "quick_training"
     assert len(out.rows) == 4 and len(out.trace.columns["time"]) == 4
-    assert out.rows[-1]["reported_" + field] == value
-    assert out.rows[-1][field] == pytest.approx(min(value, 12.5) if field == "position" else value, abs=.025)
+    assert out.rows[-1]["reported_position"] == 13
+    assert out.rows[-1]["position"] == pytest.approx(12.5, abs=.025)
     assert out.stop["confirmed"] and motors[0].disable_count == 1 and motors[0].closed
     assert not np.any(out.trace.columns["leg"] == 1)
 
 
-def test_startup_report_guard_failure_has_no_motion_but_keeps_stop_evidence(monkeypatch):
-    motors = fake_motor(monkeypatch, lambda *_: {"temperature": 51})
+@pytest.mark.parametrize("field,value", [("velocity", 3.1), ("position", 2.1), ("torque", 1.3)])
+def test_finite_excursions_are_not_removed_by_observation_adapter(monkeypatch, field, value):
+    fake_motor(monkeypatch, lambda t, n, enabled: {field: value} if enabled and n >= 4 else {})
     out = qs.collect_quick_simulation({}, SHORT)
-    assert "Temperature limit" in out.error and not out.rows and out.trace is None
-    assert out.initial_observation["temperature"] == 51
-    assert not motors[0].commands and motors[0].disable_count == 1 and out.stop["confirmed"]
+    assert len(out.rows) > 4
+    assert out.rows[3]["reported_" + field] == value
+    assert not any(reason in out.error for reason in ("Speed limit", "Travel limit", "Measured torque limit", "Temperature limit"))
+
+
+def test_standalone_simulation_preserves_overtemperature_sample_and_stops(monkeypatch):
+    motors = fake_motor(monkeypatch, lambda t, n, enabled: {"temperature": 80} if enabled and n >= 4 else {})
+    out = qs.collect_quick_simulation({}, SHORT)
+    assert out.status == "failed" and "Temperature limit" in out.error
+    assert len(out.rows) == 4 and out.rows[-1]["reported_temperature"] == 80
+    assert motors[0].disable_count == 1 and out.stop["confirmed"]
+
+
+def test_standalone_simulation_uses_configured_temperature_limit(monkeypatch):
+    motors = fake_motor(monkeypatch, lambda *_: {"temperature": 51})
+    hot = qs.collect_quick_simulation({}, replace(SHORT, max_temperature=50))
+    assert hot.status == "failed" and "Temperature limit" in hot.error
+    assert not motors[0].commands and hot.stop["confirmed"]
+    out = qs.collect_quick_simulation({}, replace(SHORT, max_temperature=60))
+    assert out.rows and out.initial_observation["temperature"] == 51
+    assert "Temperature limit" not in out.error
+    assert motors[1].commands and motors[1].disable_count == 1 and out.stop["confirmed"]
 
 
 def test_operator_interrupt_preserves_partial_trace_and_stop(monkeypatch):
@@ -259,10 +274,10 @@ def test_nonadvancing_response_stops_and_keeps_prior_rows(monkeypatch):
 
 
 def test_disable_failure_does_not_claim_confirmation_or_retry(monkeypatch):
-    motors = fake_motor(monkeypatch, lambda t, n, enabled: {"temperature": 51}, stop_error=True)
+    motors = fake_motor(monkeypatch, lambda t, n, enabled: {"position": 13}, stop_error=True)
     out = qs.collect_quick_simulation({}, SHORT)
     assert out.status == "failed"
-    assert "Temperature limit" in out.error and "disable acknowledgment lost" in out.error
+    assert "compact encoder range" in out.error and "disable acknowledgment lost" in out.error
     assert out.stop["requested"] and not out.stop["step_completed"] and not out.stop["confirmed"]
     assert motors[0].disable_count == 1 and motors[0].closed
 
@@ -371,34 +386,23 @@ def test_auto_unmovable_motor_is_rejected_after_two_pilots_and_never_qualified(m
     assert out.stop["confirmed"] and motors[0].disable_count == 1
 
 
-@pytest.mark.parametrize("field,value", [("position", .61), ("velocity", .9)])
-def test_auto_immediate_margin_fault_stops_before_pilot_can_finish(monkeypatch, field, value):
+@pytest.mark.parametrize("field,value", [("position", .61), ("velocity", .9), ("velocity", 1.1)])
+def test_auto_pilot_records_excursions_until_its_planned_end(monkeypatch, field, value):
     motors = fake_motor(monkeypatch, lambda t, n, enabled: {field: value} if enabled and n >= 3 else {})
     out = qs.collect_quick_simulation({}, AUTO, excitation="auto")
-    assert out.failure_phase == "quick_pilot" and "Immediate pilot guard" in out.error
-    assert len(out.rows) == 3 and out.rows[-1]["elapsed"] < .02
-    assert out.quick_adaptation["status"] == "aborted"
-    assert out.quick_adaptation["live_pilot_observations"]["C1"]["failure"]
-    assert not out.quick_adaptation["attempts"] and out.trace is None
-    assert set(row["leg"] for row in out.rows) == {-2}
+    assert len(out.rows) > 3 and out.rows[-1]["time"] >= 10
+    entry = out.quick_adaptation["live_pilot_observations"]["C1"]
+    assert entry["samples"] > 4 and entry["planned_range_issues"] and not entry["failure"]
+    assert not any(reason in out.error for reason in ("Immediate pilot guard", "Speed limit"))
+    # Completed-pilot qualification may reject it, but the measured transient remains recorded.
     assert out.stop["confirmed"] and motors[0].disable_count == 1
 
 
-def test_auto_initial_margin_fault_never_sends_motion(monkeypatch):
+def test_auto_initial_range_issue_is_observed_without_a_motion_trip(monkeypatch):
     motors = fake_motor(monkeypatch, lambda *_: {"velocity": .9})
     out = qs.collect_quick_simulation({}, AUTO, excitation="auto")
-    assert out.quick_adaptation["status"] == "aborted" and not out.rows
-    assert not motors[0].commands and out.stop["confirmed"]
-
-
-def test_auto_hard_guard_retains_original_error_and_audits_triggering_observation(monkeypatch):
-    motors = fake_motor(monkeypatch, lambda t, n, enabled: {"velocity": 1.1} if enabled and n >= 3 else {})
-    out = qs.collect_quick_simulation({}, AUTO, excitation="auto")
-    assert "Speed limit" in out.error and len(out.rows) == 3
-    entry = out.quick_adaptation["live_pilot_observations"]["C1"]
-    assert entry["samples"] == 4 and entry["failure"]
-    assert entry["last_time"] == out.rows[-1]["time"]
-    assert out.stop["confirmed"] and motors[0].disable_count == 1
+    assert out.rows and motors[0].commands and out.stop["confirmed"]
+    assert out.quick_adaptation["live_pilot_observations"]["C1"]["planned_range_issues"]
 
 
 def test_auto_return_failure_preserves_pilot_and_return_without_second_probe(monkeypatch):

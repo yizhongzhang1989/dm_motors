@@ -62,6 +62,22 @@ inline bool motor_state_fresh(const MotorSession & axis, const rclcpp::Time & no
          age >= -0.05 && age + state.feedback_age <= timeout;
 }
 
+// Acquisition time survives a driver process counter reset. A STOP reply is
+// acceptance only; require a later, fresh hardware observation of disabled.
+inline bool motor_stopped_after(
+  const MotorSession & axis, const rclcpp::Time & ros_now,
+  double steady_now, double stop_started, double timeout)
+{
+  if (!motor_state_fresh(axis, ros_now, timeout)) {return false;}
+  const auto & state = *axis.state;
+  const double acquired = state.feedback_receive_time;
+  return std::isfinite(acquired) && std::isfinite(stop_started) && std::isfinite(steady_now) &&
+         acquired > stop_started && acquired <= steady_now && steady_now - acquired <= timeout &&
+         state.status == 0 &&
+         (state.phase == MotorSession::State::DISABLED || state.phase == MotorSession::State::FAULT) &&
+         axis.token.empty() && !axis.pending;
+}
+
 inline void send_motor_request(
   MotorSession & axis, uint8_t kind, uint8_t operation, const std::string & client,
   uint64_t & sequence, const rclcpp::Time & stamp)
@@ -81,6 +97,16 @@ inline void send_motor_stop(
   request.header.stamp = stamp; request.client_id = client; request.request_id = ++sequence;
   request.kind = MotorSession::Request::OPERATION; request.operation = MotorSession::Request::DISABLE;
   axis.stop_request = request.request_id;
+  axis.control->publish(request);
+}
+
+inline void send_motor_neutral(
+  MotorSession & axis, const std::string & client, uint64_t & sequence, const rclcpp::Time & stamp)
+{
+  MotorSession::Request request;
+  request.header.stamp = stamp; request.client_id = client; request.request_id = ++sequence;
+  request.valid_for = 0.5;
+  request.kind = MotorSession::Request::OPERATION; request.operation = MotorSession::Request::NEUTRAL;
   axis.control->publish(request);
 }
 

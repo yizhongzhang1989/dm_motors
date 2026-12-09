@@ -79,6 +79,9 @@ def main():
     report = {}
     with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile(mode="w+") as log:
         document = yaml.safe_load(ConfigManager().path.read_text())
+        sim_model = document["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"]
+        if sim_model.get("model_file"):
+            sim_model["model_file"] = str((ConfigManager().path.parent / sim_model["model_file"]).resolve())
         variant = document["packages"]["dm_motor_bringup"]["launches"]["lead_follow.launch.py"]["variants"]["simulation"]
         variant["system"]["motors"] = {"motor_2": {"direction": -1.0, "software_offset": 0.4}}
         config = Path(directory) / "browser.yaml"

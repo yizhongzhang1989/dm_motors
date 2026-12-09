@@ -1,0 +1,24 @@
+{
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/slow-time2-node-preparation/real-record-ct-preparation/saved-response-description-preparation/plot_saved_once.py",
+    "sha256": "ad7d0cebced11ed642e7c2c42f6d5dca8a3e05b98008858366e37cc780fc505e"
+  },
+  "input": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/independent-excitation-preparation/chip4-input-preparation/slow-time2-node-preparation/real-record-ct-preparation/saved-response-description-preparation/analysis001/RESULT.json",
+    "sha256": "2a3fc98f182995b3527fce032dc04d1c762ef25a95dd84db884ba17e2f259566"
+  },
+  "plot_only": true,
+  "fit_calls": 0,
+  "frequency_evaluations": 0,
+  "behavior_scores": 0,
+  "outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/tau2-real-conditional-response.png",
+      "sha256": "ce34d933d494eeb87046ddd097808ba78beb4ba21392a8c4985fd29685d32da0"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/tau2-real-conditional-response.svg",
+      "sha256": "fefee2e47894a4d13e39b9eeb574cf13d88055c0568c23f4ec24df4e4c20d58b"
+    }
+  ]
+}

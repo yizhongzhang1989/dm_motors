@@ -54,9 +54,31 @@ def simulation_device_parameters(context, name, motor, bus):
     if not isinstance(devices, dict) or not isinstance(devices.get(name, {}), dict):
         raise ValueError("Simulation devices must map motor names to parameter mappings")
     defaults = node_parameters(context, "dm_motor_control", "sim_motor_node")
-    if set(devices.get(name, {})) - defaults.keys():
+    overrides = devices.get(name, {})
+    selection = {**defaults, **overrides}
+    model_values = {}
+    model_file = selection.get("model_file", "")
+    if model_file:
+        path = Path(model_file).expanduser()
+        if not path.is_absolute():
+            path = config.path.parent / path
+        with path.open(encoding="utf-8") as stream:
+            document = yaml.load(stream, Loader=UniqueKeysLoader)
+        key = selection.get("model_key") or f"motor_{motor['motor_id']}"
+        if not isinstance(document, dict) or document.get("schema_version") != 1:
+            raise ValueError(f"Unsupported measured motor model schema: {path}")
+        try:
+            model_values = {**document["defaults"]["parameters"],
+                            **document["motors"][key]["parameters"]}
+        except (KeyError, TypeError) as error:
+            raise ValueError(f"Missing measured simulation model {path}#{key}") from error
+        # Materialize the exact model into the launch action for inspection;
+        # C++ also validates the versioned source and evidence on direct launch.
+        selection["model_file"] = str(path.resolve())
+        selection["model_key"] = key
+    if set(overrides) - (defaults.keys() | model_values.keys()):
         raise ValueError(f"Unknown simulation parameters for {name}")
-    return {**defaults, **devices.get(name, {}),
+    return {**model_values, **selection,
             "config_file": str(config.path), "motor_name": name, "can_bus_namespace": bus,
             **{key: motor[key] for key in ("motor_id", "master_id", "mode")}}
 

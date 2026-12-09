@@ -1,21 +1,30 @@
 #pragma once
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
 namespace dm_motor
 {
+inline uint8_t position_observation_register(const std::string & sensor)
+{
+  if (sensor == "motor") {return 80;}
+  if (sensor == "output") {return 81;}
+  throw std::invalid_argument("position_observation_sensor must be motor (80) or output (81)");
+}
 // Software identity only. Lease credentials stay internal and are never
 // published. Target values/sequences and lease renewal deadlines are not identity.
 struct PositionObservationIdentity
 {
   std::string source, lease;
   uint64_t task{0}, task_instance{0}, bus_epoch{0};
+  uint8_t register_address{80};
   bool operator==(const PositionObservationIdentity & other) const
   {
     return source == other.source && lease == other.lease && task == other.task &&
-           task_instance == other.task_instance && bus_epoch == other.bus_epoch;
+           task_instance == other.task_instance && bus_epoch == other.bus_epoch &&
+           register_address == other.register_address;
   }
 };
 
@@ -33,7 +42,8 @@ public:
   void bind(PositionObservationIdentity identity, uint64_t now)
   {
     if (matches(identity)) {return;}
-    if (identity.source.empty() || !identity.bus_epoch) {clear(); return;}
+    if (identity.source.empty() || !identity.bus_epoch ||
+      (identity.register_address != 80 && identity.register_address != 81)) {clear(); return;}
     identity_ = std::move(identity); active_ = true; ++epoch_; next_due_ = now;
   }
   bool take_slot(uint64_t now, uint64_t valid_until = std::numeric_limits<uint64_t>::max())
@@ -49,7 +59,7 @@ public:
     return true;  // At most one attempt, including after a long scheduling gap.
   }
   void missed() {++missed_;}  // Due but busy/locked/context-invalid, no new read.
-  void completed() {++completed_;}  // Successful valid80 only, not cancellations.
+  void completed() {++completed_;}  // Successful selected sensor only, not cancellations.
   uint64_t next_id() {return ++id_;}
 private:
   PositionObservationIdentity identity_;

@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "revision": "usability-audit-20261202-v6-output-A-quiescent-range-and-drift",
+  "scope": "Prospective analysis acceptance, with separately labeled retrospective comparison. Not a live controller configuration or hardware admission.",
+  "objective": "A drives B into both installed surfaces; adjustable K20–1000 and damping, light free motion, stable removal of input while bilateral control remains active",
+  "hardware_admission": false,
+  "historical_results_immutable": true,
+  "stiffness": {
+    "requested_range_Nm_per_rad": [
+      20,
+      1000
+    ],
+    "representative_values": [
+      20,
+      50,
+      75,
+      100,
+      200,
+      300,
+      500,
+      750,
+      1000
+    ],
+    "separate_report_fields": [
+      "requested_K",
+      "implemented_static_slope",
+      "saturation_curve",
+      "measured_port_stiffness_with_uncertainty",
+      "gain_and_phase_at_0.1_0.5_1_Hz",
+      "step_response_time"
+    ],
+    "physical_slope_requires": "Bidirectional load plateaus, registered measurement coordinates, friction/hysteresis and uncertainty bounds; unresolved slope is inconclusive, never passed from a parameter readback"
+  },
+  "damping": {
+    "candidate_local_values_Nms_per_rad": [
+      0.5,
+      1.0
+    ],
+    "candidate_coupling_values_Nms_per_rad": [
+      0.25,
+      0.35
+    ],
+    "candidate_values_are_qualified": false,
+    "requirement": "At least two measurably distinct safe settings for each adjustable damping control; publish and enforce the validated K-dependent domain, not an untested Cartesian product",
+    "changes_initially_allowed_when": "A/B/C disabled, atomic update and readback; no requirement for active gain jumps",
+    "candidate_scope": "Current full-range research family from session480: baseline(.5,.25), local_high(1.,.25), coupling_high(.5,.35). Software verified only; not a Cartesian physical qualification or restriction of future valid settings."
+  },
+  "free_motion": {
+    "initial_speed_bins_rad_s": [
+      0.02,
+      0.05,
+      0.1
+    ],
+    "directions": [
+      -1,
+      1
+    ],
+    "primary_axes": [
+      "A",
+      "B"
+    ],
+    "sustained_progress_fraction_range": [
+      0.5,
+      1.5
+    ],
+    "required_good_progress_fraction": 0.9,
+    "maximum_reverse_fraction": 0.01,
+    "compare_at": "Matched actual A speed, direction, posture, temperature and stroke; loader command tracking is a separate fixture metric",
+    "lightness": "Report breakaway, steady opposing effort and work/path against the same-fixture reference. C reported torque alone cannot certify absolute hand effort. Declare the C+coupling baseline and its uncertainty; no fixed hand-force number without handle geometry or calibrated force evidence. No lightness pass from damping parameters alone.",
+    "evaluation": {
+      "evaluator": {
+        "path": "/home/robot/Documents/dm_motors/tools/physical_rig/bilateral/surface_trials/following_coverage.py",
+        "sha256": "212e61957b45b93b2ffa8fad8f534fe58629f49f20ba0434a978a53c0d9a78b9"
+      },
+      "whole_window_following": "Actual A-directed displacement and B/A progress in every declared100ms bin; >=90% good, <=1% reverse. Missing/paused/too-small bins remain in total.",
+      "speed_coverage": "Requested-speed coverage and conditional following are reported separately. A speed stratum with <90% coverage is not covered, not a failed actual-following score.",
+      "lightness": "Unchanged: independent matched-effort evidence required. Passing actual following or lack of nominal-speed coverage cannot independently establish light hand feel.",
+      "overall_qualification": "No single combined passed flag; protocol, actual following, tested speed domain, normal release, hand-effort evidence and full-goal coverage remain separate. Untested speed domains must not be advertised."
+    }
+  },
+  "normal_release": {
+    "observation_s": 5.0,
+    "primary_signals": [
+      "A",
+      "B",
+      "relative"
+    ],
+    "position_bin_rad": 0.00038147554741741054,
+    "comparison_epsilon_rad": 1e-12,
+    "settling_band_bins": 2,
+    "settling_time_limit_s": 0.5,
+    "minimum_terminal_dwell_s": 4.5,
+    "terminal_window_s": 0.5,
+    "terminal_range_bins": 2,
+    "terminal_median_drift_bins": 1,
+    "overshoot_floor_bins": 2,
+    "overshoot_fraction_of_net_recovery": 0.1,
+    "source_coverage_gap_limit_s": 0.02,
+    "requires": [
+      "audited source and original samples",
+      "input removal time from actual commands",
+      "A/B bilateral control active for the full window",
+      "no A position clamp",
+      "moving-release motion evidenced by position, or separately labelled held-contact release"
+    ],
+    "moving_release": "At least four native position bins in a prospectively selected 0.1–0.5 s pre-release interval; compare measured speed strata. A wall-held B is not required to move in a held-contact release.",
+    "full_window_detrended_peak_to_peak": "Descriptive only across elastic recovery; never AND this with the recovery criteria",
+    "threshold_basis": "Retained session140 recovery engineering targets, not user-mandated constants; unchanged physical limits. 1e-12 rad is an arithmetic comparison allowance for multi-turn subtraction, not a noise band. Any future physical revision requires a reason, prospective version and fresh validation.",
+    "excursion_definition": {
+      "metric": "maximum_excursion_outside_recovery_interval_rad",
+      "interval": "closed interval [min(initial, terminal_median), max(initial, terminal_median)]",
+      "limit": "unchanged max(2 native bins,10% net recovery) or unchanged output81 per-axis floor",
+      "both_interval_ends_scored": true,
+      "direction_resolution_does_not_change_formula": true,
+      "all_other_numeric_limits_unchanged": true,
+      "original_metrics_and_scores_retained": true,
+      "prospective_validation_required": true
+    }
+  },
+  "steady_ripple": {
+    "scope": "Predeclared stationary hold or constant-speed interior windows; never apply full-window peak-to-peak as a universal gate across intended reversals or unloading",
+    "A_B_relative_3_80_Hz_RMS_limit_mrad": 0.5,
+    "relative_worst_4Hz_RMS_limit_mrad": 0.3,
+    "relative_25_38_Hz_RMS_limit_mrad": 0.4,
+    "relative_detrended_peak_to_peak_limit_mrad": 3.0,
+    "measurement_requirement": "Only score frequencies supported by actual acquisition. The paired 62.5 Hz register streams cannot qualify 3–80 Hz ripple; native coded feedback is not calibrated independent output motion."
+  },
+  "contact": {
+    "surfaces": [
+      "negative encoder face",
+      "positive encoder face"
+    ],
+    "installed_materials_from_user": [
+      "rigid",
+      "thick silicone"
+    ],
+    "material_direction_mapping": "unresolved; do not make it a blocker to testing both known physical faces",
+    "requires": [
+      "approach",
+      "load increase",
+      "hold",
+      "remove input",
+      "reverse and separate",
+      "contact-position and effort evidence",
+      "same-configuration repeatability"
+    ],
+    "no_contact_reserve_applies_during": "Free-space work only; contact trials need their own local geometry and stop envelope",
+    "torque_estimate_is_contact_force_limit": false
+  },
+  "repeatability": {
+    "minimum_repetitions_per_qualified_condition": 3,
+    "count_unit": "Independent complete trial, not packets or windows",
+    "screening_first": "K20/K200/K1000, both directions/faces as applicable; complete remaining K values only after the task path works",
+    "extended_run": "One finite 5-minute sequence at the worst observed qualified combination before release; extend on observed thermal or timing trends, not indefinitely",
+    "failed_trials": "Retain in the denominator and report reason; post-fix qualification is a new declared cohort, never retry until one passes"
+  },
+  "safety": {
+    "live_limits_changed_by_this_file": false,
+    "retain": [
+      "independent STOP",
+      "watchdogs and source expiry",
+      "temperature limits",
+      "axis-specific native coordinate bounds",
+      "multi-turn B reference",
+      "phase-specific torque, speed and travel limits",
+      "disabled confirmation"
+    ],
+    "phase_specific": [
+      "disabled inspection",
+      "bounded free repositioning",
+      "free bilateral motion",
+      "local contact",
+      "normal input release",
+      "fault stop"
+    ],
+    "diagnostic_task10": "Existing 4-bin displacement and 0.04884 rad/s early-release trigger remain in that diagnostic. Full task10 completion is not a prerequisite or a usability metric. A new task needs its own validated envelope."
+  },
+  "workflow": {
+    "maximum_variants_per_diagnostic_hypothesis": 8,
+    "maximum_hardware_diagnostic_attempts_before_review": 2,
+    "diagnostic_review_after_minutes": 90,
+    "usability_milestone_review_after_minutes": 120,
+    "budget_action": "Close or explicitly redesign the hypothesis using evidence; return to task coverage, never evade a budget by renaming the same experiment",
+    "model_role": "Conservative physical envelope and hypothesis comparison; a model known to disagree with hardware is not a universal performance veto. Real instability and credible unsafe envelopes still block motion.",
+    "regression_scope": "Changed code paths plus safety-relevant integration; reuse unchanged evidence with explicit compatibility checks",
+    "separate_outcomes": [
+      "safety",
+      "protocol",
+      "data_quality",
+      "performance",
+      "coverage"
+    ],
+    "next": "Use the current verified state linked by docs/bilateral-goal-and-acceptance-audit-20261127.md. Historical numbered-stage plans are not current motion admission. Review remaining usability gaps after each finite hypothesis; retain all failed attempts.",
+    "duration_admission": "Before launching any motion, bind source, active/release/STOP, total, independent monitor, driver maximum task duration, broker finite supervision and recorder/reaping limits to current executable/config identities. An unchanged broker or helper still requires duration compatibility checks. Use finite_trial_budget.py; preserve supervision heartbeat expiry.",
+    "measurement_roles": "Instantaneous encoded velocity, position-window mean velocity and calibrated output motion are different measurements. Report each with its time support. An average cannot retroactively erase a live guard violation. A near-surface guard is a motion admission constraint, not a user-defined usability score. Output81 uses the separately declared v3 observation contract; strict v2 numerical scores remain diagnostics. Neither report alone proves calibrated mechanical precision."
+  },
+  "previous_revision": {
+    "path": "usability_acceptance.json",
+    "sha256": "3b649b5ff29fa35df1085bc90b4c068fe95567f2474c3ed406558209a9a9e939"
+  },
+  "output_release_observation": {
+    "scope": "Engineering observed output81 recovery at declared sensor capability. Requires original provenance, complete5s ABactive/Aunclamped observation and actual moving/held qualification. Does not establish calibrated physical amplitude or sub-milliradian port precision. Native original criteria are independently mandatory.",
+    "B_observation_unit_rad": 0.0016,
+    "A_observation_unit_rad": 0.00038147554741741054,
+    "signal_limits": {
+      "A": {
+        "band_rad": 0.0007629510948348211,
+        "terminal_range_rad": 0.0015259021896696422,
+        "median_drift_rad": 0.00038147554741741054,
+        "overshoot_floor_rad": 0.0007629510948348211
+      },
+      "B": {
+        "band_rad": 0.0032,
+        "terminal_range_rad": 0.0032,
+        "median_drift_rad": 0.0016,
+        "overshoot_floor_rad": 0.0032
+      },
+      "relative": {
+        "band_rad": 0.003962951094834822,
+        "terminal_range_rad": 0.003962951094834822,
+        "median_drift_rad": 0.001981475547417411,
+        "overshoot_floor_rad": 0.003962951094834822
+      }
+    },
+    "basis": "B raw81 smallest observed steps1.525879/1.556396mrad on complete AB522/523, with earlier independent disabled jump evidence. A1.6mrad engineering observation unit covers the larger step plus one30.518microrad float32 ULP. It is a declared observation unit, not claimed encoder resolution or error calibration. A criteria remain original; relative thresholds add A and B bounds. V6 changes only outputA terminal range to existing1025 four-bin quiescent envelope and adds a one-bin limit on all nine half-second medians from0.5to5s. It does not change A settling band/drift/interval excursion, B/relative or native limits.",
+    "requirements": [
+      "Keep original strict numerical scores and all raw samples; do not filter away extrema",
+      "New output observation criteria apply prospectively to fresh validation, not retroactive cohorts",
+      "All A,B,relative signals must pass; native A,B,relative original criteria must also pass",
+      "Large resolved output drift or oscillation fails even when native feedback is constant",
+      "Report the3.2mrad B observation target and precision limitation with any usable configuration",
+      "V5 uses the same symmetric recovery-interval excursion definition with unchanged output81 numeric limits. Historical strict/v3 reports remain immutable."
+    ],
+    "historical_results_reclassified": false,
+    "physical_precision_below_observation_unit_proven": false
+  },
+  "supersedes_for_future_analysis": {
+    "path": "/home/robot/Documents/dm_motors/tools/physical_rig/bilateral/surface_trials/usability_acceptance_v5.json",
+    "sha256": "3cb559419d963e9ffbb991254aca2f447a78f6366ae5cc550d90ed77c80e5e13"
+  },
+  "revision_evidence": {
+    "reason": "Correct inconsistent quiescent outputA measurement envelopes while adding persistent drift detection throughout the mandatorysettled interval. This is an explicit prospective engineering criterion change, not a bugfix that retroactively passesAB663.",
+    "evaluator": {
+      "path": "/home/robot/Documents/dm_motors/tools/physical_rig/bilateral/surface_trials/usability_release_v6.py",
+      "sha256": "15688c26a1a10018d189d9bd69e556edc52b4dfe5d86dc8ea1a0376f5937047d"
+    },
+    "tests": {
+      "path": "/home/robot/Documents/dm_motors/tools/physical_rig/bilateral/surface_trials/test_usability_release_v6.py",
+      "sha256": "809aadf83668d541677af1ad28f3bec07e60e580d8e0e2ec0a6e5a47664cb5e4"
+    },
+    "independent_evidence": {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1218-performance-basis001/INDEPENDENT-A-OUTPUT-BASIS001.json",
+      "sha256": "794e2f086c682a5439d96a9daaed17503e9077df276fd32dc7db8476b8c66d5c"
+    }
+  },
+  "output_A_quiescent_observation": {
+    "settled_window_s": [
+      0.5,
+      5.0
+    ],
+    "block_seconds": 0.5,
+    "blocks": 9,
+    "terminal_range_rad": 0.0015259021896696422,
+    "median_range_rad": 0.00038147554741741054,
+    "range_degrees": 0.08742775541784135,
+    "scope": "Observed outputA quiescent engineering envelope after original0.5ssettling deadline. All extrema retained; no sensor-noise or absolute precision calibration. Does not certify absence of physical vibration.",
+    "basis": "The old2native-bin terminal range was inherited from compact-coded feedback rather than a calibrated outputA requirement. Independent1025disabled raw capture predatesAB663; three of twelve complete fixed0.5s windows exceed oldrange. Reuse the already justified1025 four-bin observed hold envelope with its one-bin half-second median-range bound for the settled release interval; do not choose a cutoff fitted toAB663. Mechanical precision below this envelope is not claimed.",
+    "independent_evidence": {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1218-performance-basis001/INDEPENDENT-A-OUTPUT-BASIS001.json",
+      "sha256": "794e2f086c682a5439d96a9daaed17503e9077df276fd32dc7db8476b8c66d5c"
+    },
+    "existing_observation_contract": {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/resume-20261118-contact/session1025-quiescent-release-review001/HELD-OBSERVATION-CONTRACT001.json",
+      "sha256": "9df00b12775cda1e3ad82e9962f0c5b77907ea882b24d9f14cdfb099c558cf96"
+    },
+    "fresh_validation_required": true,
+    "old_results_requalified": false
+  }
+}

@@ -77,7 +77,6 @@ class PairedDashboard(Node):
         self.operator_session = secrets.token_urlsafe(32)
         self.running = False
         self.generation = 0
-        self.seen_guard = False
         self.closing = False
         self.state = None
         self.received = 0.0
@@ -87,8 +86,6 @@ class PairedDashboard(Node):
         self.config_received = 0.0
         self.config_future = None
         self.config_sent = 0.0
-        self.heartbeat_future = None
-        self.heartbeat_sent = 0.0
         self.events = deque(maxlen=50)
         self.notice = "Starts disabled. Claim control before applying settings or starting."
         self.control = self.create_client(self.control_type, self.controller + "/operator_control")
@@ -112,11 +109,8 @@ class PairedDashboard(Node):
             self.state = {name: plain_message(getattr(message, name)) for name in message.get_fields_and_field_types()
                           if name != "header"}
             self.received = time.monotonic()
-            if self.running and message.operator_guarded:
-                self.seen_guard = True
-            if self.seen_guard and not message.operator_guarded:
-                self.running = False
-                self.seen_guard = False
+            self.running = message.phase not in (
+                self.state_type.IDLE, self.state_type.FAULT, self.state_type.STOPPING)
             for field in self.motor_names:
                 name = getattr(message, field)
                 if name and name not in self.motor_subscriptions:
@@ -202,30 +196,10 @@ class PairedDashboard(Node):
     def operator_request(self, operation):
         return self.control_type.Request(operation=operation, session=self.operator_session)
 
-    def stop_async(self, message):
-        with self.lock:
-            self.generation += 1
-            self.running = False
-            self.seen_guard = False
-        self.event(message)
-        if not self.control.service_is_ready():
-            self.event("STOP service unavailable; controller operator watchdog remains required", error=True)
-            return None
-        future = self.control.call_async(self.operator_request(self.control_type.Request.STOP))
-
-        def completed(result):
-            if result.exception() is not None:
-                self.event(f"STOP failed: {result.exception()}", error=True)
-            elif not result.result().success:
-                self.event(f"STOP rejected: {result.result().message}", error=True)
-        future.add_done_callback(completed)
-        return future
-
     def stop(self):
         with self.lock:
             self.generation += 1
             self.running = False
-            self.seen_guard = False
         response = self.rpc(self.control, self.operator_request(self.control_type.Request.STOP))
         if not response.success:
             raise ApiError(409, response.message)
@@ -235,11 +209,9 @@ class PairedDashboard(Node):
     def release(self, session):
         with self.lock:
             self.require_session(session)
-            was_running = self.running
             self.owner = ""
             self.generation += 1
-        if was_running:
-            self.stop_async("Browser released control; STOP requested")
+        self.event("Browser session released; controller operation is unchanged")
         return {"message": "Browser control released"}
 
     def configure(self, session, body, start=False):
@@ -274,7 +246,6 @@ class PairedDashboard(Node):
                 self.config_sent = self.config_received
                 if start:
                     self.running = True
-                    self.seen_guard = False
             if start:
                 try:
                     response = self.rpc(self.control, self.operator_request(self.control_type.Request.START),
@@ -282,7 +253,7 @@ class PairedDashboard(Node):
                     if not response.success:
                         raise ApiError(409, response.message)
                 except ApiError:
-                    self.stop_async("START rejected or result unknown; STOP requested")
+                    self.event("START result unavailable or rejected; inspect controller state", error=True)
                     raise
                 self.event(f"START accepted; wait for {self.active_label} confirmation")
                 return {"message": "START accepted; wait for state.phase=3"}
@@ -297,10 +268,7 @@ class PairedDashboard(Node):
             if self.owner and now - self.last_heartbeat > 0.75:
                 self.owner = ""
                 self.generation += 1
-                if self.running:
-                    self.stop_async("Browser heartbeat lost; STOP requested")
-                else:
-                    self.event("Browser control session expired")
+                self.event("Browser session expired; controller operation is unchanged")
             if self.config_future is not None:
                 if self.config_future.done():
                     future = self.config_future
@@ -324,24 +292,6 @@ class PairedDashboard(Node):
                     and not self.operation_lock.locked() and self.get_config.service_is_ready()):
                 self.config_future = self.get_config.call_async(GetParameters.Request(names=list(self.parameters)))
                 self.config_sent = now
-            if self.heartbeat_future is not None:
-                if self.heartbeat_future.done():
-                    future = self.heartbeat_future
-                    self.heartbeat_future = None
-                    if self.running and (future.exception() is not None or not future.result().success):
-                        self.stop_async("Operator heartbeat rejected; STOP requested")
-                elif now - self.heartbeat_sent > 0.5:
-                    self.control.remove_pending_request(self.heartbeat_future)
-                    self.heartbeat_future = None
-                    if self.running:
-                        self.stop_async("Operator heartbeat response timed out; STOP requested")
-            if self.running and self.owner and self.heartbeat_future is None:
-                if self.control.service_is_ready():
-                    self.heartbeat_future = self.control.call_async(
-                        self.operator_request(self.control_type.Request.HEARTBEAT))
-                    self.heartbeat_sent = now
-                else:
-                    self.stop_async("Controller disconnected; operator watchdog must stop motion")
 
 
 class DashboardServer(ThreadingHTTPServer):
@@ -468,12 +418,7 @@ def run_dashboard(dashboard_type):
     finally:
         if node is not None:
             node.closing = True
-            if node.running:
-                future = node.stop_async(f"{node.label} dashboard shutting down; STOP requested")
-                if future is not None:
-                    rclpy.spin_until_future_complete(node, future, timeout_sec=0.5)
-                    if not future.done():
-                        node.get_logger().error("Shutdown STOP unconfirmed; controller watchdog remains required")
+            node.event("Dashboard closed; controller operation is unchanged")
         if server is not None:
             server.shutdown()
             server.server_close()

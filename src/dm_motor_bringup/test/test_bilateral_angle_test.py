@@ -275,28 +275,27 @@ class BilateralAngleTestIntegration(PhysicalMotorScene):
         request.header.stamp = self.node.get_clock().now().to_msg()
         return request
 
-    def test_feedback_degradation_during_offset_stops_instead_of_resuming(self):
+    def test_feedback_degradation_cancels_offset_without_disabling_or_replaying(self):
         self.guarded_start()
         try:
             reply = self.service(self.angle, self.angle_request(
                 offset=0.02, transition_time=0.25, hold_duration=1.0))
             self.wait(lambda: self.follow.angle_offset_id == reply.offset_id and
                       self.follow.angle_offset_active and self.follow.angle_offset_applied > 0.001)
-            # The next event intentionally clears the operator session. Stop renewing
-            # before it, so a STOPPING heartbeat reply cannot race its state message.
-            self.operator_session, self.operator_future = "", None
             self.service(self.simulation["motor_1"], SimulationControl.Request(
                 operation=SimulationControl.Request.PAUSE_FEEDBACK, data=True))
-            self.wait(lambda: self.follow.phase != BilateralState.ACTIVE, timeout=0.3)
-            self.operator_session, self.operator_future = "", None
+            self.wait(lambda: self.follow.output_inhibited, timeout=0.3)
+            self.assertEqual(self.follow.phase, BilateralState.ACTIVE)
+            self.assertFalse(self.follow.angle_offset_active)
+            self.assertTrue(all(state.enabled for state in self.physics.values()))
             self.service(self.simulation["motor_1"], SimulationControl.Request(
                 operation=SimulationControl.Request.PAUSE_FEEDBACK, data=False))
-            self.wait_fresh_disabled()
+            self.wait(lambda: not self.follow.output_inhibited and self.follow.recovery_scale == 1)
             self.settle(0.2)
             self.assertEqual(self.follow.angle_offset_id, reply.offset_id)
             self.assertFalse(self.follow.angle_offset_active)
             self.assertEqual(self.follow.angle_offset_applied, 0)
-            self.assertTrue(all(not state.enabled for state in self.physics.values()))
+            self.assertTrue(all(state.enabled for state in self.physics.values()))
         finally:
             self.service(self.simulation["motor_1"], SimulationControl.Request(
                 operation=SimulationControl.Request.PAUSE_FEEDBACK, data=False))

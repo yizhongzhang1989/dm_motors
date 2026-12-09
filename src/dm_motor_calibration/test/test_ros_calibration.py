@@ -48,7 +48,8 @@ class Scene:
         self.config["system_parameters_file"] = str(directory / "system_parameters.yaml")
         (directory / "system_parameters.yaml").write_text("version: 1\nmotors: {}\n")
         self.config["packages"]["dm_motor_control"]["nodes"]["sim_motor_node"].update(
-            inertia=0.018, coulomb_friction=0.065, viscous_friction=0.037, static_friction=0.1)
+            # This fixture identifies its declared synthetic plant, independently of the deployed measured model.
+            model_file="", inertia=0.018, coulomb_friction=0.065, viscous_friction=0.037, static_friction=0.1)
         self.options = self.config["packages"]["dm_motor_calibration"]["nodes"]["calibration_node"]
         if not use_default_quick_profile:
             # Legacy cases exercise their explicit fixed recipe. The opt-in
@@ -151,7 +152,7 @@ class Scene:
 @pytest.fixture
 def scene(tmp_path, monkeypatch, request):
     monkeypatch.setenv("ROS_DOMAIN_ID", os.environ.get("DM_MOTOR_TEST_DOMAIN", str(170 + os.getpid() % 25)))
-    monkeypatch.setenv("ROS_LOCALHOST_ONLY", "1")
+    monkeypatch.setenv("ROS_LOCALHOST_ONLY", "0")
     rclpy.init()
     overrides = getattr(request, "param", {})
     current = Scene(tmp_path, use_default_quick_profile=overrides.get("default_quick_profile", False))
@@ -261,7 +262,9 @@ def test_production_calibration_ab_compensation_and_feedback_failure(scene):
     scene.wait(lambda: scene.status["phase"] in ("stopping", "failed"))
     assert not scene.status["stop_confirmed"]
     scene.call(scene.simulation, SimulationControl.Request(operation=SimulationControl.Request.PAUSE_FEEDBACK, data=False))
-    scene.wait(lambda: scene.status["phase"] == "failed" and scene.status["stop_confirmed"])
+    scene.wait(lambda: scene.status["phase"] == "failed" and scene.state.output_inhibited
+               and scene.state.feedback_fresh)
+    assert scene.state.status == 1 and not scene.status["stop_confirmed"]
     failed = Path(scene.status["output_directory"])
     assert not (failed / "calibration.json").exists()
     assert json.loads((failed / "report.json").read_text())["status"] == "failed"
@@ -269,7 +272,7 @@ def test_production_calibration_ab_compensation_and_feedback_failure(scene):
     future = scene.start.call_async(Trigger.Request())
     scene.wait(future.done)
     assert not future.result().success
-    assert scene.state.host_fault
+    assert scene.state.output_inhibited
 
 
 def test_operator_stop_competing_source_and_shutdown_do_not_qualify(scene):
@@ -297,19 +300,24 @@ def test_operator_stop_competing_source_and_shutdown_do_not_qualify(scene):
         publisher.publish(target)
 
     scene.wait(lambda: scene.status["phase"] in ("stopping", "failed"), action=interfere)
-    scene.wait(lambda: scene.status["phase"] == "failed" and scene.status["stop_confirmed"])
+    scene.wait(lambda: scene.status["phase"] == "failed", action=interfere)
+    assert not scene.status["stop_confirmed"] and scene.state.status == 1
+    assert scene.state.active_source == "independent_probe"
     assert "command source" in scene.status["error"] or "target sequence" in scene.status["error"]
     assert not (Path(scene.status["output_directory"]) / "calibration.json").exists()
     scene.node.destroy_publisher(publisher)
+    scene.call(scene.stop, Trigger.Request())
+    scene.wait(lambda: scene.status["stop_confirmed"] and abs(scene.state.velocity) < .05)
     scene.launch_collector()
     scene.call(scene.start, Trigger.Request())
     scene.wait(lambda: scene.status["phase"] == "running")
     output = Path(scene.status["output_directory"])
     scene.stop_process("collector")
-    scene.wait(lambda: scene.state.phase == MotorState.DISABLED and scene.state.status == 0)
+    scene.wait(lambda: scene.state.output_inhibited and not scene.state.target_active)
+    assert scene.state.phase == MotorState.ENABLED and scene.state.status == 1
     report = json.loads((output / "report.json").read_text())
     assert report["status"] == "failed"
-    assert report["stop_confirmed"]
+    assert not report["stop_confirmed"]
     assert not (output / "calibration.json").exists()
 
 

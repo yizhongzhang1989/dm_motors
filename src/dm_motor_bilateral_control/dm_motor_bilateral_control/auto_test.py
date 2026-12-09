@@ -18,7 +18,7 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.signals import SignalHandlerOptions
 from rcl_interfaces.msg import Parameter as ParameterMessage
-from rcl_interfaces.srv import GetParameters, SetParametersAtomically
+from rcl_interfaces.srv import GetParameters
 from std_srvs.srv import Trigger
 from dm_motor_interfaces.msg import BilateralState, MotorState, MotorRequest, MotorTask, MotorTarget
 from dm_motor_interfaces.srv import BilateralControl, BilateralDisturbance, BilateralAngleOffset
@@ -28,9 +28,7 @@ from dm_motor_bilateral_control.stationarity import StationarityWindow
 from dm_motor_bilateral_control.velocity_bandwidth import bandwidth_evidence, required_bandwidth
 
 
-EDITED = ('motion_limits_enabled', 'max_travel', 'max_feedback_torque',
-          'warning_temperature', 'max_temperature')
-CONFIGURATION = EDITED + ('control_mode', 'required_velocity_bandwidth', 'direction', 'stiffness', 'coupling_damping', 'local_damping',
+CONFIGURATION = ('control_mode', 'required_velocity_bandwidth', 'direction', 'stiffness', 'coupling_damping', 'local_damping',
     'max_torque', 'friction_compensation_enabled', 'friction_compensation_fraction',
     'friction_torque_limit', 'rate', 'operator_timeout', 'target_validity')
 CONTROL_MODES = ('native', 'shared_reference', 'differential_torque')
@@ -41,7 +39,6 @@ def read_configuration(values):
         raise RuntimeError('Incomplete controller configuration response')
     types = {name: Parameter.Type.DOUBLE.value for name in CONFIGURATION}
     types.update(control_mode=Parameter.Type.STRING.value, direction=Parameter.Type.INTEGER.value,
-                 motion_limits_enabled=Parameter.Type.BOOL.value,
                  friction_compensation_enabled=Parameter.Type.BOOL.value)
     result = {}
     for name, value in zip(CONFIGURATION, values):
@@ -62,11 +59,9 @@ def native_gain_request(configuration):
     gains = [configuration[name] for name in ('stiffness', 'coupling_damping', 'local_damping')]
     if any(type(value) not in (int, float) or not math.isfinite(value) or value < 0 for value in gains):
         raise RuntimeError('Controller gains must be finite and nonnegative')
-    if mode == 'differential_torque' and gains[0] > 500:
-        raise RuntimeError('Differential host stiffness exceeds the supported 500 Nm/rad limit')
     kp = 0 if mode == 'differential_torque' else multiplier * gains[0]
     kd = multiplier * gains[1] + gains[2]
-    if kp > 500 or kd > 1:
+    if kp > 500 or kd > 5:
         raise RuntimeError('Mapped controller MIT gains exceed protocol limits')
     return {'kp': kp, 'kd': kd}
 
@@ -118,7 +113,6 @@ class AutomaticTest(Node):
         self.angle_service = self.create_client(BilateralAngleOffset, args.controller + '/angle_offset')
         self.stop_service = self.create_client(Trigger, args.controller + '/stop')
         self.get_params = self.create_client(GetParameters, args.controller + '/get_parameters')
-        self.set_params = self.create_client(SetParametersAtomically, args.controller + '/set_parameters_atomically')
         self.session = 'autotest_' + uuid.uuid4().hex
         self.tokens, self.pending_renewals, self.renewed = {}, {}, {}
         self.heartbeat_futures, self.last_heartbeat = [], 0.0
@@ -130,9 +124,8 @@ class AutomaticTest(Node):
         self.guard_ping = 0.0
         self.armed = self.coupling = self.interrupted = False
         self.stop_sequence = 0
-        self.old_settings = None
-        self.settings_changed = False
-        self.report = dict(result='failed', stop_confirmed=False, phases=[],
+        self.report = dict(result='failed', stop_confirmed=False, neutral_confirmed=False, phases=[],
+            configuration_changed=False, configuration_restored=True,
             test_kind=args.test_kind,
             created_utc=datetime.now(timezone.utc).isoformat(), environment='hardware' if args.hardware else 'simulation',
             coordinate_policy='Move to existing joint coordinate 0; never reset device/software zero or Flash',
@@ -293,7 +286,7 @@ class AutomaticTest(Node):
             request.header.stamp = self.get_clock().now().to_msg()
             self.stop_publishers[axis].publish(request)
 
-    def stop_both(self, reason, failure=False):
+    def stop_both(self, reason, failure=False, *, operator=False):
         self.coupling = False
         self.heartbeat_futures.clear()
         self.tokens.clear()
@@ -306,7 +299,7 @@ class AutomaticTest(Node):
             controller_response=None)
         self.disable()
         try:
-            self.send_guard('stop', reason=reason, failure=failure)
+            self.send_guard('stop', reason=reason, failure=failure, operator=operator)
         except (OSError, ValueError):
             pass  # The independent direct DISABLE path must survive broken IPC.
         deadline, last_send = time.monotonic() + 4, 0.0
@@ -357,6 +350,72 @@ class AutomaticTest(Node):
                 return
         self.report['stop_confirmed'] = False
 
+    def neutral_both(self, reason):
+        """Abort this experiment without changing motor enable state or another source."""
+        self.coupling = False
+        self.heartbeat_futures.clear()
+        self.tokens.clear()
+        self.pending_renewals.clear()
+        began = time.monotonic()
+        counts = {a: self.states[a].feedback_count if a in self.states else 0 for a in self.axes}
+        evidence = self.report['neutral_confirmation'] = dict(reason=reason, requested=began,
+            controller_accepted=False, motors_confirmed=False)
+        self.report['neutral_confirmed'] = False
+        try:
+            self.send_guard('neutral', reason=reason)
+        except (OSError, ValueError):
+            pass
+        pending, sent = None, 0.
+        while time.monotonic() - began < 2.:
+            now = time.monotonic()
+            if now - sent >= .04:
+                for axis in self.axes:
+                    self.stop_sequence += 1
+                    request = MotorRequest(client_id=self.topics[axis].client_id,
+                        request_id=(1 << 62) + self.stop_sequence, kind=MotorRequest.OPERATION,
+                        operation=MotorRequest.NEUTRAL, valid_for=.2)
+                    request.header.stamp = self.get_clock().now().to_msg()
+                    try:
+                        self.stop_publishers[axis].publish(request)
+                    except Exception as error:
+                        evidence.setdefault('publish_errors', {})[axis] = str(error)
+                if pending is None and self.operator.service_is_ready():
+                    request = BilateralControl.Request(operation=BilateralControl.Request.NEUTRAL,
+                        session=self.session, valid_for=.2)
+                    request.header.stamp = self.get_clock().now().to_msg()
+                    try:
+                        pending = self.operator.call_async(request)
+                    except Exception as error:
+                        evidence['controller_message'] = str(error)
+                sent = now
+            try:
+                self.pump(stopping=True)
+            except Exception as error:
+                evidence['observation_error'] = str(error)
+            if pending is not None and pending.done():
+                try:
+                    response = pending.result()
+                    evidence['controller_accepted'] = bool(response and response.success)
+                    evidence['controller_message'] = response.message if response else 'No response'
+                except Exception as error:
+                    evidence['controller_message'] = str(error)
+                pending = None
+            evidence['motors_confirmed'] = self.fresh() and all(
+                self.states[a].output_inhibited and not self.states[a].target_active and
+                not self.states[a].task_active and self.states[a].feedback_count > counts[a]
+                for a in self.axes)
+            # During homing the controller was never active. Its IDLE state is
+            # valid evidence; a running bilateral generator must be inhibited.
+            controller_quiet = self.follow is not None and self.follow_received >= began and self.follow.phase in (
+                BilateralState.IDLE, BilateralState.FAULT) and (
+                self.follow.phase == BilateralState.IDLE or self.follow.output_inhibited)
+            if evidence['motors_confirmed'] and controller_quiet:
+                self.report['neutral_confirmed'] = True
+                break
+        self.report['motor_status_after_failure'] = {a: dict(phase=self.states[a].phase,
+            status=self.states[a].status, output_inhibited=self.states[a].output_inhibited)
+            for a in self.axes if a in self.states}
+
     def capabilities(self, axis):
         # Graph discovery does not prove that the new reply subscription has
         # matched at the driver yet. Establish the round trip with this read-only
@@ -389,7 +448,7 @@ class AutomaticTest(Node):
         self.phase('preflight')
         self.wait(lambda: self.fresh() and self.follow is not None and
             time.monotonic() - self.follow_received < .1 and self.get_params.service_is_ready() and
-            self.set_params.service_is_ready() and self.operator.service_is_ready() and
+            self.operator.service_is_ready() and
             (self.angle_service if self.args.test_kind == 'angle_offset' else self.disturbance).service_is_ready()
             and all(t.is_ready() for t in self.tasks.values()), 8)
         if not self.disabled() or not self.follow.stop_confirmed or self.follow.phase != BilateralState.IDLE:
@@ -403,8 +462,6 @@ class AutomaticTest(Node):
         for axis, state in self.states.items():
             if state.simulated == self.args.hardware or not state.ready or state.mode != 1 or state.error or state.host_fault or state.device_fault:
                 raise RuntimeError('Environment, MIT readiness or fault preflight failed: ' + axis)
-            if max(state.mos_temperature, state.rotor_temperature) >= 45:
-                raise RuntimeError('Both motors must be stationary and below 45 C')
             if state.kp_limit < 40 or state.kd_limit < 1:
                 raise RuntimeError('Homing requires MIT Kp40/Kd1 within driver capabilities')
             for position in (state.position, 0.0):
@@ -423,7 +480,6 @@ class AutomaticTest(Node):
         if getattr(self.follow, 'required_velocity_bandwidth', None) != required:
             raise RuntimeError('Controller state and parameter required_velocity_bandwidth differ')
         self.report['required_velocity_bandwidth'] = required
-        self.old_settings = {key: config[key] for key in EDITED}
         if config['friction_compensation_enabled'] and config['friction_compensation_fraction'] > 0:
             try:
                 self.wait(lambda: self.follow.compensation_ready_a and self.follow.compensation_ready_b, 1.5)
@@ -445,9 +501,6 @@ class AutomaticTest(Node):
                 for position in (-extent, extent):
                     if not c.position_min <= position <= c.position_max or abs(position - self.states[axis].software_offset) > self.states[axis].pmax:
                         raise RuntimeError('Angle-offset test corridor exceeds joint/native limits: ' + axis)
-            if c.host_protection_enabled and c.estimated_torque_limit > 0 and (
-                    config['max_torque'] == 0 or config['max_torque'] > c.estimated_torque_limit):
-                raise RuntimeError('Bilateral budget incompatible with driver estimated torque limit')
         if checked_mode() != config['control_mode']:
             raise RuntimeError('Controller control_mode changed during configuration preflight')
         required_bandwidth(getattr(self.follow, 'required_velocity_bandwidth', None))
@@ -476,20 +529,19 @@ class AutomaticTest(Node):
             raise RuntimeError('Return-to-zero path exceeds the 30 second automatic-test allowance')
         self.report['homing'] = dict(origins=origins, target=0.0, tolerance=.005,
             reference_max_velocity=.25, reference_max_acceleration=.5, duration=duration,
-            kp=40.0, kd=1.0, torque_policy='No total torque clamp in MOVE; independent measured 0.7 Nm stop')
+            kp=40.0, kd=1.0, torque_policy='Native MIT range; driver thermal policy; no measured motion threshold stop')
         return duration
 
     def start_guard(self, duration):
         extra = 5 + self.args.transition_time if self.args.test_kind == 'angle_offset' else 0
-        travel = abs(self.args.offset_radians) + .08 if self.args.test_kind == 'angle_offset' else .08
         config = dict(motor_a=self.args.motor_a, motor_b=self.args.motor_b, controller=self.args.controller,
             required_velocity_bandwidth=self.report['required_velocity_bandwidth'],
             test_kind=self.args.test_kind, offset_radians=self.args.offset_radians,
             transition_time=self.args.transition_time, baseline_seconds=5., observe_seconds=self.args.observe_seconds,
             output_directory=str(self.args.output), environment=self.report['environment'],
             initial_positions=self.report['homing']['origins'], total_timeout=duration + self.args.observe_seconds + extra + 8,
-            active_timeout=self.args.observe_seconds + extra + 1.5, max_speed=.8, max_torque=.7,
-            max_temperature=45, feedback_timeout=.05, max_test_travel=travel, home_margin=.08, parent_timeout=.25)
+            active_timeout=self.args.observe_seconds + extra + 1.5, feedback_timeout=.05, parent_timeout=.25,
+            session=self.session, home_sources={a: self.topics[a].client_id for a in self.axes})
         write_json(self.args.output / 'guard.json', config)
         self.guard_log = (self.args.output / 'guard.log').open('w')
         self.guard = subprocess.Popen([sys.executable, '-m', 'dm_motor_bilateral_control.auto_test_guard',
@@ -554,16 +606,6 @@ class AutomaticTest(Node):
         self.report['homing']['final_positions'] = {a: self.states[a].position for a in self.axes}
         self.report['homing']['stationarity'] = {
             a: self.stationarity[a].summary(time.monotonic()) for a in self.axes}
-        travel = abs(self.args.offset_radians) + .08 if self.args.test_kind == 'angle_offset' else .08
-        settings = dict(motion_limits_enabled=True, max_travel=travel, max_feedback_torque=.7,
-            warning_temperature=40., max_temperature=45.)
-        # A lost response can follow a successful server-side update.
-        self.settings_changed = True
-        response = self.future(self.set_params.call_async(SetParametersAtomically.Request(
-            parameters=[Parameter(k, value=v).to_parameter_msg() for k, v in settings.items()])))
-        if not response.result.successful:
-            raise RuntimeError('Test motion limits rejected: ' + response.result.reason)
-
     def run_coupling(self):
         self.phase('coupling')
         request = BilateralControl.Request(operation=BilateralControl.Request.START, session=self.session, valid_for=.2)
@@ -595,6 +637,7 @@ class AutomaticTest(Node):
         self.wait(lambda: self.follow.disturbance_id == reply.disturbance_id and not self.follow.disturbance_active and
             self.follow.disturbance_torque_a == 0 and self.follow.disturbance_torque_b == 0, self.args.pulse_duration + .5)
         self.phase('observation')
+        self.wait(lambda: self.guard_status and self.guard_status.get('phase') == 'observation', .5)
         observation_start = time.monotonic()
         try:
             while time.monotonic() - observation_start < self.args.observe_seconds:
@@ -689,40 +732,29 @@ class AutomaticTest(Node):
             self.report['result'] = 'failed'
         finally:
             if self.armed:
-                # Direct stop must precede fallible filesystem or IPC work.
-                self.disable()
-                try:
-                    if self.report.get('phase') != 'stopping':
-                        self.phase('stopping')
-                except Exception as error:
-                    fail(self.report, 'Stopping phase recording failed: ' + str(error))
-                self.stop_both(self.report.get('error', 'Completed five-second observation'), self.report['result'] != 'passed')
+                if self.report['result'] == 'passed' or self.interrupted:
+                    self.stop_both(self.report.get('error', 'Completed planned observation'),
+                        self.report['result'] != 'passed', operator=self.interrupted)
+                else:
+                    self.neutral_both(self.report.get('error', 'Experiment failed'))
             else:
                 self.report['stop_confirmed'] = self.disabled()
-            if self.settings_changed and self.report['stop_confirmed']:
-                try:
-                    after = self.report.get('stop_confirmation', {}).get('controller_response')
-                    self.wait(lambda: (not self.armed or after is not None) and
-                        self.controller_stopped(after, allow_fault=not self.armed),
-                        3, stopping=True)
-                    result = self.future(self.set_params.call_async(SetParametersAtomically.Request(
-                        parameters=[Parameter(k, value=v).to_parameter_msg() for k, v in self.old_settings.items()])), stopping=True)
-                    self.report['configuration_restored'] = result.result.successful
-                    if not result.result.successful:
-                        raise RuntimeError(result.result.reason)
-                except Exception as error:
-                    self.report['configuration_restored'] = False
-                    self.report['restore_error'] = str(error)
-                    self.report['result'] = 'failed'
             if self.guard is not None:
-                if self.report['stop_confirmed'] or not self.armed:
+                if self.report['stop_confirmed'] or self.report.get('neutral_confirmed') or not self.armed:
                     try:
                         self.send_guard('finish')
                         self.guard.wait(timeout=2)
                     except Exception:
                         self.guard.stdin.close()
                 else:
-                    self.guard.stdin.close()  # Independent guard remains alive until fresh STOP can be confirmed.
+                    self.guard.stdin.close()  # EOF requests neutral if the experiment failed.
+                    try:
+                        # The neutral guard has a bounded two-second observation
+                        # window. Reap its final record without claiming that an
+                        # unobserved output withdrawal was confirmed.
+                        self.guard.wait(timeout=2.5)
+                    except subprocess.TimeoutExpired:
+                        pass
                 self.report['guard_retained_pid'] = self.guard.pid if self.guard.poll() is None else None
                 self.guard_log.close()
                 status = self.guard_status
@@ -736,10 +768,9 @@ class AutomaticTest(Node):
                     fail(self.report, 'Independent guard final record unavailable')
                 merge_guard_result(self.report, status, self.guard.poll())
                 if self.guard.poll() is None:
-                    fail(self.report, 'Independent guard retained until fresh STOP confirmation')
-            if not self.report['stop_confirmed']:
-                self.report['result'] = 'failed'
-                self.report.setdefault('error', 'Fresh dual DISABLED or post-STOP controller confirmation unavailable')
+                    fail(self.report, 'Experiment recorder did not terminate after output withdrawal')
+            if self.report['result'] == 'passed' and not self.report['stop_confirmed']:
+                fail(self.report, 'Fresh dual DISABLED or post-STOP controller confirmation unavailable')
             self.phase('finished')
             self.report['phases'][-1]['finished_monotonic'] = time.monotonic()
         return self.report

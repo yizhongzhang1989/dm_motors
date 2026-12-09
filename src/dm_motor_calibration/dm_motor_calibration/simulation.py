@@ -23,7 +23,7 @@ SIM_COLUMNS = ("time", "position", "velocity", "torque", "command_torque", "exte
 
 # These mirror the C++ calibration entry point; all report dynamics are opt-in.
 MEASUREMENT_DEFAULTS = {
-    "velocity_time_constant": 0.0, "feedback_velocity_source": "internal",
+    "velocity_time_constant": 0.0, "velocity_delay": 0.0, "feedback_velocity_source": "internal",
     "feedback_velocity_time_constant": 0.0, "feedback_velocity_delay": 0.0,
     "feedback_torque_time_constant": 0.0, "feedback_torque_delay": 0.0,
 }
@@ -153,7 +153,8 @@ def collect_simulation(parameters: Mapping[str, float | str], settings: Experime
         while state["time"] < settings.duration - 1e-9:
             dt = min(0.005 * (1 + rng.uniform(-jitter, jitter)), settings.duration - state["time"])
             q, v = reference(state["time"], settings)
-            guard(state["position"] - origin, state["velocity"], state["torque"], state["temperature"], settings)
+            guard(state["position"] - origin, state["velocity"], state["torque"], state["temperature"],
+                  max_temperature=settings.max_temperature)
             requested = feedback_torque(state["position"] - origin, state["velocity"], q, v, settings)
             command = float(np.clip(requested, -settings.max_torque, settings.max_torque))
             state = motor.step(command, dt)
@@ -184,7 +185,8 @@ def validate_compensation(parameters: Mapping[str, float | str], result: FitResu
                 state = motor.state
                 dt = min(0.005, settings.duration - state["time"])
                 q, v = reference(state["time"], settings, validation=True)
-                guard(state["position"] - origin, state["velocity"], state["torque"], state["temperature"], settings)
+                guard(state["position"] - origin, state["velocity"], state["torque"], state["temperature"],
+                      max_temperature=settings.max_temperature)
                 feedback = feedback_torque(state["position"] - origin, state["velocity"], q, v, settings)
                 feedforward = compensator.step(v if mode == "tracking" else state["velocity"], dt) if compensated else 0.0
                 if mode == "tracking":

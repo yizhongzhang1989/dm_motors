@@ -17,6 +17,24 @@ uint32_t float_bits(float value)
   std::memcpy(&raw, &value, sizeof(raw));
   return raw;
 }
+bool is_disable(const Frame & frame)
+{
+  return frame.length == 8 && frame.data == special_frame(frame.id, 0xfd).data;
+}
+void expect_no_disable(const std::vector<Frame> & frames)
+{
+  EXPECT_FALSE(std::any_of(frames.begin(), frames.end(), is_disable));
+}
+void expect_mit_neutral(const std::vector<Frame> & frames, uint8_t id)
+{
+  const auto found = std::find_if(frames.rbegin(), frames.rend(), [id](const Frame & frame) {
+    return frame.id == id && frame.length == 8 && !is_disable(frame);
+  });
+  ASSERT_NE(found, frames.rend());
+  const auto command = decode_mit(*found, {});
+  EXPECT_EQ(command.kp, 0); EXPECT_EQ(command.kd, 0);
+  EXPECT_NEAR(command.t, 0, 20.0 / 4095);
+}
 std::vector<MotorConfig> configuration()
 {
   MotorConfig a; a.name = "a";
@@ -30,6 +48,8 @@ public:
   bool maintenance_available() const override {return available;}
   bool activity_available() const override {return motion_available;}
   bool maintenance_blocked() const override {return !available;}
+  void set_neutral_frame(const std::optional<Frame> & frame) override
+  {neutral_bindings.push_back(frame);}
   bool prepare_maintenance() override {return reserved;}
   void send(const Frame & f) override
   {
@@ -97,6 +117,7 @@ public:
   unsigned bandwidth_reads{0}, bandwidth_writes{0}, receives{0};
   std::optional<uint32_t> bandwidth_read_override;
   std::vector<Frame> sent, injected;
+  std::vector<std::optional<Frame>> neutral_bindings;
 };
 class RuntimeTest : public ::testing::Test
 {
@@ -194,7 +215,7 @@ TEST(RuntimeProtocol, RejectsInvalidModeSpecificTargets)
   EXPECT_THROW(target_frame(1, t, {}), std::invalid_argument);
   t = {}; t.kd = 1;
   EXPECT_NO_THROW(target_frame(1, t, {}));
-  t.kd = std::nextafter(1.0, 2.0);
+  t.kd = std::nextafter(5.0, 6.0);
   EXPECT_THROW(target_frame(1, t, {}), std::invalid_argument);
 }
 TEST(RuntimeProtocol, FloatPositionModesSupportMultiTurnTargetsAndKeepExplicitLimits)
@@ -388,10 +409,13 @@ TEST_F(RuntimeTest, PollFeedbackCannotRefreshPublisherDeadlineOrRunPeriodicSafet
   EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
   EXPECT_TRUE(transport->sent.empty());
   step();
-  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
   EXPECT_EQ(bus->snapshot("a", now).error, "command publisher timeout");
+  expect_no_disable(transport->sent);
+  expect_mit_neutral(transport->sent, 1);
 }
-TEST_F(RuntimeTest, PollFeedbackSendsDeviceFaultStopImmediatelyWithoutRepeatingIt)
+TEST_F(RuntimeTest, PollFeedbackReportsDeviceFaultWithoutHostDisable)
 {
   ready(); enable("a");
   transport->receive(); transport->sent.clear();
@@ -400,29 +424,28 @@ TEST_F(RuntimeTest, PollFeedbackSendsDeviceFaultStopImmediatelyWithoutRepeatingI
   EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
   EXPECT_TRUE(bus->snapshot("a", now).device_fault);
   EXPECT_FALSE(bus->snapshot("a", now).host_fault);
-  ASSERT_EQ(transport->sent.size(), 1u);
-  EXPECT_EQ(transport->sent[0].id, 1);
-  EXPECT_EQ(transport->sent[0].data, special_frame(1, 0xfd).data);
+  EXPECT_TRUE(transport->sent.empty());
   now += 0.06; bus->poll_feedback(now);
-  EXPECT_EQ(transport->sent.size(), 1u);
+  step(); expect_no_disable(transport->sent);
+  EXPECT_THROW(bus->command("a", {}, now), std::runtime_error);
 }
-TEST_F(RuntimeTest, PollFeedbackUnexpectedEnableStopsWithoutSendingAnyEnable)
+
+TEST_F(RuntimeTest, PollFeedbackUnexpectedEnableIsObservedAndNeutralized)
 {
   ready(); transport->receive(); transport->sent.clear();
   transport->injected.push_back(feedback_frame(1, 0, {1, 0, 0, 0, 28, 29}, {}));
   now += 0.001; bus->poll_feedback(now);
-  EXPECT_TRUE(bus->snapshot("a", now).host_fault);
-  EXPECT_EQ(bus->snapshot("a", now).error, "unexpected external enable");
-  ASSERT_EQ(transport->sent.size(), 1u);
-  EXPECT_EQ(transport->sent[0].data, special_frame(1, 0xfd).data);
-  transport->sent.clear();
-  now += 0.06; bus->poll_feedback(now);
-  EXPECT_TRUE(transport->sent.empty());  // Retry remains on the periodic path.
-  step();
-  ASSERT_FALSE(transport->sent.empty());
-  EXPECT_EQ(transport->sent[0].data, special_frame(1, 0xfd).data);
+  EXPECT_FALSE(bus->snapshot("a", now).host_fault);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
+  EXPECT_EQ(bus->snapshot("a", now).error, "unexpected external enable; neutral output");
+  step(); expect_no_disable(transport->sent); expect_mit_neutral(transport->sent, 1);
+  EXPECT_FALSE(std::any_of(transport->sent.begin(), transport->sent.end(), [](const Frame & frame) {
+    return frame.length == 8 && frame.data == special_frame(frame.id, 0xfc).data;
+  }));
 }
-TEST_F(RuntimeTest, PollFeedbackOutOfOrderAcquisitionStopsBeforeNextTick)
+
+TEST_F(RuntimeTest, PollFeedbackOutOfOrderAcquisitionInvalidatesPositionAndNeutralizes)
 {
   ready(); enable("a");
   transport->receive(); transport->sent.clear();
@@ -430,21 +453,24 @@ TEST_F(RuntimeTest, PollFeedbackOutOfOrderAcquisitionStopsBeforeNextTick)
   frame.received_steady = static_cast<uint64_t>(std::llround((now - 0.001) * 1e9));
   transport->injected.push_back(frame);
   now += 0.001; bus->poll_feedback(now);
-  EXPECT_TRUE(bus->snapshot("a", now).host_fault);
+  EXPECT_FALSE(bus->snapshot("a", now).host_fault);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
   EXPECT_FALSE(bus->snapshot("a", now).absolute_position_valid);
-  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
-  ASSERT_EQ(transport->sent.size(), 1u);
-  EXPECT_EQ(transport->sent[0].data, special_frame(1, 0xfd).data);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
+  step(); expect_no_disable(transport->sent); expect_mit_neutral(transport->sent, 1);
+  EXPECT_THROW(bus->command("a", {}, now), std::runtime_error);
 }
-TEST_F(RuntimeTest, PollFeedbackLatchesIoFailureAndKeepsDiagnosticCallbacksAlive)
+
+TEST_F(RuntimeTest, PollFeedbackLatchesIoFailureWithoutInventingDisable)
 {
   ready(); enable("a");
-  transport->broken = true;
+  transport->sent.clear(); transport->broken = true;
   now += 0.001; bus->poll_feedback(now);
   EXPECT_FALSE(bus->ready());
-  EXPECT_TRUE(bus->snapshot("a", now).host_fault);
-  EXPECT_TRUE(bus->snapshot("b", now).host_fault);
-  const auto error = bus->snapshot("a", now).error;
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
+  EXPECT_TRUE(bus->snapshot("b", now).output_inhibited);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
+  EXPECT_EQ(bus->snapshot("b", now).phase, Phase::Disabled);
   transport->broken = false;
   transport->receive(); transport->sent.clear();
   const auto before = bus->snapshot("a", now).feedback_count;
@@ -454,23 +480,25 @@ TEST_F(RuntimeTest, PollFeedbackLatchesIoFailureAndKeepsDiagnosticCallbacksAlive
   now += 0.001; bus->poll_feedback(now);
   EXPECT_EQ(callbacks, 1u);
   EXPECT_EQ(bus->snapshot("a", now).feedback_count, before + 1);
-  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
-  EXPECT_EQ(bus->snapshot("a", now).error, error);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Disabled);
   EXPECT_FALSE(bus->ready());
-  EXPECT_TRUE(transport->sent.empty());
+  expect_no_disable(transport->sent);
   EXPECT_THROW(bus->enable("a", now), std::runtime_error);
+  EXPECT_THROW(bus->command("a", {}, now), std::runtime_error);
 }
-TEST_F(RuntimeTest, PollFeedbackReceiveFailureStopsAllModesWhenTransportStillWrites)
+
+TEST_F(RuntimeTest, PollFeedbackReceiveFailureSendsOnlyConfirmedModeNeutral)
 {
-  ready(); transport->receive(); transport->sent.clear();
+  ready(); enable("a"); transport->receive(); transport->sent.clear();
   transport->receive_broken = true;
   now += 0.001; bus->poll_feedback(now);
   EXPECT_FALSE(bus->ready());
-  ASSERT_EQ(transport->sent.size(), 8u);
-  for (const auto & frame : transport->sent) {
-    EXPECT_EQ(frame.data, special_frame(1, 0xfd).data);
-  }
+  ASSERT_EQ(transport->sent.size(), 2u);
+  expect_no_disable(transport->sent);
+  expect_mit_neutral(transport->sent, 1); expect_mit_neutral(transport->sent, 2);
+  for (const auto & frame : transport->sent) {EXPECT_LT(frame.id, 0x100);}
 }
+
 TEST(RuntimePollClock, PollAndTickShareMonotonicClockEvenWhenPollIsGated)
 {
   for (unsigned scenario = 0; scenario < 3; ++scenario) {
@@ -479,7 +507,8 @@ TEST(RuntimePollClock, PollAndTickShareMonotonicClockEvenWhenPollIsGated)
     else if (scenario == 1) {local.poll_feedback(1.0); local.tick(0.999);}
     else {local.poll_feedback(1.0); local.poll_feedback(0.999);}
     EXPECT_FALSE(local.ready());
-    EXPECT_EQ(local.snapshot("a", 1).phase, Phase::Fault);
+    EXPECT_EQ(local.snapshot("a", 1).phase, Phase::Disabled);
+    EXPECT_TRUE(local.snapshot("a", 1).output_inhibited);
     EXPECT_EQ(local.snapshot("a", 1).error, "invalid or non-monotonic bus clock");
   }
   for (double invalid : {-0.001, std::numeric_limits<double>::quiet_NaN(),
@@ -505,8 +534,11 @@ TEST_F(RuntimeTest, FeedbackQueueDelayDoesNotRefreshAcquisitionTimeOrWatchdog)
   EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
   now += 0.02;
   bus->tick(now);
-  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
   EXPECT_EQ(bus->snapshot("a", now).error, "feedback timeout");
+  expect_no_disable(transport->sent);
+  expect_mit_neutral(transport->sent, 1);
 }
 TEST_F(RuntimeTest, FeedbackAcquiredDuringCurrentCycleIsNotFalselyStale)
 {
@@ -674,7 +706,7 @@ TEST_F(RuntimeTest, StartupBandwidthWriteEchoOrDifferentReadbackCannotMakeReadyO
   EXPECT_EQ(transport->sim.register_value(1, 32), float_bits(40));
   EXPECT_THROW(bus->enable("a", now), std::runtime_error);
   EXPECT_TRUE(std::all_of(desired.begin(), desired.end(), [&](const MotorConfig & c) {
-    return bus->snapshot(c.name, now).host_fault && bus->snapshot(c.name, now).feedback.status == 0;
+    return bus->snapshot(c.name, now).output_inhibited && bus->snapshot(c.name, now).feedback.status == 0;
   }));
 }
 
@@ -853,7 +885,8 @@ TEST_F(RuntimeTest, LongFeedbackGapInvalidatesAbsolutePositionAndCannotResetIt)
   transport->sim.drop_replies(false);
   step(3);
   const auto state = bus->snapshot("a", now);
-  EXPECT_EQ(state.phase, Phase::Fault);
+  EXPECT_EQ(state.phase, Phase::Disabled);
+  EXPECT_TRUE(state.output_inhibited);
   EXPECT_FALSE(state.absolute_position_valid);
   EXPECT_NE(state.error.find("absolute position ambiguous"), std::string::npos);
   EXPECT_THROW(bus->reset("a", now), std::runtime_error);
@@ -1003,17 +1036,17 @@ TEST_F(RuntimeTest, DeviceFaultClearReturnsDisabledWithoutRedundantHostReset)
   EXPECT_TRUE(std::any_of(transport->sent.begin(), transport->sent.end(),
     [](const Frame & f) {return f.id == 1 && f.data[7] == 0xfb;}));
 }
-TEST_F(RuntimeTest, ClearDeviceFaultDoesNotEraseIndependentHostCommunicationFault)
+TEST_F(RuntimeTest, ClearDeviceFaultDoesNotEraseThermalStopLatch)
 {
   ready();
   transport->sim.inject_fault(1, 0xa); step();
-  bus->fail("a", "independent host stop");
+  bus->disable("a", now, DisableReason::Overtemperature); step();
   const auto operation = bus->clear_motor_fault("a", now);
   EXPECT_EQ(await(operation).state, OperationState::Confirmed);
   EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
   EXPECT_TRUE(bus->snapshot("a", now).host_fault);
   EXPECT_FALSE(bus->snapshot("a", now).device_fault);
-  EXPECT_EQ(bus->snapshot("a", now).error, "independent host stop");
+  EXPECT_NE(bus->snapshot("a", now).error.find("overtemperature"), std::string::npos);
   step(3); bus->reset("a", now);
   EXPECT_FALSE(bus->snapshot("a", now).host_fault);
 }
@@ -1027,7 +1060,7 @@ TEST_F(RuntimeTest, FirmwareProtectionDoesNotCauseRepeatedHostDisableTraffic)
   const auto stops = std::count_if(transport->sent.begin(), transport->sent.end(), [](const Frame & frame) {
     return frame.id == 1 && frame.data[7] == 0xfd;
   });
-  EXPECT_EQ(stops, 1);
+  EXPECT_EQ(stops, 0);
   EXPECT_TRUE(bus->snapshot("a", now).device_fault);
   EXPECT_FALSE(bus->snapshot("a", now).host_fault);
 }
@@ -1049,53 +1082,77 @@ TEST_F(RuntimeTest, TimeoutIsUnknownAndCannotBeSatisfiedByOldCache)
   const auto id = bus->read_register("a", 60, now);
   EXPECT_EQ(await(id).state, OperationState::Unknown);
   EXPECT_FALSE(bus->ready());
-  EXPECT_EQ(bus->snapshot("b", now).phase, Phase::Fault);
+  EXPECT_EQ(bus->snapshot("b", now).phase, Phase::Disabled);
+  EXPECT_TRUE(bus->snapshot("b", now).output_inhibited);
 }
-TEST_F(RuntimeTest, FeedbackAndCommandTimeoutsLatchAndStop)
+TEST_F(RuntimeTest, FeedbackTimeoutKeepsEnabledWithNeutralOutput)
 {
-  ready(); enable("a"); enable("b");
+  ready(); enable("a"); enable("b"); transport->sent.clear();
+  Target target; target.torque = .4; target.kp = 10; target.kd = .2;
+  bus->command("a", target, now);
   transport->sim.drop_replies(true); step(25);
-  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
-  EXPECT_EQ(bus->snapshot("b", now).phase, Phase::Fault);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
+  EXPECT_EQ(bus->snapshot("b", now).phase, Phase::Enabled);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
   EXPECT_NE(bus->snapshot("a", now).error.find("feedback timeout"), std::string::npos);
+  expect_no_disable(transport->sent); expect_mit_neutral(transport->sent, 1);
+  transport->sim.drop_replies(false); step(2);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
+  bus->command("a", target, now); step();
+  EXPECT_FALSE(bus->snapshot("a", now).output_inhibited);
+  expect_no_disable(transport->sent);
 }
-TEST_F(RuntimeTest, PublisherTimeoutWhileFeedbackFresh)
+
+TEST_F(RuntimeTest, PublisherTimeoutClearsOldTargetAndValidCommandResumes)
 {
-  ready(); enable("a"); step(55);
-  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
+  ready(); enable("a"); transport->sent.clear();
+  Target target; target.torque = .4; target.kp = 10; target.kd = .2;
+  bus->command("a", target, now); step(55);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
   EXPECT_NE(bus->snapshot("a", now).error.find("publisher"), std::string::npos);
-  step(3); bus->reset("a", now); enable("a");
-  const auto f = transport->sent[transport->sent.size() - 2];
-  EXPECT_NEAR(decode_mit(f, {}).t, 0, 0.006);
+  expect_no_disable(transport->sent); expect_mit_neutral(transport->sent, 1);
+  bus->command("a", target, now); step();
+  EXPECT_FALSE(bus->snapshot("a", now).output_inhibited);
+  EXPECT_TRUE(bus->snapshot("a", now).error.empty());
+  EXPECT_NEAR(decode_mit(transport->sent[transport->sent.size()-2], {}).t, .4, .006);
+  expect_no_disable(transport->sent);
 }
-TEST_F(RuntimeTest, TransportErrorsFaultEveryMotor)
+
+TEST_F(RuntimeTest, TransportErrorsInhibitEveryMotorWithoutHostDisable)
 {
-  ready(); enable("a"); enable("b");
+  ready(); enable("a"); enable("b"); transport->sent.clear();
   transport->broken = true; step();
   EXPECT_FALSE(bus->ready());
-  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
-  EXPECT_EQ(bus->snapshot("b", now).phase, Phase::Fault);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
+  EXPECT_EQ(bus->snapshot("b", now).phase, Phase::Enabled);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
   EXPECT_THROW(bus->enable("a", now), std::runtime_error);
   transport->broken = false;
   const auto before = bus->snapshot("a", now).feedback_count;
   step(15);
   EXPECT_GT(bus->snapshot("a", now).feedback_count, before);
-  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
   EXPECT_FALSE(bus->ready());
+  expect_no_disable(transport->sent); expect_mit_neutral(transport->sent, 1);
 }
+
 TEST_F(RuntimeTest, RejectsNonMonotonicAndNonfiniteCommandClock)
 {
   ready(); enable("a");
   EXPECT_THROW(bus->command("a", {}, std::numeric_limits<double>::quiet_NaN()), std::runtime_error);
   EXPECT_THROW(bus->command("a", {}, now - 0.1), std::runtime_error);
   EXPECT_THROW(bus->command("a", {}, now + 10), std::runtime_error);
+  transport->sent.clear();
   bus->tick(now - 1);
-  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
+  expect_no_disable(transport->sent);
 }
 TEST_F(RuntimeTest, StopTrafficPrecedesAnotherMotorsControl)
 {
   ready(); enable("a"); enable("b"); transport->sent.clear();
-  bus->fail("b", "test stop priority"); step();
+  bus->disable("b", now); step();
   ASSERT_GE(transport->sent.size(), 2u);
   EXPECT_EQ(transport->sent[0].id, 2); EXPECT_EQ(transport->sent[0].data[7], 0xfd);
   EXPECT_EQ(transport->sent[1].id, 1);
@@ -1160,7 +1217,8 @@ TEST_F(RuntimeTest, RemoteTransportFailureTerminatesPendingOperationsAsUnknown)
   ASSERT_EQ(bus->operation(operation).state, OperationState::Pending);
   bus->transport_failed("remote CAN session lost");
   EXPECT_EQ(bus->operation(operation).state, OperationState::Unknown);
-  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Disabled);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
   EXPECT_EQ(bus->operation(operation).message, "remote CAN session lost");
   EXPECT_FALSE(bus->ready());
 }
@@ -1244,4 +1302,169 @@ TEST(RuntimeInitialization, InvalidSocketInterfaceRejectedWithoutHardwareAccess)
 {
   EXPECT_THROW(make_socketcan_transport(""), std::invalid_argument);
   EXPECT_THROW(make_socketcan_transport(std::string(100, 'x')), std::invalid_argument);
+}
+
+TEST_F(RuntimeTest, ExplicitThermalDisableLatchesWhileNeutralizationDoesNot)
+{
+  ready(); enable("a"); transport->sent.clear();
+  bus->neutralize("a", "source expired"); step();
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Enabled);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
+  EXPECT_FALSE(bus->snapshot("a", now).host_fault);
+  expect_no_disable(transport->sent); expect_mit_neutral(transport->sent, 1);
+  bus->disable("a", now, DisableReason::Overtemperature); step();
+  EXPECT_TRUE(std::any_of(transport->sent.begin(), transport->sent.end(), is_disable));
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
+  EXPECT_EQ(bus->snapshot("a", now).feedback.status, 0);
+  EXPECT_TRUE(bus->snapshot("a", now).host_fault);
+  EXPECT_THROW(bus->enable("a", now), std::runtime_error);
+  bus->reset("a", now); enable("a");
+  EXPECT_FALSE(bus->snapshot("a", now).host_fault);
+}
+TEST_F(RuntimeTest, NeutralizationKeepsItsCauseUntilAValidNewTarget)
+{
+  ready(); enable("a");
+  bus->neutralize("a", "invalid source target");
+  step(80);  // Subsequent publisher timeouts must not erase the actual cause.
+  EXPECT_EQ(bus->snapshot("a", now).error, "invalid source target");
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
+  bus->command("a", {}, now); step();
+  EXPECT_TRUE(bus->snapshot("a", now).error.empty());
+  EXPECT_FALSE(bus->snapshot("a", now).output_inhibited);
+}
+TEST_F(RuntimeTest, ExplicitStopClearsTransientWithdrawalButPreservesThermalFault)
+{
+  ready(); enable("a");
+  bus->neutralize("a", "Source requested neutral output");
+  bus->disable("a", now); step(3);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Disabled);
+  EXPECT_TRUE(bus->snapshot("a", now).error.empty());
+  EXPECT_FALSE(bus->snapshot("a", now).output_inhibited);
+  enable("a");
+  bus->disable("a", now, DisableReason::Overtemperature, "MOS temperature 51 C >= 50 C");
+  step(3);
+  bus->disable("a", now); step(3);
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Fault);
+  EXPECT_TRUE(bus->snapshot("a", now).host_fault);
+  EXPECT_NE(bus->snapshot("a", now).error.find("MOS temperature 51 C >= 50 C"), std::string::npos);
+  EXPECT_THROW(bus->enable("a", now), std::runtime_error);
+}
+TEST_F(RuntimeTest, RestartWithEnabledMotorWaitsForExplicitStopWithoutMotionDuringMaintenance)
+{
+  transport->sim.send(special_frame(1, 0xfc));
+  transport->motion_available = false;
+  step(120);
+  EXPECT_FALSE(bus->ready());
+  EXPECT_TRUE(bus->initialization_error().empty());
+  EXPECT_EQ(bus->snapshot("a", now).feedback.status, 1);
+  EXPECT_TRUE(bus->snapshot("a", now).output_inhibited);
+  expect_no_disable(transport->sent);
+  EXPECT_TRUE(std::all_of(transport->sent.begin(), transport->sent.end(),
+    [](const Frame & f) {return f.id == 0x7ff;}));
+  bus->disable("a", now); step();
+  transport->motion_available = true;
+  ready();
+  EXPECT_EQ(bus->snapshot("a", now).phase, Phase::Disabled);
+  EXPECT_EQ(bus->snapshot("a", now).feedback.status, 0);
+}
+TEST_F(RuntimeTest, ModeUncertaintyWithdrawsNeutralBindingAndNeverGuessesControlIds)
+{
+  EXPECT_TRUE(transport->neutral_bindings.empty()); ready();
+  ASSERT_EQ(transport->neutral_bindings.size(), 2u);
+  ASSERT_TRUE(transport->neutral_bindings.front());
+  EXPECT_EQ(transport->neutral_bindings.front()->id, 1);
+  EXPECT_EQ(decode_mit(*transport->neutral_bindings.front(), {}).kp, 0);
+  transport->ignore_write = true; transport->sent.clear();
+  const auto operation = bus->set_mode("a", Mode::Velocity, now);
+  EXPECT_EQ(await(operation).state, OperationState::Rejected);
+  ASSERT_FALSE(transport->neutral_bindings.empty());
+  EXPECT_FALSE(transport->neutral_bindings.back());
+  EXPECT_FALSE(bus->ready());
+  expect_no_disable(transport->sent);
+  EXPECT_TRUE(std::none_of(transport->sent.begin(), transport->sent.end(), [](const Frame & frame) {
+    return frame.id == 1 || frame.id == 0x101 || frame.id == 0x201 || frame.id == 0x301;
+  }));
+}
+
+TEST(RuntimeLifetime, ResourceDestructionNeutralizesWithoutInventingOperatorStop)
+{
+  std::vector<Frame> final_frames;
+  class TraceTransport : public RecordingTransport
+  {
+  public:
+    explicit TraceTransport(std::vector<Frame> & after)
+    : RecordingTransport(configuration()), after_(after) {}
+    ~TraceTransport() override {after_ = sent;}
+  private:
+    std::vector<Frame> & after_;
+  };
+  {
+    auto transport = std::make_unique<TraceTransport>(final_frames);
+    auto * trace = transport.get();
+    Bus bus(std::move(transport), configuration(), true);
+    double now = 0;
+    for (unsigned i = 0; i < 200 && !bus.ready(); ++i) {bus.tick(now += .005);}
+    ASSERT_TRUE(bus.ready());
+    bus.tick(now += .005); bus.enable("a", now); bus.tick(now += .005);
+    Target command; command.torque = .5; bus.command("a", command, now);
+    bus.tick(now += .005); trace->sent.clear();
+  }
+  expect_no_disable(final_frames);
+  expect_mit_neutral(final_frames, 1);
+}
+
+#include "dm_motor_control/mit_position_domain.hpp"
+
+TEST_F(RuntimeTest, MitPositionDomainRejectsWrappedAnchorBeforeDispatch)
+{
+  transport->sim.set_position(2, -334.4278832026184);
+  ready(); enable("b");
+  const auto state=bus->snapshot("b",now);
+  ASSERT_TRUE(state.absolute_position_valid);
+  ASSERT_LT(state.absolute_position,-300.);
+  Target target;target.position=state.feedback.p;target.kp=10.;target.kd=.6;
+  transport->sent.clear();
+  EXPECT_THROW(bus->command("b",target,now),std::invalid_argument);
+  step();
+  for (const auto & frame:transport->sent) {
+    if (frame.id==2 && frame.length==8 && frame.data[0]!=0xff) {
+      EXPECT_EQ(decode_mit(frame,state.mapping).kp,0.);
+    }
+  }
+  target.kp=0.;target.torque=.1;
+  EXPECT_NO_THROW(bus->command("b",target,now));
+  step();EXPECT_FALSE(bus->snapshot("b",now).output_inhibited);
+}
+
+TEST_F(RuntimeTest, MitPositionDomainWithdrawalBeforeNextOrdinaryFrame)
+{
+  transport->sim.set_position(1,12.49);
+  ready();enable("a");
+  Target target;target.position=12.49;target.kp=10.;target.kd=.6;
+  ASSERT_NO_THROW(bus->command("a",target,now));
+  step();
+  // Feed a real encoded crossing packet through the normal receive path.
+  // The simulator's explicit set_position operation is disabled-only.
+  const double period=25.*65536./65535.;
+  transport->injected.push_back(feedback_frame(1,0,{1,12.52-period,0.,0.,25,25},{}));
+  transport->sent.clear();step();
+  const auto state=bus->snapshot("a",now);
+  EXPECT_GT(state.absolute_position,12.5);
+  EXPECT_TRUE(state.output_inhibited);
+  EXPECT_NE(state.error.find("MIT position gain requires motor position inside mapping"),std::string::npos);
+  for (const auto & frame:transport->sent) {
+    if (frame.id==1 && frame.length==8 && frame.data[0]!=0xff) {
+      EXPECT_EQ(decode_mit(frame,state.mapping).kp,0.);
+    }
+  }
+}
+
+TEST_F(RuntimeTest, MitPositionDomainPreservesRepresentablePositionControl)
+{
+  transport->sim.set_position(1,5.6);
+  ready();enable("a");
+  Target target;target.position=5.61;target.kp=10.;target.kd=.6;
+  EXPECT_NO_THROW(bus->command("a",target,now));step();
+  EXPECT_FALSE(bus->snapshot("a",now).output_inhibited);
+  EXPECT_TRUE(mit_position_domain_valid(target,bus->snapshot("a",now)));
 }

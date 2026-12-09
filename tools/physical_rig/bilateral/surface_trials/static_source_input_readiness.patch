@@ -1,0 +1,61 @@
+--- a/plan_stream.cpp
++++ b/plan_stream.cpp
+@@ -371,6 +371,8 @@
+     rclcpp::QoS(1).best_effort(),[&](Status::ConstSharedPtr value) {bus=value;bus_at=mono();});
+   double guard_bound=0,guard_p=0,guard_v=0,guard_age=0,guard_sample=0;
+   uint64_t guard_count=0,guard_checks=0;
++  uint64_t readiness_input_waits=0,guard_failure_mask=0;
++  double guard_failure_at=0,guard_failure_state_at=0,guard_failure_bus_at=0;
+   const auto check_guard=[&](const rig_plan::Target &target,bool preparing,bool probing) {
+     drain_guard_feedback();
+     const double now=mono();
+@@ -379,7 +381,18 @@
+        now<state_at || now<bus_at || !bus->ready || !bus->endpoint_ready || bus->epoch!=config.guard_epoch ||
+        !endpoint_execution_scope::observed_bus(config.physical_fixed_c_endpoint,bus->backend,bus->port) ||
+        !bus->group_faults.empty() || std::any_of(bus->client_faults.begin(),bus->client_faults.end(),[](bool v){return v;}))
++    {
++      guard_failure_at=now;guard_failure_state_at=state_at;guard_failure_bus_at=bus_at;
++      guard_failure_mask=(!feedback?1ULL:0ULL)|(!state?2ULL:0ULL)|(!bus?4ULL:0ULL)|
++        (now-state_at>=.1?8ULL:0ULL)|(now-bus_at>=.1?16ULL:0ULL)|
++        (now<state_at?32ULL:0ULL)|(now<bus_at?64ULL:0ULL)|
++        (bus&&!bus->ready?128ULL:0ULL)|(bus&&!bus->endpoint_ready?256ULL:0ULL)|
++        (bus&&bus->epoch!=config.guard_epoch?512ULL:0ULL)|
++        (bus&&!endpoint_execution_scope::observed_bus(config.physical_fixed_c_endpoint,bus->backend,bus->port)?1024ULL:0ULL)|
++        (bus&&!bus->group_faults.empty()?2048ULL:0ULL)|
++        (bus&&std::any_of(bus->client_faults.begin(),bus->client_faults.end(),[](bool v){return v;})?4096ULL:0ULL);
+       throw std::runtime_error("static guard feedback/state/broker unavailable, stale or faulted");
++    }
+     auto client=std::find(bus->client_names.begin(),bus->client_names.end(),config.topic_prefix+"/motor_3/motor_controller");
+     const auto index=std::distance(bus->client_names.begin(),client);
+     if(client==bus->client_names.end() || size_t(index)>=bus->client_tokens.size() || bus->client_tokens[index]!=config.guard_token)
+@@ -583,6 +596,18 @@
+           if (axis.target_readers < config.required_target_readers) { ready = false; break; }
+           axis.control_readers = axis.control->get_subscription_count();
+           if (axis.control_readers == 0) { ready = false; break; }
++        }
++        if (ready && !loading_cache) {
++          // Reader discovery does not imply this source has received its guard
++          // inputs. Await current inputs before READY, within the original boot
++          // timeout. This sends nothing; every later PROBE/target still passes
++          // the original complete guard. ABORT/EOF remain handled below.
++          drain_guard_feedback();
++          const double now=mono();
++          ready=feedback && state && bus && now>=feedback->receive_time &&
++            now-feedback->receive_time<.006 && now>=state_at && now-state_at<.1 &&
++            now>=bus_at && now-bus_at<.1;
++          if(!ready)++readiness_input_waits;
+         }
+         if (ready) {
+           ready_at = mono();
+@@ -826,6 +851,11 @@
+     << ",\"static_guard_enabled\":true,\"static_guard_limit\":0.70,\"static_guard_checks\":" << guard_checks
+     << ",\"static_guard_epoch\":" << config.guard_epoch << ",\"static_guard_header_sha256\":\"" << STATIC_GUARD_SHA256 << "\""
+     << ",\"static_guard_last_bound\":" << guard_bound
++    << ",\"readiness_input_waits\":" << readiness_input_waits
++    << ",\"static_guard_failure_mask\":" << guard_failure_mask
++    << ",\"static_guard_failure_at\":" << guard_failure_at
++    << ",\"static_guard_failure_state_at\":" << guard_failure_state_at
++    << ",\"static_guard_failure_bus_at\":" << guard_failure_bus_at
+     << ",\"static_guard_wait_episodes\":" << feedback_retry.episodes
+     << ",\"static_guard_deferrals\":" << feedback_retry.deferrals
+     << ",\"static_guard_maximum_wait_s\":" << feedback_retry.maximum_wait

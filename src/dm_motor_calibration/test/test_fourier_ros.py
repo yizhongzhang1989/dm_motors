@@ -52,9 +52,9 @@ TWENTY_RAD_SCENE = {
 
 
 @pytest.mark.parametrize("scene", [TWENTY_RAD_SCENE], indirect=True)
-def test_twenty_radian_ros_plan_completes_with_fixed_driver_protection(scene):
+def test_twenty_radian_ros_plan_completes_without_legacy_motion_thresholds(scene):
     scene.launch_collector()
-    assert scene.state.simulated and scene.state.velocity_limit == 26.0
+    assert scene.state.simulated and scene.state.velocity_limit == scene.state.vmax == 30.0
     root = scene.finish_experiment(timeout=160, require_qualified=False)
     report = json.loads((root / "report.json").read_text())
     result = report["fourier"]

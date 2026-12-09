@@ -1,0 +1,178 @@
+{
+  "completed": true,
+  "script": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/root_ac_cp82d32_actual_figures_v1.py",
+    "sha256": "ce504ba3aa5a7774c02d988f9eaa682ab254a5fb90db58c0b7e04d7fe212673c"
+  },
+  "inputs": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/AC-quasistatic-CP82D32-001/result.json",
+      "sha256": "d1bf92c59cdbcaf2e7ac207f49f455540a8c2afddfcd763fee54b213211933d9"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/AC-quasistatic-CP82D32-001/observations.jsonl",
+      "sha256": "96510b9cce0127d8688ce9ea1c0fde974aabc184dfdb0e50bbc1a37050d14a5c"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/AC-quasistatic-CP82D32-001/feedback.jsonl",
+      "sha256": "4a40d750acfe249336e54a06c13c14a9be5bf523fced3ef20148ae65d45404e4"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/hardware/AC-quasistatic-CP82D32-001/wire.jsonl",
+      "sha256": "c387b7b31e3489c25c711064aff4e84375601114946490f765122fda4aec53bf"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-ac-quasistatic-cp82d32-results001/RESULTS.json",
+      "sha256": "64e6f9ac0dba8489035fdee444682d7691cc57f6311bdd15925d34328d70c9b8"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-ac-quasistatic-cp82d32-results001/cases/J1-original-gapold/trace.csv",
+      "sha256": "9c9b5d26cb7deac0dbd0fed279505a02ae1f8b521f117182a300a75fbaa5e0ee"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-ac-quasistatic-cp82d32-results001/cases/J1-original-gapclosed/trace.csv",
+      "sha256": "d903480c0ec1b9977b3a710baaf73ff64549c52c15480b35232950b37b8b6e4b"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-ac-quasistatic-cp82d32-results001/cases/J1-zero-gapold/trace.csv",
+      "sha256": "67d2612e78b109dd7497e047de0b2e54b2c6c409246cab77a5fda1f3ff89c64e"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-ac-quasistatic-cp82d32-results001/cases/J1-zero-gapclosed/trace.csv",
+      "sha256": "e0c9614d221fd252cf4e148b6b17bd3cfa28776c2e24a5818676d95945c883ac"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-ac-quasistatic-cp82d32-results001/cases/J4-original-gapold/trace.csv",
+      "sha256": "734554bff2c6ff786c565d756ffec363cd9a917ba293df3a77d3b5b25e2931a2"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-ac-quasistatic-cp82d32-results001/cases/J4-original-gapclosed/trace.csv",
+      "sha256": "635f2989dea87e7d4764a9cd4e721ccdc7a5d63280d95954746ca8440d39451d"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-ac-quasistatic-cp82d32-results001/cases/J4-zero-gapold/trace.csv",
+      "sha256": "586e03b7b0a63a0e1f1ae15d4d3f6e4bf78d984844b0ac012f95a40260d46625"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/native-ac-quasistatic-cp82d32-results001/cases/J4-zero-gapclosed/trace.csv",
+      "sha256": "5b91cbf5ea70283534900f25ca05acb77d71892d13c83b528fdd418a685a9fdb"
+    }
+  ],
+  "fixed_windows": {
+    "initial": [
+      0.5,
+      1.0
+    ],
+    "positive_hold": [
+      6.0,
+      7.0
+    ],
+    "negative_hold": [
+      16.0,
+      17.0
+    ],
+    "final_active_hold": [
+      25.0,
+      26.0
+    ]
+  },
+  "native_position_description": {
+    "initial": {
+      "1": {
+        "samples": 63,
+        "max_gap": 0.010753360111266375,
+        "median": 8.953283309936523,
+        "delta": 0.0,
+        "PP": 0.00019073486328125,
+        "last_minus_first_quarter_median": 1.9073486328125e-05
+      },
+      "3": {
+        "samples": 63,
+        "max_gap": 0.01015878515318036,
+        "median": 5.223028182983398,
+        "delta": 0.0,
+        "PP": 0.0001506805419921875,
+        "last_minus_first_quarter_median": -1.8835067749023438e-05
+      }
+    },
+    "positive_hold": {
+      "1": {
+        "samples": 125,
+        "max_gap": 0.011116774752736092,
+        "median": 8.94603157043457,
+        "delta": -0.007251739501953125,
+        "PP": 0.00019073486328125,
+        "last_minus_first_quarter_median": -3.814697265625e-05
+      },
+      "3": {
+        "samples": 125,
+        "max_gap": 0.009995577856898308,
+        "median": 5.232170581817627,
+        "delta": 0.009142398834228516,
+        "PP": 0.000225067138671875,
+        "last_minus_first_quarter_median": 3.814697265625e-05
+      }
+    },
+    "negative_hold": {
+      "1": {
+        "samples": 125,
+        "max_gap": 0.010960240382701159,
+        "median": 8.954666137695312,
+        "delta": 0.0013828277587890625,
+        "PP": 0.00023174285888671875,
+        "last_minus_first_quarter_median": 0.0
+      },
+      "3": {
+        "samples": 125,
+        "max_gap": 0.009995514992624521,
+        "median": 5.208860874176025,
+        "delta": -0.014167308807373047,
+        "PP": 0.0001506805419921875,
+        "last_minus_first_quarter_median": 0.0
+      }
+    },
+    "final_active_hold": {
+      "1": {
+        "samples": 125,
+        "max_gap": 0.010953281074762344,
+        "median": 8.954011917114258,
+        "delta": 0.000728607177734375,
+        "PP": 0.00019168853759765625,
+        "last_minus_first_quarter_median": 3.814697265625e-05
+      },
+      "3": {
+        "samples": 124,
+        "max_gap": 0.010300610680133104,
+        "median": 5.212961673736572,
+        "delta": -0.010066509246826172,
+        "PP": 0.00022554397583007812,
+        "last_minus_first_quarter_median": 0.0
+      }
+    }
+  },
+  "actual_tail": {
+    "started": 3018496.409987339,
+    "duration": 2.0,
+    "completed": true,
+    "finished": 3018498.409996121
+  },
+  "figure_time_limits": [
+    -2.127563904505223,
+    28.30975068314001
+  ],
+  "figures": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/ac-cp82d32-actual-figures-results001/ac-cp82d32-actual-comparison001.png",
+      "sha256": "bb4ef9dd6dfb2020fc1a050b5b307fb3a706990f667ef9839f156f0e66598076"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/ac-cp82d32-actual-figures-results001/ac-cp82d32-actual-comparison001.svg",
+      "sha256": "4e72eb32e7b754466d3ebfb6b370c290dc4a904227aeb51edbb0e7b530d2b251"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261117-ac-reconnected-two-face-stop/ac-cp82d32-actual-figures-results001/ac-cp82d32-actual-comparison001.pdf",
+      "sha256": "5a364f21c9a3184f53f27f083d203561210972c4debae7a10987d453dc087df3"
+    }
+  ],
+  "scope": "Saved-only description and full record plots, no fit/model/device call. Native A/C host clocks are independent. Compact channels use their own initial-window baselines, not a sensor calibration. No native fill in off tail. Eight simulated physical truth traces are finite priors, not confidence bands. Formal raw audit is separate."
+}

@@ -240,10 +240,16 @@ def audit_feedback(path, result, plan, wire, rx_indices, audit):
             if not all(finite(x) for x in (q, v, tau)):
                 raise ValueError('Non-finite feedback')
             audit.require(row['absolute_position_valid'], 'invalid_continuous_position', axis)
-            g = result['guards']
             travel = abs(q-result['origins'][str(axis)])
             temperature = max(row['mos_temperature'], row['rotor_temperature'])
-            audit.require(abs(v) <= g['speed'] and abs(tau) <= g['torque'] and travel <= g['travel'] and temperature < g['temperature'], 'feedback_motion_guard', dict(axis=axis, time=stamp))
+            if result.get('control_policy_version', 1) == 1:
+                g = result['guards']
+                audit.require(abs(v) <= g['speed'] and abs(tau) <= g['torque'] and travel <= g['travel'] and temperature < g['temperature'], 'feedback_motion_guard', dict(axis=axis, time=stamp))
+            else:
+                thermal = result['capabilities'][str(axis)]['configuration']
+                audit.require(row['mos_temperature'] < thermal['mos_temperature_stop'] and
+                              row['rotor_temperature'] < thermal['rotor_temperature_stop'],
+                              'feedback_overtemperature', dict(axis=axis, time=stamp))
             for key, value in (('speed', abs(v)), ('torque', abs(tau)), ('travel', travel), ('temperature', temperature)):
                 peak[axis][key] = max(peak[axis][key], value)
             windows.add(axis, stamp-start, q)
@@ -304,7 +310,8 @@ def audit_states(path, result, lo, hi, audit):
         sequence = row['applied_target_sequence']
         audit.require(type(sequence) is int and sequence > 0 and sequence >= sequences.get(axis, 0), 'applied_target_sequence_regression', axis)
         sequences[axis] = sequence
-        audit.require(abs(row['velocity']) <= result['guards']['speed'], 'state_speed_guard', axis)
+        if result.get('control_policy_version', 1) == 1:
+            audit.require(abs(row['velocity']) <= result['guards']['speed'], 'state_speed_guard', axis)
     for axis, item in coverage.items():
         audit.require(item.report()['passed'], 'motor_source_state_coverage', axis)
         audit.require(axis in stopped, 'fresh_recorded_motor_STOP_missing', axis)
@@ -345,10 +352,30 @@ def audit_bilateral(path, result, lo, hi, audit):
 def score_trial(path):
     path = Path(path).resolve()
     audit = Audit()
-    report = dict(path=str(path), scoring_revision='continuous-variable-streaming-v1-draft', passed=False,
+    report = dict(path=str(path), scoring_revision='continuous-variable-policy-and-native-read-v2', passed=False,
                   final_acceptance=False, pilot_passed=False, status='failed', audit={})
     try:
         result = json.loads((path / 'result.json').read_text())
+        policy = result.get('control_policy_version', 1)
+        if type(policy) is not int or policy not in (1, 2):
+            raise ValueError('Unknown control policy version')
+        gains = (0., 1.)  # Historical V16 protocol.
+        if policy == 2:
+            config = result['effective_configuration']
+            if config['control_mode'] != 'differential_torque':
+                raise ValueError('Policy2 long trials require differential-torque configuration evidence')
+            damping = [config['coupling_damping'], config['local_damping']]
+            if not all(finite(value) and value >= 0 for value in damping):
+                raise ValueError('Invalid native damping configuration')
+            gains = (0., 2*damping[0]+damping[1])
+            if gains[1] > 5:
+                raise ValueError('Native damping exceeds the MIT protocol range')
+            for axis in (1, 2, 3):
+                thermal = result['capabilities'][str(axis)]['configuration']
+                if not all(finite(thermal[key]) and 0 < thermal[key] <= 255 for key in
+                           ('mos_temperature_stop', 'rotor_temperature_stop')):
+                    raise ValueError('Missing valid per-axis thermal thresholds')
+        report.update(control_policy_version=policy, expected_AB_native_gains=dict(kp=gains[0], kd=gains[1]))
         metadata_names = ('result.json','provenance.json','stream-result.json','recorder-result.json','guard-result.json')
         metadata_hashes = {name: sha256(path/name) for name in metadata_names}
         name = result.get('protocol')
@@ -378,7 +405,8 @@ def score_trial(path):
         brackets, report['bus'] = audit_bus(path, result, lo, hi, audit)
         with tempfile.TemporaryDirectory(prefix='long-score-') as temporary:
             rx = {a: Path(temporary)/f'axis-{a}.rx' for a in (1, 2, 3)}
-            report['wire'] = audit_wire(path/'wire.jsonl', path/'commands.jsonl', plan, start, brackets, audit, rx)
+            report['wire'] = audit_wire(path/'wire.jsonl', path/'commands.jsonl', plan, start, brackets, audit, rx,
+                                       ab_native_gains=gains, allow_native_position_reads=policy == 2)
             report['feedback'] = audit_feedback(path, result, plan, report['wire'], rx, audit)
         report['states'] = audit_states(path, result, lo, hi, audit)
         report['bilateral'] = audit_bilateral(path, result, lo, hi, audit)

@@ -1,0 +1,121 @@
+schema: 1
+date: '2026-11-10'
+status: research_completed_not_high_stiffness_accepted
+K_units: nominal Nm/rad
+retained_profile:
+  stiffness: 75.0
+  coupling_damping: 0.65
+  AB_velocity_bandwidth_Hz: 100.0
+  C_velocity_bandwidth_Hz: 40.0
+  friction_compensation_fraction: 0.3
+  source: config/bilateral_physical_rig.yaml
+  scope: Prior full free-motion/prescribed-speed release validation; physical contact
+    deferred
+conclusions:
+  K200: Conditional small-input improvement at high velocity bandwidth; larger C torque
+    pulses have higher dynamic A/B error than K75 in all four matched comparisons.
+    Not promoted.
+  K500: Persistent oscillation across tested bandwidth/damping combinations, including
+    zero C PD. No validated solution found; not a universal impossibility proof.
+  primary_limitations:
+  - Measured effective torque response about3ms plus feedback/transport/active damping
+    phase
+  - High-bandwidth velocity noise and position quantization
+  - AC backlash/compliance; uncertain load-dependent A dynamics
+  - Torque encoding headroom and filtered/uncalibrated output-force observations
+  force_transparency_measured: false
+  physical_hard_contact_tested: false
+counts:
+  completed_hardware_acquisitions: 44
+  identification_acquisitions: 18
+  bilateral_research_and_restore_acquisitions: 26
+  pre_enable_hardware_attempt_failures: 2
+  missing_plan_invocation_failures: 1
+  complete_simulation_cases: 276
+  partial_initial_timing_batch_cases: 3
+  targeted_unique_tests_passed: 75
+force_input_experiments:
+- name: bilateral-K200-D1-BW450-Ctorque08-r2-stage18
+  K: 200.0
+  D: 1.0
+  C_torque_amplitude_Nm: 0.8
+  active_error_rms_rad: 0.0021323732063420154
+  active_error_peak_rad: 0.009305859670503125
+  qualified_recording: true
+  formal_acceptance: false
+- name: bilateral-K200-D1-BW450-Ctorque08-stage18
+  K: 200.0
+  D: 1.0
+  C_torque_amplitude_Nm: 0.8
+  active_error_rms_rad: 0.0035444763513041953
+  active_error_peak_rad: 0.014608626275691705
+  qualified_recording: true
+  formal_acceptance: false
+- name: bilateral-K200-D1-BW450-Ctorque12-r2-stage18
+  K: 200.0
+  D: 1.0
+  C_torque_amplitude_Nm: 1.2
+  active_error_rms_rad: 0.005287089103600788
+  active_error_peak_rad: 0.019999426721035718
+  qualified_recording: true
+  formal_acceptance: false
+- name: bilateral-K200-D1-BW450-Ctorque12-stage18
+  K: 200.0
+  D: 1.0
+  C_torque_amplitude_Nm: 1.2
+  active_error_rms_rad: 0.00284478128930745
+  active_error_peak_rad: 0.013816475905279901
+  qualified_recording: true
+  formal_acceptance: false
+- name: bilateral-K75-D065-BW100-restored-Ctorque08-stage18
+  K: 75.0
+  D: 0.65
+  C_torque_amplitude_Nm: 0.8
+  active_error_rms_rad: 0.0016602079798443878
+  active_error_peak_rad: 0.0069143354250655875
+  qualified_recording: true
+  formal_acceptance: false
+- name: bilateral-K75-D065-BW450-Ctorque08-r2-stage18
+  K: 75.0
+  D: 0.65
+  C_torque_amplitude_Nm: 0.8
+  active_error_rms_rad: 0.0014768440522245634
+  active_error_peak_rad: 0.0064696301757969366
+  qualified_recording: true
+  formal_acceptance: false
+- name: bilateral-K75-D065-BW450-Ctorque08-stage18
+  K: 75.0
+  D: 0.65
+  C_torque_amplitude_Nm: 0.8
+  active_error_rms_rad: 0.0014809107991980834
+  active_error_peak_rad: 0.005474545375918183
+  qualified_recording: true
+  formal_acceptance: false
+- name: bilateral-K75-D065-BW450-Ctorque12-r2-stage18
+  K: 75.0
+  D: 0.65
+  C_torque_amplitude_Nm: 1.2
+  active_error_rms_rad: 0.0023368099172127155
+  active_error_peak_rad: 0.009003822866334943
+  qualified_recording: true
+  formal_acceptance: false
+- name: bilateral-K75-D065-BW450-Ctorque12-stage18
+  K: 75.0
+  D: 0.65
+  C_torque_amplitude_Nm: 1.2
+  active_error_rms_rad: 0.0024074776550823355
+  active_error_peak_rad: 0.00869571668590119
+  qualified_recording: true
+  formal_acceptance: false
+evidence:
+  root: /home/robot/.ros/dm_motor_optimization/20261109-resume/high-stiffness-stage18
+  index: /home/robot/.ros/dm_motor_optimization/20261109-resume/high-stiffness-stage18/EVIDENCE.json
+  hashes: /home/robot/.ros/dm_motor_optimization/20261109-resume/high-stiffness-stage18/SHA256SUMS.json
+  final_runtime: /home/robot/.ros/dm_motor_optimization/20261109-resume/high-stiffness-stage18/FINAL-RUNTIME.json
+  report: docs/high-stiffness-feasibility-20261110.md
+  literature: docs/high-stiffness-research-20261110.md
+runtime_restored: true
+all_motors_disabled: true
+production_control_law_changed: false
+flash_saved: false
+encoder_or_software_zero_changed: false

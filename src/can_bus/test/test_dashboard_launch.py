@@ -20,6 +20,9 @@ def test_dashboard_uses_config_unless_overridden_and_belongs_to_can_bus(monkeypa
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "Node", lambda **kwargs: kwargs)
+    endpoints = []
+    # This test inspects composition; the separate socket test checks conflicts.
+    monkeypatch.setattr(module, "check_endpoints", lambda host, ports: endpoints.append((host, ports)))
     context = LaunchContext()
     context.launch_configurations.update(
         namespace="robot/can/main", bus_namespace="/robot/can/main")
@@ -34,6 +37,7 @@ def test_dashboard_uses_config_unless_overridden_and_belongs_to_can_bus(monkeypa
     assert len(dashboards) == (port != "")
     assert len(nodes) == (filename == "can_bus.launch.py") + (port != "")
     if port != "":
+        assert endpoints == [("0.0.0.0", [8080 if port in (None, "config") else 18994])]
         assert dashboards[0]["package"] == "can_bus"
         assert dashboards[0]["parameters"][0] == {
             "bus_namespace": "/robot/can/main", "host": "0.0.0.0",

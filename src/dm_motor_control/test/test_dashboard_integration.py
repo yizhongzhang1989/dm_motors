@@ -143,31 +143,40 @@ class RosIntegration(unittest.TestCase):
         self.wait(lambda: self.state.phase == MotorState.DISABLED)
         self.assertEqual(self.state.status, 0)
 
-    def test_02_publisher_timeout_and_explicit_reset(self):
-        self.enable()
-        self.publish(0.1)
-        self.wait(lambda: self.state.phase == MotorState.FAULT and self.state.status == 0)
-        self.assertIn("command publisher timeout", self.state.error)
-        response = self.enable_client.call_async(SetBool.Request(data=True))
-        self.wait(response.done)
-        self.assertFalse(response.result().success)
-        self.call(self.reset_client, Trigger.Request())
-        self.wait(lambda: self.state.phase == MotorState.DISABLED)
-        self.enable()
-        self.publish()
-        self.wait(lambda: abs(self.state.torque) < 0.01)
+    def wait_neutral_enabled(self):
+        self.wait(lambda: self.state.phase == MotorState.ENABLED and self.state.status == 1
+                  and self.state.output_inhibited and not self.state.target_active
+                  and abs(self.state.torque) < 0.01)
+        self.assertFalse(self.state.host_fault)
+        self.assertEqual((self.state.active_target.kp, self.state.active_target.kd,
+                          self.state.active_target.torque), (0., 0., 0.))
 
-    def test_03_invalid_target_latches_stop(self):
+    def test_02_publisher_timeout_withdraws_and_new_command_recovers(self):
         self.enable()
-        self.publish(float("nan"))
-        self.wait(lambda: self.state.phase == MotorState.FAULT and self.state.status == 0)
-        self.assertIn("torque outside configured range", self.state.error)
+        self.wait(lambda: self.state.target_active, action=lambda: self.publish(0.1))
+        self.wait_neutral_enabled()
+        self.assertRegex(self.state.error, "command publisher timeout|Setpoint validity expired")
+        self.wait(lambda: self.state.target_active and not self.state.output_inhibited
+                  and abs(self.state.torque - .1) < .01, action=lambda: self.publish(.1))
+        self.assertFalse(self.state.error)
 
-    def test_04_old_timestamp_latches_stop(self):
+    def rejected_legacy_keeps_previous_target(self, publish):
         self.enable()
-        self.publisher.publish(MotorCommand())
-        self.wait(lambda: self.state.phase == MotorState.FAULT and self.state.status == 0)
-        self.assertIn("timestamp", self.state.error)
+        self.wait(lambda: self.state.target_active and self.state.active_target.torque == .1,
+                  action=lambda: self.publish(.1))
+        rejected = self.state.rejected_commands
+        publish()
+        self.wait(lambda: self.state.rejected_commands > rejected)
+        self.assertEqual(self.state.phase, MotorState.ENABLED)
+        self.assertFalse(self.state.host_fault)
+        self.assertEqual(self.state.active_target.torque, .1)
+        self.wait_neutral_enabled()
+
+    def test_03_invalid_target_rejected_without_disabling(self):
+        self.rejected_legacy_keeps_previous_target(lambda: self.publish(float("nan")))
+
+    def test_04_old_timestamp_rejected_without_disabling(self):
+        self.rejected_legacy_keeps_previous_target(lambda: self.publisher.publish(MotorCommand()))
 
     def test_05_installed_dashboard_is_executable(self):
         script = Path(get_package_prefix("dm_motor_control")) / "lib/dm_motor_control/dashboard.py"
@@ -220,7 +229,7 @@ class RosIntegration(unittest.TestCase):
         with response:
             return response.status, json.load(response)
 
-    def test_06_web_dashboard_controls_simulation_and_disconnect_stops(self):
+    def test_06_web_dashboard_controls_and_disconnect_withdraws_output(self):
         with self.web_dashboard() as (web, base):
             with urlopen(base, timeout=2) as page:
                 html = page.read().decode()
@@ -267,16 +276,17 @@ class RosIntegration(unittest.TestCase):
             code, body = self.http(base, "enable", {}, session)
             self.assertEqual(code, 200, body)
             self.wait(lambda: self.state.phase == MotorState.ENABLED)
-            self.wait(lambda: web.owner is None and self.state.status == 0)
+            self.wait(lambda: web.owner is None and self.state.output_inhibited)
+            self.wait_neutral_enabled()
             self.assertFalse(web.armed)
-            self.assertRegex(web.notice, "heartbeat expired|renewal arrived after expiry")
+            self.assertRegex(web.notice, "heartbeat expired|renewal arrived after expiry|keepalive released")
             code, body = self.http(base, "heartbeat", {}, session)
             self.assertEqual(code, 409)
 
-    def test_07_mapping_ranges_with_damping_cap(self):
+    def test_07_full_protocol_mapping_ranges(self):
         self.assertEqual(
             (self.state.position_limit, self.state.velocity_limit, self.state.torque_limit,
-             self.state.kp_limit, self.state.kd_limit), (12.5, 30, 10, 500, 1))
+             self.state.kp_limit, self.state.kd_limit), (12.5, 30, 10, 500, 5))
         self.enable()
         previous_count = self.state.feedback_count
         self.wait(lambda: self.state.feedback_count > previous_count + 20,
@@ -285,17 +295,11 @@ class RosIntegration(unittest.TestCase):
         self.assertFalse(self.state.error)
         self.assertGreater(self.state.torque, 0.5)
 
-    def test_08_protocol_overflow_still_latches_stop(self):
-        self.enable()
-        self.publish(10.01)
-        self.wait(lambda: self.state.phase == MotorState.FAULT and self.state.status == 0)
-        self.assertIn("torque outside configured range", self.state.error)
+    def test_08_protocol_overflow_rejected_without_disabling(self):
+        self.rejected_legacy_keeps_previous_target(lambda: self.publish(10.01))
 
-    def test_09_damping_overflow_latches_stop(self):
-        self.enable()
-        self.publish(0, kd=1.01)
-        self.wait(lambda: self.state.phase == MotorState.FAULT and self.state.status == 0)
-        self.assertIn("kd outside configured range", self.state.error)
+    def test_09_damping_overflow_rejected_without_disabling(self):
+        self.rejected_legacy_keeps_previous_target(lambda: self.publish(0, kd=5.01))
 
     def test_10_web_open_access_single_owner_and_input_validation(self):
         with self.web_dashboard() as (web, base):
@@ -333,7 +337,7 @@ class RosIntegration(unittest.TestCase):
             self.assertEqual(self.http(base, "session", {})[0], 503)
             self.assertEqual(self.http(base, "heartbeat", {}, body["session"])[0], 503)
 
-    def test_11_web_reset_clears_host_fault_without_enabling(self):
+    def test_11_web_reset_clears_thermal_fault_without_enabling(self):
         with self.web_dashboard() as (web, base):
             code, body = self.http(base, "session", {})
             self.assertEqual(code, 200)
@@ -341,18 +345,17 @@ class RosIntegration(unittest.TestCase):
             code, body = self.http(base, "enable", {}, session)
             self.assertEqual(code, 200, body)
             self.wait(lambda: self.state.phase == MotorState.ENABLED)
-            with web.lock:
-                msg = MotorSetpoint()
-                msg.header.stamp = web.get_clock().now().to_msg()
-                msg.token = web.driver_token
-                web.sequence += 1
-                msg.sequence = web.sequence
-                msg.valid_for = 0.1
-                msg.target.mode = 1
-                msg.target.torque = float("nan")
-                self.setpoint_publisher.publish(msg)
-            self.wait(lambda: web.state["phase"] == MotorState.FAULT and web.state["status"] == 0,
-                      action=lambda: self.http(base, "heartbeat", {}, session))
+            code, body = self.http(base, "thermal-limits", {
+                "mos_temperature_stop": 1., "rotor_temperature_stop": 55.}, session)
+            self.assertEqual(code, 200, body)
+            try:
+                self.wait(lambda: web.state["phase"] == MotorState.FAULT and web.state["status"] == 0,
+                          action=lambda: self.http(base, "heartbeat", {}, session))
+                self.assertTrue(self.state.host_fault)
+            finally:
+                code, body = self.http(base, "thermal-limits", {
+                    "mos_temperature_stop": 55., "rotor_temperature_stop": 55.}, session)
+                self.assertEqual(code, 200, body)
             code, body = self.http(base, "reset", {}, session)
             self.assertEqual(code, 200, body)
             self.wait(lambda: self.state.phase == MotorState.DISABLED and not self.state.error)

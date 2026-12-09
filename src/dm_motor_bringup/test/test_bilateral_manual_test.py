@@ -11,7 +11,7 @@ import test_bilateral_shared_reference as _shared
 
 class BilateralManualIntegration(_shared.BilateralSharedReferenceIntegration):
     test_positive_30_whole_motion_both_axes_and_fresh_stop = None
-    test_driver_capability_rejects_unscaled_native_gain_before_enable = None
+    test_driver_capability_ignores_legacy_gain_limit_and_uses_full_protocol = None
     test_shared_angle_expiry_and_explicit_stop_never_replay = None
 
     def configure_scene(self, document, profile):
@@ -115,18 +115,21 @@ class BilateralManualIntegration(_shared.BilateralSharedReferenceIntegration):
         self.assert_no_injected_reference(name)
         self.assertTrue(all(row["external_torque"] == 0. for row in self.captures[name]["physics"]))
 
-    def test_parent_death_during_contact_keeps_independent_stop(self):
+    def test_parent_death_during_contact_withdraws_without_disabling(self):
         name = "parent_killed"
         process = self.manual_cli(name)
         self.wait(lambda: self.phase_is(name, "manual_contact"), timeout=15)
         process.kill()
         self.wait(lambda: process.poll() is not None, timeout=1)
-        self.wait_fresh_disabled()
+        self.wait(lambda: self.follow.output_inhibited and all(
+            state.output_inhibited and not state.target_active for state in self.states.values()))
         monitor_path = Path(self.directory.name) / name / "monitor.json"
         self.wait(monitor_path.is_file, timeout=3)
         self.settle(.3)
         monitor = json.loads(monitor_path.read_text())
-        self.assertTrue(monitor["failed"] and monitor["stop_confirmed"], monitor)
+        self.assertTrue(monitor["failed"] and monitor["neutral_confirmed"], monitor)
+        self.assertFalse(monitor["stop_confirmed"], monitor)
+        self.assertTrue(all(state.enabled and state.status == 1 for state in self.physics.values()))
         self.assertIn("parent", monitor["reason"])
-        self.assert_fresh_stop_evidence(name, monitor["stop_time"])
         self.assert_no_injected_reference(name)
+        self.guarded_stop()

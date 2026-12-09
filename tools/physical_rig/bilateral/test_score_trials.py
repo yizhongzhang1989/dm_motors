@@ -63,6 +63,19 @@ def test_failed_protocol_never_scores_stopped_tail(tmp_path):
     assert not summary["diagnostic_windows_only"][0]["formal_pass"]
 
 
+def test_neutralized_failure_has_diagnostics_without_inventing_a_stop(tmp_path):
+    path = write_trial(tmp_path / "neutral", success=False, stop=.05, error="source lost")
+    document = json.loads((path / "result.json").read_text())
+    document.update(neutral_request_time=document["stop_request_time"], stop_request_time=None,
+                    stop_confirmed=False, neutral_confirmed=True)
+    (path / "result.json").write_text(json.dumps(document))
+    result = score.score(path)
+    assert not result["qualifies_for_comparison"] and result["aggregate"] == {}
+    assert result["stop_elapsed_s"] is None and not result["stop_confirmed"]
+    assert result["neutral_confirmed"] and result["withdrawal_elapsed_s"] == pytest.approx(.05)
+    assert result["post_stop"] == {} and result["callback_stop_discontinuity"] == {}
+
+
 def test_cleanup_failure_is_diagnostic_and_prestart_needs_no_logs(tmp_path):
     result = score.score(write_trial(tmp_path / "cleanup", success=False, error="; restore: rejected"))
     assert result["status"] == "motion_complete_cleanup_failed"
@@ -86,6 +99,18 @@ def test_bandwidth_cohorts_and_unknowns_never_mix(tmp_path):
     assert not score.paired_comparisons([off, on])
     off["cohort"] = on["cohort"] = score.bandwidth_cohort({}, "legacy")
     assert not score.paired_comparisons([off, on])
+
+
+def test_saturation_between_plateaus_excludes_formal_comparison(tmp_path):
+    path = write_trial(tmp_path / 'reversal_saturation')
+    data = score.rows(path / 'bilateral.jsonl')
+    row = min(data, key=lambda x: abs(x['host_time'] - 10.05))
+    row['protocol_saturated_b'] = True
+    (path / 'bilateral.jsonl').write_text(''.join(json.dumps(x)+'\n' for x in data))
+    result = score.score(path)
+    assert all(w['window_valid'] for w in result['windows'])
+    assert not result['qualifies_for_comparison'] and result['aggregate'] == {}
+    assert result['bilateral_protocol_audit']['saturated_samples'] == 1
 
 
 def test_raw_receive_correspondence_and_missing_counts_are_visible(tmp_path):
@@ -201,3 +226,13 @@ def test_invalid_or_future_state_source_timestamp_rejected(tmp_path, bad):
     result = score.score(path)
     assert not result['qualifies_for_comparison']
     assert result['windows'][0]['state_timing_audit']['1']['invalid_timestamp_rows'] > 0
+
+
+def test_planned_pulse_cannot_be_scored_as_an_ordinary_trajectory(tmp_path):
+    p=write_trial(tmp_path/'research_pulse')
+    assert score.score(p)['qualifies_for_comparison']
+    result=json.loads((p/'result.json').read_text());result['research_pair_pulse_plan']=[[.02,.01,.3]]
+    (p/'result.json').write_text(json.dumps(result))
+    actual=score.score(p)
+    assert not actual['qualifies_for_comparison'] and not actual['aggregate']
+    assert any('Research torque-pulse' in reason for reason in actual['bilateral_protocol_audit']['reasons'])

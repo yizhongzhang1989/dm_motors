@@ -1,0 +1,31 @@
+{
+  "source": {
+    "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/render_saved_once.py",
+    "sha256": "6b00d4e12c34f1b7d2aa941c897b10b21c918f78d8dc75b2e124804af6bff1e0"
+  },
+  "inputs": [
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/engineering-root/analysis001/RESULT.json",
+      "sha256": "81ecf6b3e229fed111684588a63ce307fce396a5a332a289812d47cfc0b19e37"
+    },
+    {
+      "path": "/home/robot/.ros/dm_motor_optimization/20261116-resume/within-record-id-preparation/node-preparation/real-record-ct-preparation/split-response-preparation/actual001/RESULT.json",
+      "sha256": "60936baebb070c1e2a2339c310e1350f5e9e9a92d0898f970ba73a958be5aca4"
+    }
+  ],
+  "outputs": [
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/within-record-conditional-response.png",
+      "sha256": "dea3b63ce538e9867d53be12fd3e241d4506c8c3c8aed2e5e921cc34fedab41c"
+    },
+    {
+      "path": "/home/robot/Documents/dm_motors/docs/assets/high-stiffness-20261116/within-record-conditional-response.svg",
+      "sha256": "bab79c4b2137204541e98386c47a8389738f9278f21755fa540d208ec6a99780"
+    }
+  ],
+  "scope": "Render saved three conditional response grids and saved original actual smoothness only",
+  "raw_reanalysis": false,
+  "fitting": false,
+  "new_controller": false,
+  "hardware": false
+}
